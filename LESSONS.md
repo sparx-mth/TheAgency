@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-11-26 — A private Ollama tag's API digest is not the SHA-256 of its local manifest file
+
+**Symptom:** Qwen3-VL completed both three-view GPU probes, yet the supervisor rejected the resident model. **Cause:** on 0.40.18 the local manifest file hashed to `367f8577…`; `/api/tags` and `/api/ps` both identified the same model as `70e58e37…`. All three installed tags showed this distinction. **Fix:** pin the local manifest checksum separately, validate its referenced blob sizes, and compare the *served* digest across `/api/tags`, `/api/ps` and the benchmark's frozen method. Don't discard the identity check or re-pull working weights.
+
 ## 2026-11-25 — A recorded MP3D shard died on "TURN_RIGHT should turn in place": the recording wrapper hid the step filter's placement from the kinematic check
 
 **Symptom:** `runs/mp3d_v1_val_4090` (full MP3D v1 val, ground-truth perception, `--record-log-only`), after 1,249
