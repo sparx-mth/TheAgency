@@ -5,6 +5,12 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Added (2026-11-28, completed MP3D frontier VLM comparison)
+- [Full GT comparison against Qwen2.5-VL 7B](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_v1_val_gt_vlm_sequence/comparison.md): 2,195 episodes per model, no agent errors; Gemma 26B had the highest SR (0.6465) and Qwen3 8B the highest SPL (0.3085).
+
+### Added (2026-11-26, MP3D frontier VLM comparison)
+- `mp3d/run_vlm_sequence.sh` runs three GT-only validation arms against the frozen 7B policy, with private Ollama, measured worker admission, episode-level resume and a verified four-model comparison table.
+
 ### Fixed (2026-11-26, ObjectNav floor height and stair spawns)
 - MP3D standard-input runs estimate relative height from successive RGB-D frames and episodic planar odometry. The agent gets neither simulator altitude nor scene or episode identity; search uses RGB perception without YOLO.
 - Visual frontier search can walk off a provisional stair spawn to its first supported floor. It restarts warm-up and frontier view selection there without losing the episode's query count; later flights remain excluded.

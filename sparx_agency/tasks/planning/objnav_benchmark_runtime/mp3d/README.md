@@ -59,6 +59,20 @@ started scenes continued). `--status runs/X` prints the live progress. Run
 `run_benchmark.sh --help` for every option (`--scene`, `--limit`, `--smoke`,
 `--record`, `--category`, `--episode-ids-file`, `--agent falcon-yolo`, ...).
 
+### Reproduce the 7B policy with three other frontier VLMs (4090 workstation)
+
+[Completed four-model comparison](results/mp3d_v1_val_gt_vlm_sequence/comparison.md) — 2,195 episodes per model, with success counts, SPL and distance to goal.
+
+From this directory: `./run_vlm_sequence.sh --detach` starts **or resumes** Qwen3-VL 8B → Gemma 4 12B QAT → Gemma 4 26B-A4B QAT. Each runs the full 2,195-episode v1 validation split, `rpt`, seed 17, GT only, with the same detailed, video-free records as [the 7B reference](results/mp3d_v1_val_4090/analysis.md). No answer replay. The historical policy is checked out privately under the run root (`5781b697`, before the stair and bearing changes); only the image-request transport/metadata from `7b068f51` is overlaid. The preflight compares the frozen method with the reference before starting a worker.
+
+- **Isolation:** a transient systemd **user service** runs independently of the editor. It starts `~/models/objnav/runtimes/ollama-0.40.18/bin/ollama serve` with `~/models/objnav/ollama` on dedicated loopback port **11461**. An occupied port is refused, not reused. The dataset's `run_benchmark.sh` receives the explicit `LLM_MODEL`; it cannot pull another model or start a detector. All arms use 4,096 context / 32 output tokens, batch 256; both Gemmas send `think: false` on image requests.
+- **Admission:** two request slots for 8B/12B, one for 26B. Concurrent three-view image probes verify GPU residency and measure memory before admitting workers. The ceiling respects the 88% VRAM gate, 1,400 MiB and 6 GiB host RAM per renderer/worker, display and host reserves, CPUs and request slots. The live governor can lower it. No model overlaps the next.
+- **Monitor:** `./run_vlm_sequence.sh --status`. Default root: `runs/mp3d_v1_val_gt_vlm_sequence/` from the repo root. `orchestrator.log` and `status.json` track the sequence; `support/<stage>/` holds append-only service/launcher logs, the GPU probe and governor samples. Each numbered stage has its own `run.log`, shard journals, `utilization.csv` and `campaign_summary.json`. `answers/<stage>/` is separate from every other arm.
+- **Recovery:** `--stop` stops only this service. After a host restart, deliberate stop or repaired failure, run `--detach` again with the **same root**. Completed stages are verified and skipped; partial shards resume from their episode journals with the recorded GPU plan. A transient launcher failure is retried up to twice; a persistent failure, changed identity, or scored agent error stops the sequence rather than advancing. Do not delete completed rows or bypass config checks to force a resume.
+- **Compare:** `comparison.md` in the run root starts with the archived 7B row. A new row is added only after the summary is complete and the merged journals contain exactly the reference episode IDs and targets, with no duplicates or agent errors. These are **GT upper bounds**, not publishable benchmark results.
+
+The three new arms share Ollama **0.40.18**. The archived `runs/mp3d_v1_val_4090/ollama.log` identifies the 7B server as **0.21.1**. The navigation policy and episode set are held fixed; the historical row is not a same-inference-runtime control.
+
 ## Ground-truth perception (the upper bound)
 
 ```bash
