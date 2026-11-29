@@ -803,6 +803,50 @@ def test_the_walk_to_the_stop_distance_ends_at_once_on_a_blocked_step(monkeypatc
     assert p.closing.stop_approach_shortfalls == 1, "as near as the body gets, and counted"
 
 
+@pytest.mark.parametrize("refused", [False, True])
+def test_oblique_finish_turns_on_observed_floor_and_attempts_only_one_stride(monkeypatch, refused):
+    p, ep, obs = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.4, stop_sidestep=True)
+    assert p.plan(obs).waypoints
+    c = p.closing
+    c.note_action(DiscreteAction.MOVE_FORWARD)
+    c.note_blocked()
+    converter = DiscreteActionConverter(ep.action_spec, p.converter_params)
+    actions = []
+    for step in range(obs.step + 1, obs.step + 8):
+        obs = replace(obs, step=step)
+        cmd = c._stop_approach_step(obs)
+        if cmd.stop:
+            break
+        action = converter.step(obs.pose, cmd).action
+        actions.append(action)
+        c.note_action(action)
+        if action == DiscreteAction.MOVE_FORWARD and refused:
+            c.note_blocked()
+        else:
+            obs = replace(obs, pose=apply_action(obs.pose, action, ep.action_spec))
+    assert cmd.stop and actions[-1] == DiscreteAction.MOVE_FORWARD
+    assert actions[:-1] and set(actions[:-1]) <= {DiscreteAction.TURN_LEFT, DiscreteAction.TURN_RIGHT}
+    assert cmd.info["stop_approach"]["ended"] == ("the oblique step was blocked" if refused else "one oblique step taken")
+
+
+@pytest.mark.parametrize("hazard", ["unknown", "inside_guard", "last_two_actions"])
+def test_no_oblique_finish_without_clearance_or_room_to_turn_step_and_stop(monkeypatch, hazard):
+    p, ep, obs = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.4, stop_sidestep=True)
+    assert p.plan(obs).waypoints
+    c = p.closing
+    c.note_action(DiscreteAction.MOVE_FORWARD)
+    c.note_blocked()
+    if hazard == "unknown":
+        grid = p.last_world
+        p.last_world = OccupancyGrid2D(np.full_like(grid.grid, grid.values.unknown), grid.params)
+    elif hazard == "inside_guard":
+        c.xyz = (obs.pose.x + 0.29, obs.pose.y, 0.0)
+    else:
+        p.episode = replace(ep, max_steps=obs.step + 3)
+    assert c._stop_approach_step(replace(obs, step=obs.step + 1)).stop
+    assert "sidestep" not in c.stop_approach
+
+
 def test_the_walk_to_the_stop_distance_is_bounded_in_steps_and_in_actions(monkeypatch):
     p, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0, stop_approach_max_steps=1, stop_approach_max_actions=2)
     assert p.plan(frame).waypoints

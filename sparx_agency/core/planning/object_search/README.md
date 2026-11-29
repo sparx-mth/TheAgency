@@ -299,3 +299,13 @@ standing floor's three rules on small grids and random maps
 ## Independent Rank 2 experiment
 
 Give a persistent RGB-only bearing one reachable lateral view, capped at 1.25 m and 12 actions. Default off; the frozen control and treatment differ only in `bearing_followup`. From the repository root, preview with `python3 scripts/run_rank_ab.py`; add `--run` on the workstation. The diagnostic case labels never enter the policy.
+
+## Final approach after a decided STOP
+
+`target_closing.stop_sidestep` is off by default. When a forward stride is
+blocked or would violate clearance, a STOP decided on a measured near edge
+can try **one oblique stride** instead. The entire stride must fit on
+observed, body-clear floor and keep the minimum distance to both the memory
+and the measured edge. The closing checks clearance again after turning,
+reserves an action for STOP and never retries a refused oblique stride.
+It does not consult the evaluator's viewpoints or change `stop_within_m`.
