@@ -1,0 +1,89 @@
+diff --git a/sparx_agency/core/planning/object_search/closing/target_closing.py b/sparx_agency/core/planning/object_search/closing/target_closing.py
+index dff14ce5..e88fc52d 100644
+--- a/sparx_agency/core/planning/object_search/closing/target_closing.py
++++ b/sparx_agency/core/planning/object_search/closing/target_closing.py
+@@ -16 +16 @@ from sparx_agency.core.planning.object_search.closing.stop_criterion import EUCL
+-from sparx_agency.core.planning.object_search.closing.terminal_sidestep import sidestep_command
++from sparx_agency.core.planning.object_search.closing.terminal_sidestep import observed_stride, sidestep_command
+@@ -415,0 +416 @@ class TargetClosingSettings:
++    stop_require_observed_stride: bool = False
+@@ -602 +603 @@ class TargetClosingSettings:
+-        for key in ("floor_cut_terminal", "blind_cone_stop", "stop_sidestep"):
++        for key in ("floor_cut_terminal", "blind_cone_stop", "stop_sidestep", "stop_require_observed_stride"):
+@@ -2914,0 +2916,5 @@ class TargetClosing:
++        needs_turn = abs(error) > actions.turn_angle_rad
++        unsupported = (s.stop_require_observed_stride and ended is None and not needs_turn
++                       and observed_stride(self, obs, obs.pose.yaw) is None)
++        if unsupported:
++            ended = "the next stride lacks observed body clearance"
+@@ -2923 +2929 @@ class TargetClosing:
+-            elif (a["blocked"] or memory - step_m < s.stop_approach_min_range_m
++            elif (unsupported or a["blocked"] or memory - step_m < s.stop_approach_min_range_m
+@@ -2939,0 +2946,2 @@ class TargetClosing:
++        if s.stop_require_observed_stride and needs_turn:
++            return NavigationCommand.hold(final_yaw=bearing, info=dict(a["info"], phase=self.phase, stop_approach=stage))
+diff --git a/sparx_agency/core/planning/object_search/closing/terminal_sidestep.py b/sparx_agency/core/planning/object_search/closing/terminal_sidestep.py
+index ca550c40..a4bd5203 100644
+--- a/sparx_agency/core/planning/object_search/closing/terminal_sidestep.py
++++ b/sparx_agency/core/planning/object_search/closing/terminal_sidestep.py
+@@ -13 +13,9 @@ from sparx_agency.core.planning.objnav.types.command import NavigationCommand
+-def _safe_stride(floor, here, yaw, stride, memory, near, min_range, body):
++def observed_stride(closing, obs, yaw):
++    """Endpoint of a body-clear terminal stride, or None without observed support."""
++    policy = closing.policy
++    world = policy.last_world
++    if world is None or policy.mapping.floor_id != closing.floor_id:
++        return None
++    floor = closing.standing_floor(obs, world)
++    here = (obs.pose.x, obs.pose.y)
++    stride = policy.episode.action_spec.forward_step_m
+@@ -16,2 +24,2 @@ def _safe_stride(floor, here, yaw, stride, memory, near, min_range, body):
+-    if (project_onto_path(path, *memory)[2] < min_range or
+-            project_onto_path(path, *near)[2] < body):
++    if (project_onto_path(path, *closing.xyz[:2])[2] < closing.settings.stop_approach_min_range_m or
++            project_onto_path(path, *closing.stop_approach["near_xy"])[2] < policy.settings.body_radius_m):
+@@ -28 +36 @@ def sidestep_command(closing, obs, stage):
+-    spec, world = policy.episode.action_spec, policy.last_world
++    spec = policy.episode.action_spec
+@@ -30,2 +38 @@ def sidestep_command(closing, obs, stage):
+-    if (not a["measured"] or remaining < 1 or a["steps"] >= s.stop_approach_max_steps
+-            or world is None or policy.mapping.floor_id != closing.floor_id):
++    if not a["measured"] or remaining < 1 or a["steps"] >= s.stop_approach_max_steps:
+@@ -34,2 +41 @@ def sidestep_command(closing, obs, stage):
+-    floor = closing.standing_floor(obs, world)
+-    memory, near = closing.xyz[:2], a["near_xy"]
++    near = a["near_xy"]
+@@ -38,4 +43,0 @@ def sidestep_command(closing, obs, stage):
+-    def endpoint(yaw):
+-        return _safe_stride(floor, here, yaw, stride, memory, near,
+-                            s.stop_approach_min_range_m, policy.settings.body_radius_m)
+-
+@@ -49 +51 @@ def sidestep_command(closing, obs, stage):
+-                end = endpoint(yaw)
++                end = observed_stride(closing, obs, yaw)
+@@ -57 +59 @@ def sidestep_command(closing, obs, stage):
+-    if endpoint(yaw if turning else obs.pose.yaw) is None:
++    if observed_stride(closing, obs, yaw if turning else obs.pose.yaw) is None:
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_target_closing.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_target_closing.py
+index 5a6f4c11..38334eab 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_target_closing.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_target_closing.py
+@@ -807,2 +807,4 @@ def test_the_walk_to_the_stop_distance_ends_at_once_on_a_blocked_step(monkeypatc
+-def test_oblique_finish_turns_on_observed_floor_and_attempts_only_one_stride(monkeypatch, refused):
+-    p, ep, obs = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.4, stop_sidestep=True)
++@pytest.mark.parametrize("require_floor", [False, True])
++def test_oblique_finish_turns_on_observed_floor_and_attempts_only_one_stride(monkeypatch, refused, require_floor):
++    p, ep, obs = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.4, stop_sidestep=True,
++                            stop_require_observed_stride=require_floor)
+@@ -849,0 +852,11 @@ def test_no_oblique_finish_without_clearance_or_room_to_turn_step_and_stop(monke
++def test_observed_stride_gate_stops_before_contact_on_unknown_floor(monkeypatch):
++    p, ep, obs = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.4,
++                            stop_sidestep=True, stop_require_observed_stride=True)
++    assert p.plan(obs).waypoints  # the fixture begins with observed free floor
++    grid = p.last_world
++    p.last_world = OccupancyGrid2D(np.full_like(grid.grid, grid.values.unknown), grid.params)
++    cmd = p.closing._stop_approach_step(replace(obs, step=obs.step + 1))
++    assert cmd.stop and cmd.info["stop_approach"]["ended"] == "the next stride lacks observed body clearance"
++    assert not cmd.info["stop_approach"]["blocked"] and p.closing.stop_approach["steps"] == 0
++
++

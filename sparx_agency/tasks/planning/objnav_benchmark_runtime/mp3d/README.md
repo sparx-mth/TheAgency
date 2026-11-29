@@ -31,6 +31,17 @@ so does a stride predicted to leave less than 0.30 m to the **memory in the
 plane**, or less than the body radius to a measured near edge. A wall
 picture can trip the 0.30 m guard while the 3-D reading still exceeds 1 m.
 
+For the recovery-oriented RPT setting, pass
+[sets/policy_final_approach_recovery.json](sets/policy_final_approach_recovery.json)
+to `--policy-config`. It sets the estimated stop range to 0.4 m and allows
+one oblique stride across observed, body-clear floor. In the
+[57-episode paired study](results/mp3d_final_approach_3b_20261129/summary.md)
+it recovered 14 near misses without losing a successful control, but increased
+simulator contacts and reduced control SPL. Checking the straight stride
+against the observed floor also failed to prevent extra contacts on individual
+controls. The recovery profile is opt-in; the reference policy and scorer
+are unchanged.
+
 ## One command (the launcher)
 
 For **2,195 MP3D v1 val episodes on a 24 GiB RTX 4090 / 64 GiB PC**, use

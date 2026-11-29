@@ -149,7 +149,13 @@ was unseen.
 
 ## Tuning discipline
 
-Nothing in this package is tuned on MP3D. The method arrives with the settings
+The reference configuration is not the validation-tuned final-approach
+profile. The explicit `sets/policy_final_approach_recovery.json` profile was
+selected on 25 diagnosed MP3D validation near misses and 32 Batch 1 controls
+with ground-truth perception. Its [paired results and collision tradeoff](results/mp3d_final_approach_3b_20261129/summary.md)
+must be disclosed wherever that profile is used; those episodes are not held out.
+
+For the reference configuration the method arrives with the settings
 it has on Gibson and HM3D; the protocol is habitat-lab's; the only MP3D-specific
 inputs are the published data, the 21-category label table and its context
 vocabulary (which must not contain a goal word — `cabinet`, `desk`, `shower`,
