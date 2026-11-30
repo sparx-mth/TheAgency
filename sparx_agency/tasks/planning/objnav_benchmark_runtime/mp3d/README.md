@@ -11,14 +11,36 @@ specific to the simulation lives here and only here:
 | Step size (0.25 m), turn (30°), tilt (30°), the six actions, the pitch the method keeps to | `protocol.py` → `MP3DProtocol.actions()` |
 | Camera: 640×480, HFOV 79°, mounted at 0.88 m, depth 0.5–5.0 m, the depth-hole fill rule | `protocol.py` → `camera()`, `depth_holes()` |
 | Body: 0.18 m radius, 0.88 m height; sliding off; the navmesh the run is scored on | `protocol.py` → `MP3DEnv.__init__` hands them to the shared Habitat bridge |
-| Stopping criterion: STOP within **0.1 m geodesic of a published goal view point** (strict `<`) | `env.py` → `MP3DEnv.measure()` |
+| Scoring: explicit STOP **strictly under 0.1 m geodesic from a published goal viewpoint** | `../habitat/env.py` → `HabitatObjNavEnv.measure()`, `../habitat/geodesic.py` |
 | Step budget 500; `l`, `d0`, `dT`, `p`, SR, SPL, SoftSPL as habitat-lab computes them | `env.py`, with the distance from `../habitat/geodesic.py` (habitat-lab's measure, shared) |
 | The published episodes, goals and scene files; the 21-category vocabulary | `dataset.py`; `core/planning/objnav/labels/datasets/mp3d.py` |
 | Kinematic self-check bounds for habitat-sim's recomputed navmesh | `protocol.py` → `kinematics()` |
 
-The policy is built by the one shared `policy_factory.build_policy`; the only
-things this adapter tells it are the label table and the protocol's body.
-Nothing here came from an MP3D score.
+**Scoring distance is not stopping range.** The scorer asks for the shortest
+walk on the agent's navmesh from the STOP to *any* published viewpoint of
+*any* goal instance. Neither horizontal proximity across a wall or storey,
+nor 3-D Euclidean distance to the object's mesh or centre is the test. The
+viewpoint's heading and object visibility at STOP are not tested again.
+
+The policy gets no viewpoint coordinates or distance-to-goal. Its default
+0.9 m criterion is a proxy for where MP3D's viewpoints lie: the hypotenuse
+of the measured near-edge range in the plane and the estimated height of the
+object's underside above the floor. After confirmation it advances in 0.25 m
+strides against that estimate. By default a refused stride ends the approach;
+so does a stride predicted to leave less than 0.30 m to the **memory in the
+plane**, or less than the body radius to a measured near edge. A wall
+picture can trip the 0.30 m guard while the 3-D reading still exceeds 1 m.
+
+For the recovery-oriented RPT setting, pass
+[sets/policy_final_approach_recovery.json](sets/policy_final_approach_recovery.json)
+to `--policy-config`. It sets the estimated stop range to 0.4 m and allows
+one oblique stride across observed, body-clear floor. In the
+[57-episode paired study](results/mp3d_final_approach_3b_20261129/summary.md)
+it recovered 14 near misses without losing a successful control, but increased
+simulator contacts and reduced control SPL. Checking the straight stride
+against the observed floor also failed to prevent extra contacts on individual
+controls. The recovery profile is opt-in; the reference policy and scorer
+are unchanged.
 
 ## One command (the launcher)
 

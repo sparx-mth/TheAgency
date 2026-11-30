@@ -1,0 +1,7 @@
+{
+  "target_closing": {
+    "stop_measure": "euclidean",
+    "stop_within_m": 0.4,
+    "stop_sidestep": true
+  }
+}

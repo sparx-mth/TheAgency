@@ -13,6 +13,7 @@ from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.object_search.closing.approach_history import ApproachHistory
 from sparx_agency.core.planning.object_search.closing.map_sight import MEMORY_SIGHT_MARGIN_M, map_sight_clear
 from sparx_agency.core.planning.object_search.closing.stop_criterion import EUCLIDEAN, MEASURES, PLANAR, stop_range_m
+from sparx_agency.core.planning.object_search.closing.terminal_sidestep import sidestep_command
 from sparx_agency.core.control.camera.box_pitch_servo import (
     REGION_CENTRE, REGION_CUT_BOTTOM, REGION_CUT_TOP, REGION_LOWER, REGION_UPPER, vertical_fix)
 from sparx_agency.core.mapping.objects.box_extent import clipped_box
@@ -411,6 +412,7 @@ class TargetClosingSettings:
     stop_approach_max_steps: int = 4
     stop_approach_min_range_m: float = 0.30
     stop_approach_max_actions: int = 7
+    stop_sidestep: bool = False
     # After a release, no new takeover may START on a far candidate for this
     # many actions: six twelve-step verifications from one spot three metres
     # from the couch (Ranchester attempt 4) were the same failure repeated,
@@ -597,7 +599,7 @@ class TargetClosingSettings:
             value = getattr(self, key)
             if isinstance(value, bool) or not math.isfinite(value) or value < 0:
                 raise ValueError("%s must be finite and non-negative" % key)
-        for key in ("floor_cut_terminal", "blind_cone_stop"):
+        for key in ("floor_cut_terminal", "blind_cone_stop", "stop_sidestep"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError("%s must be a bool" % key)
         for key in ("stop_within_m", "stop_elevation_min_m", "stop_approach_min_range_m"):
@@ -2914,6 +2916,19 @@ class TargetClosing:
                  "walked_m": round(walked, 3), "memory_m": round(memory, 3), "near_m": round(planar, 3),
                  "elevation_m": round(elevation, 3), "range_m": round(reading, 3), "measure": s.stop_measure,
                  "stop_within_m": s.stop_within_m, "within": within, "ended": ended}
+        if s.stop_sidestep and not within:
+            side = a.get("sidestep")
+            if side is not None and a["steps"] > side["prior_steps"]:
+                ended = "the oblique step was blocked" if side["refused"] else "one oblique step taken"
+            elif (a["blocked"] or memory - step_m < s.stop_approach_min_range_m
+                  or (a["measured"] and planar - step_m < self.policy.settings.body_radius_m) or side is not None):
+                command = sidestep_command(self, obs, stage)
+                if command is not None:
+                    self.phase = "ADVANCE"
+                    return command
+                if side is not None:
+                    ended = "no safe oblique step remains"
+            stage["ended"] = ended
         if ended is not None:
             self.phase = "STOP"
             a["ended"], a["within"], a["range_m"] = ended, within, round(reading, 3)
@@ -2995,6 +3010,9 @@ class TargetClosing:
         """The converter reports the last MOVE_FORWARD did not move the agent (the policy's ``notify_blocked``)."""
         if self.stop_approach is not None:
             self.stop_approach["blocked"] = True
+            side = self.stop_approach.get("sidestep")
+            if side is not None and self.stop_approach["steps"] > side["prior_steps"]:
+                side["refused"] = True
         if self.inspection_step_pending:
             self.inspection_blocked = True
             self.inspection_step_pending = False
@@ -3185,6 +3203,7 @@ class TargetClosing:
                 "stop_approaches": self.stop_approaches, "stop_approach_steps": self.stop_approach_steps,
                 "stop_approach_shortfalls": self.stop_approach_shortfalls,
                 "stop_decision": self.stop_decision,
+                "stop_sidestep": self.stop_approach.get("sidestep") if self.stop_approach is not None else None,
                 "stop_approach": None if self.stop_approach is None else {
                     key: self.stop_approach[key] for key in ("decided", "steps", "actions", "blocked", "ended", "within",
                                                              "range_m")},
