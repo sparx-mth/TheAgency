@@ -76,14 +76,17 @@ from sparx_agency.core.planning.environment import OccupancyGrid2D, OccupancyGri
 from sparx_agency.core.planning.exploration.frontier_ranking import FrontierInventory, accessible_frontiers
 from sparx_agency.core.planning.object_search.frame_log.interfaces import FrameRecord
 from sparx_agency.core.planning.object_search.frontier_views.nodes import FrontierNode, NodeSettings, frontier_nodes
+from sparx_agency.core.planning.object_search.frontier_views.registry import AnchoredRegistry
 from sparx_agency.core.planning.object_search.frontier_views.score_ledger import ScoreLedger
-from sparx_agency.core.planning.object_search.frontier_views.selection import NodeViews, select_views
-from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
+from sparx_agency.core.planning.object_search.frontier_views.selection import NodeViews, challenger, initial_views, pose_key, select_views
+from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings, ViewSettings
+from sparx_agency.core.planning.objnav.action_converter import ActionConverterParams
 from sparx_agency.core.planning.object_search.settings import RPTSettings
 from sparx_agency.core.planning.objnav.types.pose import AgentPose
 from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost_grid
 from sparx_agency.core.planning.planners.astar.weighted_planner_2d import WeightedAStarPlanner2D
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_view_frames import EpisodeFrames, load_frames, pose_of
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.floor_panels import replay_journal
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.review_recording import MapAtStep, load_json
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.room_extent_replay import VALUES, load_rows
 
@@ -91,7 +94,7 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.room_extent_replay imp
 ALL_FRAMES, CURRENT_FRAME = "all", "current"
 SELECTED, THROUGH_ONLY, CURRENT_ONLY = "selected", "through_only", "current_frame"
 #: The agent is at a node when it stands this close to the node's goal point -- where a planner would send it to look.
-VISIT_M = 1.0
+VISIT_M = None  # derive from the live converter and the recording's resolution
 
 
 @dataclass(frozen=True)
@@ -155,6 +158,8 @@ class EpisodeReplay:
     last_views: Dict[str, Dict[int, NodeViews]] = field(default_factory=dict)
     #: ``{node_id: (step, floor_id, node, agent pose)}`` -- every node as it stood on the last action it was present.
     last_nodes: Dict[int, Tuple[int, int, FrontierNode, AgentPose]] = field(default_factory=dict)
+    checked: Dict[tuple, int] = field(default_factory=dict)
+    first_frame: int = 0
 
     def world(self, step: int, floor_id: int):
         """``(world, settled)`` -- the occupancy grid and the settled unknown as they stood after action ``step``."""
@@ -209,8 +214,8 @@ def same_as_recorded(row: Dict, step: int, inventory: FrontierInventory) -> Opti
 
 def replay(directory, frames_root=None, camera=None, view_settings: Optional[ViewSettings] = None,
            node_settings: Optional[NodeSettings] = None, method_settings: Optional[RPTSettings] = None,
-           variants: Optional[Sequence[Variant]] = None, visit_m: float = VISIT_M, min_age_steps: int = 0,
-           verbose: bool = False) -> EpisodeReplay:
+           variants: Optional[Sequence[Variant]] = None, visit_m: Optional[float] = VISIT_M, min_age_steps: int = 0,
+           verbose: bool = False, lifecycle: Optional[LifecycleSettings] = None) -> EpisodeReplay:
     """Walk the recording in ``directory`` and score its frontier nodes under every variant.
 
     Args:
@@ -240,20 +245,54 @@ def replay(directory, frames_root=None, camera=None, view_settings: Optional[Vie
         raise SystemExit("%s has no map_journal.npz: the map of each action cannot be replayed" % directory)
     episode = load_json(directory, "episode.json") or {}
     rows = load_rows(directory)
+    config = (load_json(directory.parent.parent, 'run.json') or {}).get('config', {}).get('method', {})
+    if lifecycle is None:
+        lifecycle = (method_settings.frontier_lifecycle if method_settings is not None else
+                     LifecycleSettings(**config.get('frontier_search', {}).get('lifecycle', {'mode': 'legacy'})))
+    if visit_m is None:
+        visit_m = config.get('converter', {}).get('goal_tolerance_m', ActionConverterParams().goal_tolerance_m) + maps.resolution
     node_settings = node_settings or NodeSettings()
     variants = tuple(variants) if variants is not None else variants_for(view_settings or ViewSettings())
     replayed = EpisodeReplay(directory, episode, maps, load_frames(directory, rows, episode, frames_root, camera),
                              variants, node_settings,
                              events={variant.name: [] for variant in variants},
-                             ledgers={variant.name: ScoreLedger(min_age_steps=min_age_steps) for variant in variants},
+                             ledgers={variant.name: ScoreLedger(min_age_steps=min_age_steps, lifecycle=lifecycle) for variant in variants},
                              last_views={variant.name: {} for variant in variants})
     planner = WeightedAStarPlanner2D((method_settings or RPTSettings()).planner_params())
-    registry = node_settings.registry()
+    anchored = lifecycle.mode != 'legacy'
+    registry = AnchoredRegistry(lifecycle, settings=node_settings) if anchored else node_settings.registry()
+    paused = False
     for row in rows:
         step, pose = int(row["step"]), pose_of(row)
         floor_id = int((row.get("method") or {}).get("floor_id", 0) or 0)
         world, settled, inventory = inventory_at(maps, planner, step, floor_id, pose)
-        nodes = frontier_nodes(world, inventory.clusters, registry, floor_id, node_settings)
+        if anchored:
+            method = row.get('method') or {}
+            search = method.get('search') or {}
+            spawn = search.get('spawn_paused', method.get('pipeline_variant') == 'rpt' and
+                               search.get('frontier_inventory_step', step) != step)
+            if paused and not spawn:
+                for ledger in replayed.ledgers.values():
+                    for i, record in ledger.nodes.items():
+                        ledger.retire(i, record.first_step, step, 'spawn_reset')
+                registry = AnchoredRegistry(lifecycle, registry.next_id, node_settings)
+                replayed.first_frame = step
+            paused = spawn
+            if spawn or (method.get('floor_atlas') or {}).get('in_transition'):
+                nodes = []
+            else:
+                slot = maps.slot_of(floor_id)
+                raw = world
+                if 'slot_%d_observed_steps' % slot in maps.journal:
+                    raw = grid_world(replay_journal(maps.journal, slot, 'observed', step, maps.shape, -1), maps)
+                nodes = registry.update(world, inventory.clusters, floor_id, step, (pose.x, pose.y), visit_m,
+                                        settled=settled, observed=raw, distances=inventory.distance_m)
+                for track in registry.retirements:
+                    for ledger in replayed.ledgers.values():
+                        ledger.retire(track.birth.node_id, track.born, step, track.reason)
+                nodes = [registry.by_id[n.node_id].birth for n in nodes]
+        else:
+            nodes = frontier_nodes(world, inventory.clusters, registry, floor_id, node_settings)
         replayed.last_nodes.update({node.node_id: (step, floor_id, node, pose) for node in nodes})
         replayed.steps.append({"step": step, "floor": floor_id, "clusters": len(inventory.clusters),
                                "nodes": [node.node_id for node in nodes], "cells": [node.size_cells for node in nodes],
@@ -271,20 +310,43 @@ def _score(replayed: EpisodeReplay, variant: Variant, world, settled, nodes: Seq
     ledger = replayed.ledgers[variant.name]
     by_id = {node.node_id: node for node in nodes}
     ledger.observe(step, by_id)
-    for node in nodes:
-        if math.dist((pose.x, pose.y), node.xy) <= visit_m:
-            ledger.mark_visited(node.node_id, step)
+    anchored = ledger.lifecycle.mode != 'legacy'
+    if not anchored:
+        for node in nodes:
+            if math.dist((pose.x, pose.y), node.xy) <= visit_m:
+                ledger.mark_visited(node.node_id, step)
     pending = [by_id[node_id] for node_id in ledger.pending()]
-    if not pending:
+    if not pending and not ledger.upgradable():
         return []
-    views = select_views(world, pending, replayed.offered(variant, step), replayed.frames.camera, variant.settings,
-                         settled, reference_z=pose.z)
+    offered = [r for r in replayed.offered(variant, step) if r.step >= replayed.first_frame]
+    choose = initial_views if anchored else select_views
+    views = choose(world, pending, offered, replayed.frames.camera, variant.settings, settled, reference_z=pose.z)
     replayed.last_views[variant.name].update(views)
     scored = []
-    for node_id in ledger.due(views):
-        ledger.mark_scored(node_id, step, views[node_id].names)
-        scored.append(ScoringEvent(variant.name, step, floor_id, by_id[node_id], ledger.nodes[node_id].first_step, pose,
-                                   views[node_id]))
+    records = {r.name: r for r in replayed.frames.until(step)}
+
+    def accept(i, chosen, upgrade=False):
+        ledger.mark_scored(i, step, chosen.names, upgrade=upgrade, evidence=dict(quality=chosen.score, through=chosen.through_fraction,
+                           poses=[pose_key(records[n]) for n in chosen.names]))
+        scored.append(ScoringEvent(variant.name, step, floor_id, by_id[i], ledger.nodes[i].first_step, pose, chosen))
+
+    for i in ledger.due(views):
+        accept(i, views[i])
+    for i in ledger.upgradable():
+        rec = ledger.nodes[i]
+        since = max(rec.history[-1]['step'], replayed.checked.get((variant.name, i), -1))
+        if since >= step:
+            continue
+        candidates = records if variant.frames == ALL_FRAMES else {r.name: r for r in offered + [records[n] for n in rec.frames]}
+        update = challenger(world, by_id[i], candidates, rec.history, since, replayed.frames.camera, variant.settings, settled, pose.z)
+        if update and variant.frames == CURRENT_FRAME:
+            just_now = select_views(world, [by_id[i]], offered, replayed.frames.camera, variant.settings, settled, pose.z)
+            update = just_now[i], update[1]
+        if update and ledger.improved(i, *update):
+            rec.upgrade_attempts += 1
+            accept(i, update[0], True)
+            break
+        replayed.checked[variant.name, i] = step
     replayed.events[variant.name].extend(scored)
     return scored
 
@@ -303,6 +365,7 @@ def build_parser():
     parser.add_argument("--max-frames", type=int, default=None, help="ViewSettings.max_frames")
     parser.add_argument("--corner-slack", type=int, default=None, help="ViewSettings.corner_slack_cells")
     parser.add_argument("--min-cells", type=int, default=None, help="NodeSettings.min_cells")
+    parser.add_argument('--lifecycle', choices=('legacy', 'anchor', 'upgrade'), help='Default: profile in run.json, legacy for old recordings')
     parser.add_argument("--min-age", type=int, default=0,
                         help="Actions a node must have been there before it is scored (0: the action it appears)")
     parser.add_argument("--no-hindsight", action="store_true", help="Skip what the chosen frames showed of the space mapped later")
@@ -329,7 +392,8 @@ def main(argv=None):
     results = []
     for directory in args.recordings:
         replayed = replay(directory, args.frames, args.camera, view_settings, node_settings,
-                          min_age_steps=args.min_age, verbose=args.verbose)
+                          min_age_steps=args.min_age, verbose=args.verbose,
+                          lifecycle=LifecycleSettings(mode=args.lifecycle) if args.lifecycle else None)
         if not args.no_hindsight:
             hindsight.add_hindsight(replayed)
             hindsight.add_patience(replayed)

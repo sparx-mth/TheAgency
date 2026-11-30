@@ -38,7 +38,7 @@ import pytest
 from sparx_agency.core.planning.object_search.frame_log.disk_store import DiskFrameStore, episode_directory_name
 from sparx_agency.core.planning.object_search.frame_log.episode_frame_log import EpisodeFrameLog
 from sparx_agency.core.planning.object_search.frontier_views.selection import NOT_FRAMED
-from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
+from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings, ViewSettings
 from sparx_agency.core.planning.object_search.settings import RPTSettings
 from sparx_agency.core.planning.objnav.camera_intrinsics import intrinsics_from_hfov
 from sparx_agency.core.planning.objnav.types.actions import DiscreteActionSpec, NAVIGATION_ACTIONS
@@ -281,7 +281,7 @@ def test_the_summary_counts_calls_coverage_and_reasons_and_is_json(run):
     assert result["scorings"][2]["hindsight"]["revealed_cells"] == 120 and "cells" not in result["scorings"][2]["hindsight"]
     assert result["scorings"][0]["on_its_last_action"]["step"] == STEPS - 1
     text = metrics.report(result)
-    for needle in ("nodes scored (= model calls)", "3 of 3", "2 of 3", "node-actions with a score in hand",
+    for needle in ("distinct nodes scored", "3 of 3", "2 of 3", "node-actions with a score in hand",
                    "in hindsight", "had the node been scored on its LAST action",
                    "never scored, long-lived, current_frame: 1 in no frame's picture"):
         assert needle in text, needle
@@ -294,6 +294,17 @@ def test_the_summary_counts_calls_coverage_and_reasons_and_is_json(run):
     assert pooled["variants"][replay_tool.CURRENT_ONLY]["never_scored_reasons"] == {NOT_FRAMED: 2}
     assert pooled["nodes"]["ids"] == 6 and pooled["nodes"]["per_action_mean"] == result["nodes"]["per_action_mean"]
     assert "2 episodes pooled" in metrics.report(pooled)
+
+
+def test_anchored_replay_upgrades_weak_strip_without_reusing_pre_reveal_door_photos(run):
+    rec, frames, _ = run
+    result = replay_tool.replay(rec, frames, lifecycle=LifecycleSettings(), variants=[replay_tool.Variant('test', ViewSettings())])
+    events = result.events['test']
+    assert all(v.step >= e.node.frame_floor for e in events for v in e.views.views)
+    assert all(len(r.history) <= 2 for r in result.ledgers['test'].nodes.values())
+    summary = metrics.summarise(result)['variants']['test']
+    assert summary['upgrades'] >= 1 and summary['calls'] == summary['scored_ids'] + summary['upgrades']
+    assert 0 < summary['scored_share'] <= 1
 
 
 def test_the_rebuilt_inventory_is_compared_with_the_recordings_own_where_that_is_of_the_same_action(run, tmp_path):
@@ -418,7 +429,7 @@ def test_the_command_line_prints_the_report_writes_the_json_and_the_sheets(run, 
     assert replay_tool.main([str(recording), "--frames", str(frames), "--json", str(out), "--sheets", str(tmp_path / "sheets"),
                              "--at-weight", "0.4", "--min-cells", "5"]) == 0
     printed = capsys.readouterr().out
-    assert "nodes scored (= model calls)" in printed and "contact sheets under" in printed
+    assert "model calls (upgrades)" in printed and "contact sheets under" in printed
     saved = json.loads(out.read_text())
     assert len(saved["episodes"]) == 1 and saved["pooled"] is None
     assert saved["episodes"][0]["variants"][replay_tool.SELECTED]["about"].endswith("(at_weight 0.40)")

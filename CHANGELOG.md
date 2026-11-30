@@ -5,6 +5,10 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Changed (2026-11-30, visual ObjectNav frontier lifecycle)
+- Visual `rpt` tracks the original free/unknown edge, retires it on physical discovery or arrival, and can replace a weak probability on better evidence before reordering. `frontier_lifecycle.mode` exposes the anchor-only and legacy ablations; `rpt_room_llm` keeps its own opening registry.
+- MP3D `frontier_paired` freezes an eight-scene, 64-start real-VLM comparison; `frontier_paired_report` measures paired SR/SPL, drift, requests, upgrades and evaluator-only shortest-path direction agreement.
+- [Paired study, including two tuning arms](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_anchor_paired64_20261130/summary.md): commanded drift >1.5 m fell from 23.48% to zero; both opt-in refinements reached 54/64 and SPL .416 vs baseline 56/64 and .417. No end-task improvement over baseline is claimed.
 ### Added (2026-11-28, completed MP3D frontier VLM comparison)
 - [Full GT comparison against Qwen2.5-VL 7B](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_v1_val_gt_vlm_sequence/comparison.md): 2,195 episodes per model, no agent errors; Gemma 26B had the highest SR (0.6465) and Qwen3 8B the highest SPL (0.3085).
 

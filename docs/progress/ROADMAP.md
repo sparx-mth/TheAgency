@@ -39,6 +39,7 @@ entry under `entries/` when work actually starts on it.
 - Long-tail migration of remaining DA3-consumer scripts/launch files to the model registry (explicitly deprioritized for now)
 
 ## Done
+- [x] Anchor visual ObjectNav frontiers, bound evidence upgrades, and compare five profiles on 64 paired MP3D starts → `entries/051-anchored-visual-frontiers.md`
 - [x] Compare three frontier VLMs on the full MP3D GT split against the frozen Qwen2.5-VL 7B policy → `entries/050-mp3d-vlm-sequence.md`
 - [x] Selectable YOLO / Grounding DINO + BLIP-2 perception for Gibson, with auditable visual verification → `entries/008-grounded-vlm-perception.md`
 - [x] GPU hardware-detection consolidation, model/engine registry, x86 dev container for Sphera/ROBOTICAN (commit `55f96e33`)

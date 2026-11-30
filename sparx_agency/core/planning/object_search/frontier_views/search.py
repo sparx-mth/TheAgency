@@ -9,9 +9,11 @@ from sparx_agency.core.planning.exploration.room_costs import build_instance
 from sparx_agency.core.planning.exploration.frontier_ranking import accessible_frontiers
 from sparx_agency.core.planning.exploration.room_search_policy import RoomCandidate
 from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings, frontier_nodes
+from sparx_agency.core.planning.object_search.frontier_views.registry import AnchoredRegistry
 from sparx_agency.core.planning.object_search.frontier_views.score_ledger import BLOCKED, SCORED, ScoreLedger
 from sparx_agency.core.planning.object_search.frontier_views.scoring import ask_frontier, marked_view
-from sparx_agency.core.planning.object_search.frontier_views.selection import select_views
+from sparx_agency.core.planning.object_search.frontier_views.selection import challenger, initial_views, pose_key
+from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 
 VLM = "frontier_vlm"
@@ -20,11 +22,16 @@ VLM = "frontier_vlm"
 class FrontierSearch:
     """Observe and score even when another behavior owns motion. Only ``plan`` may issue a command."""
 
-    def __init__(self, policy, *, first_frame=0, prior_calls=0):
+    def __init__(self, policy, *, first_frame=0, prior_calls=0, first_id=0):
         self.policy = policy
         self.first_frame = first_frame
-        self.registry = NodeSettings().registry()
-        self.ledger = ScoreLedger()
+        lifecycle = policy.settings.frontier_lifecycle
+        self.anchored = lifecycle.mode != 'legacy'
+        self.registry = AnchoredRegistry(lifecycle, first_id) if self.anchored else NodeSettings().registry()
+        self.ledger = ScoreLedger(lifecycle=lifecycle)
+        self.view_settings = ViewSettings()
+        self.checked_step = {}
+        self.order_dirty = False
         self.scores = {}
         self.nodes = {}
         self.blocked_cells = set()
@@ -37,6 +44,10 @@ class FrontierSearch:
     def refresh(self, obs, world, *, on_floor):
         """One extraction from observed occupancy. No room labels or room membership."""
         self.inventory, self.inventory_step = None, int(obs.step)
+        if not on_floor and self.anchored:
+            self.nodes, self.blocked_cells = {}, set()
+            self.ledger.observe(obs.step, ())
+            return  # a frozen/other floor is not evidence that an edge disappeared
         if on_floor:
             p = self.policy
             self.inventory = accessible_frontiers(
@@ -46,53 +57,95 @@ class FrontierSearch:
 
     def observe(self, obs, world, clusters):
         p = self.policy
-        nodes = frontier_nodes(world, clusters, self.registry, p.mapping.floor_id)
+        arrival = p.converter_params.goal_tolerance_m + world.resolution
+        settled = p.sight.resolved(world)
+        if self.anchored:
+            nodes = self.registry.update(world, clusters, p.mapping.floor_id, obs.step, (obs.pose.x, obs.pose.y), arrival,
+                                         settled=settled, observed=p.last_observed_world,
+                                         distances=self.inventory.distance_m if self.inventory is not None else None)
+            for t in self.registry.retirements:
+                i = t.birth.node_id
+                self.ledger.retire(i, t.born, obs.step, t.reason)
+                self.scores.pop(i, None)
+                self.order = [other for other in self.order if other != i]
+                if self.current == i:
+                    self.current = None
+                if p.route_memory.kind == 'frontier/%d' % i:
+                    p.route_memory.clear('frontier_' + t.reason)
+                    p._route = p._goal = None
+                # Do not blacklist a disk: a successor inside it may already be visible.
+            self.blocked_cells = self.registry.blocked_cells
+        else:
+            nodes = frontier_nodes(world, clusters, self.registry, p.mapping.floor_id)
         self.nodes = {n.node_id: n for n in nodes}
         self.ledger.observe(obs.step, self.nodes)
-        self.blocked_cells = {cell for n in nodes if self.ledger.nodes[n.node_id].state == BLOCKED for cell in n.goal_cells}
-        arrival = p.converter_params.goal_tolerance_m + world.resolution
-        for node in nodes:
-            if math.dist((obs.pose.x, obs.pose.y), node.xy) <= arrival:
-                if self.ledger.nodes[node.node_id].visited_step is None:
-                    p._visited_frontiers.append(node.xy)  # the geometric fallback shares the visit
-                self.ledger.mark_visited(node.node_id, obs.step)
-
-        pending = [self.nodes[i] for i in self.ledger.pending()]
-        if not pending or p.fallback.service_unavailable(VLM, obs.step):
+        if not self.anchored:
+            self.blocked_cells = {c for n in nodes if self.ledger.nodes[n.node_id].state == BLOCKED for c in n.goal_cells}
+            for node in nodes:
+                if math.dist((obs.pose.x, obs.pose.y), node.xy) <= arrival:
+                    if self.ledger.nodes[node.node_id].visited_step is None:
+                        p._visited_frontiers.append(node.xy)
+                    self.ledger.mark_visited(node.node_id, obs.step)
+        if p.fallback.service_unavailable(VLM, obs.step):
             return
-        frames = p.frame_log.records
-        if self.first_frame:
-            frames = (record for record in frames.values() if record.step >= self.first_frame)
-        views = select_views(world, pending, frames, obs.camera,
-                             settled=p.sight.resolved(world), reference_z=obs.pose.z)
-        for i in self.ledger.due(views):
-            chosen = views[i]
-            images = [marked_view(p.frame_log.rgb(view.name), view.window) for view in chosen.views]
-            started = time.monotonic()
-            self.calls += 1
-            try:
-                probability = ask_frontier(p.vlm_client, p.target.query, images, depth_limit_m=obs.camera.max_depth_m)
-            except ObjNavInternalError:
-                raise  # model identity drift or a broken frame log invalidates the run
-            except (RuntimeError, OSError, ValueError, KeyError) as exc:
-                p.fallback.note_service_failure(obs, VLM, exc)
-                break  # leave this and subsequent nodes pending until the service recovers
-            finally:
-                p.telemetry.latencies[VLM].append((time.monotonic() - started) * 1000)
-            p.fallback.note_service_success(VLM)
-            self.ledger.mark_scored(i, obs.step, chosen.names)
-            self.scores[i] = probability
+        records = p.frame_log.records
+        pending = [self.evidence_node(i) for i in self.ledger.pending()]
+        if pending:
+            views = initial_views(world, pending, (r for r in records.values() if r.step >= self.first_frame), obs.camera,
+                                  self.view_settings, settled, obs.pose.z)
+            for i in self.ledger.due(views):
+                if not self._ask(obs, i, views[i], records):
+                    return
+        for i in self.ledger.upgradable():
+            record = self.ledger.nodes[i]
+            since = max(record.history[-1]['step'], self.checked_step.get(i, -1))
+            if obs.step <= since:
+                continue
+            update = challenger(world, self.evidence_node(i), records, record.history, since, obs.camera,
+                                self.view_settings, settled, obs.pose.z)
+            if update and self.ledger.improved(i, *update):
+                record.upgrade_attempts += 1
+                self._ask(obs, i, update[0], records, upgrade=True)
+                break  # at most one upgrade attempt per observation; retain cursor on failure
+            self.checked_step[i] = obs.step
+
+    def evidence_node(self, i):
+        return self.registry.by_id[i].birth if self.anchored else self.nodes[i]
+
+    def _ask(self, obs, i, chosen, records, upgrade=False):
+        p = self.policy
+        images = [marked_view(p.frame_log.rgb(v.name), v.window) for v in chosen.views]
+        started = time.monotonic()
+        self.calls += 1
+        try:
+            probability = ask_frontier(p.vlm_client, p.target.query, images, depth_limit_m=obs.camera.max_depth_m)
+        except ObjNavInternalError:
+            raise
+        except (RuntimeError, OSError, ValueError, KeyError) as exc:
+            p.fallback.note_service_failure(obs, VLM, exc)
+            return False
+        finally:
+            p.telemetry.latencies[VLM].append((time.monotonic() - started) * 1000)
+        p.fallback.note_service_success(VLM)
+        evidence = dict(quality=chosen.score, through=chosen.through_fraction, probability=probability,
+                        xy=self.nodes[i].xy, poses=[pose_key(records[v.name]) for v in chosen.views])
+        self.ledger.mark_scored(i, obs.step, chosen.names, evidence=evidence, upgrade=upgrade)
+        if upgrade and probability != self.scores[i]:
+            self.order_dirty = True
+        self.scores[i] = probability
+        return True
 
     def _order(self, obs, world, candidates):
         p = self.policy
         goals = {i: node.xy for i, node in candidates.items()}
+        routing = {i: p.settings.frontier_lifecycle.routing_probability(self.scores[i]) for i in goals}
         instance, dropped = build_instance(
-            world, p.navigation_cost(world), goals, {i: self.scores[i] for i in goals},
+            world, p.navigation_cost(world), goals, routing,
             depot_xy=(obs.pose.x, obs.pose.y), preferred_cost=p.preferred_cost(world),
             cruise_speed_mps=p.episode.action_spec.forward_step_m / p.settings.action_time_s)
         if instance.index_to_pid[instance.depot] != -1:
             return []  # no reachable start; do not substitute another node for the agent
-        eligible = [RoomCandidate(i, "frontier", self.scores[i], self.scores[i], xy)
+        eligible = [RoomCandidate(i, "frontier", routing[i], routing[i], xy)
                     for i, xy in goals.items() if i not in dropped]
         if not eligible:
             return []
@@ -115,7 +168,8 @@ class FrontierSearch:
                 p._route = p._goal = None
             self.current = None
 
-        if self.current is not None:
+        reorder, self.order_dirty = self.order_dirty, False
+        if self.current is not None and not reorder:
             command = self._drive(obs, world, candidates.pop(self.current))
             if command is not None:
                 return command
@@ -126,6 +180,7 @@ class FrontierSearch:
                 if command is not None:
                     return command
         self.order = []
+        self.current = None
         return None
 
     def _drive(self, obs, world, node):
@@ -138,7 +193,10 @@ class FrontierSearch:
         if command is None:
             return None
         self.current = i
-        return replace(command, info=dict(command.info, frontier_id=i, probability=self.scores[i]))
+        info = dict(command.info, frontier_id=i, probability=self.scores[i])
+        if p.settings.frontier_lifecycle.route_probability_floor:
+            info['routing_probability'] = p.settings.frontier_lifecycle.routing_probability(self.scores[i])
+        return replace(command, info=info)
 
     def diagnostics(self):
         """No pixels in the recording: the exact input frames are named in the ledger."""

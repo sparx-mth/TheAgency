@@ -115,7 +115,8 @@ def _behind(replayed, event, final, settings: ViewSettings, reach_cells: int):
     rows, cols = behind_cells(world.grid, settled, event.node, reach_cells)
     mapped = final.grid[rows, cols] != VALUES.unknown
     cells = (rows[mapped], cols[mapped])
-    offered = storey_frames(replayed.frames.until(event.step), event.pose.z, settings.storey_tolerance_m)
+    offered = storey_frames((r for r in replayed.frames.until(event.step) if r.step >= event.node.frame_floor),
+                            event.pose.z, settings.storey_tolerance_m)
     seen = None
     if int(mapped.sum()) >= MIN_REVEALED_CELLS:
         scene = SightScene(final, cells[0], cells[1], replayed.frames.camera, settings)
@@ -136,7 +137,8 @@ def add_patience(replayed) -> None:
             views = event.views
             if step != event.step:
                 world, settled = replayed.world(step, floor_id)
-                views = select_views(world, [node], replayed.offered(variant, step), replayed.frames.camera,
+                eligible = [r for r in replayed.offered(variant, step) if r.step >= node.frame_floor]
+                views = select_views(world, [node], eligible, replayed.frames.camera,
                                      variant.settings, settled, reference_z=pose.z)[node.node_id]
             event.later = {"step": step, "usable": views.usable, "score": views.score,
                            "range_m": views.views[0].range_m if views.usable else None,

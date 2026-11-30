@@ -7,6 +7,7 @@ import math
 from sparx_agency.core.planning.exploration.falcon.params import FalconParams
 from sparx_agency.core.localization.floor_atlas import MultiFloorParams
 from sparx_agency.core.planning.object_search.exploration.doorway_candidates import PeekSettings
+from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings
 from sparx_agency.core.planning.object_search.closing.target_closing import TargetClosingSettings
 from sparx_agency.core.planning.object_search.navigation.settings import (KinematicSettings, LookDownSettings,
                                                                            ScrapeSettings)
@@ -248,6 +249,7 @@ class RPTSettings:
     stair_margin_m: float = 0.45
     segmentation: bool = False
     geometric_glances: bool = False
+    frontier_lifecycle: LifecycleSettings = field(default_factory=LifecycleSettings)
     centreline_weight: float = 4.0
     channel_half_width_m: float = 0.6
     kinematic: KinematicSettings = field(default_factory=KinematicSettings)
@@ -312,7 +314,7 @@ class RPTSettings:
         if (isinstance(self.channel_half_width_m, bool) or not math.isfinite(self.channel_half_width_m)
                 or self.channel_half_width_m <= self.body_radius_m):
             raise ValueError("channel_half_width_m must be finite and wider than the body radius")
-        for name, cls in (("kinematic", KinematicSettings), ("doorway_scrape", ScrapeSettings),
+        for name, cls in (("frontier_lifecycle", LifecycleSettings), ("kinematic", KinematicSettings), ("doorway_scrape", ScrapeSettings),
                           ("doorway_look_down", LookDownSettings)):
             value = getattr(self, name)
             if isinstance(value, dict):

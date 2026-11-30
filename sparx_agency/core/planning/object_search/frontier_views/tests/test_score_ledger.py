@@ -2,8 +2,10 @@
 from __future__ import annotations
 
 import pytest
+from types import SimpleNamespace
 
 from sparx_agency.core.planning.object_search.frontier_views.score_ledger import BLOCKED, PENDING, SCORED, ScoreLedger
+from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings
 
 
 class Views:
@@ -86,3 +88,28 @@ def test_the_ledger_refuses_time_running_backwards_and_settings_that_mean_nothin
     for bad in (dict(settle_steps=0), dict(settle_steps=1.5), dict(min_age_steps=-1), dict(min_age_steps=True)):
         with pytest.raises(ValueError):
             ScoreLedger(**bad)
+
+
+def test_geometry_and_evidence_gates_do_not_confuse_quality_with_probability():
+    ledger = ScoreLedger(lifecycle=LifecycleSettings())
+    ledger.observe(0, [1, 2])
+    old = dict(quality=.22, through=.02, probability=.99, poses=[])
+    ledger.mark_scored(1, 0, ['a'], evidence=old)
+    ledger.retire(2, 0, 1, 'discovered')
+    ledger.observe(1, [1])
+    def offered(q, t):
+        return SimpleNamespace(usable=True, score=q, through_fraction=t)
+    assert not ledger.due({2: offered(1, 1)}) and ledger.upgradable() == [1]
+    assert not ledger.improved(1, offered(.32, .03), (0., 0.))  # not better than what was originally submitted
+    assert not ledger.improved(1, offered(.41, .02), (.40, .02))  # map alone improved both views
+    assert not ledger.improved(1, offered(.50, 0.), (.22, .02))  # lost the look through the opening
+    assert ledger.improved(1, offered(.22, .23), (.22, .02))
+    ledger.nodes[1].upgrade_attempts = 2
+    assert ledger.upgradable() == []
+    ledger.mark_scored(1, 1, ['b'], evidence=dict(old, quality=.22, through=.23, probability=.01), upgrade=True)
+    assert ledger.nodes[1].scored_step == 0 and ledger.nodes[1].frames == ('b',)
+    ledger.retire(1, 0, 2, 'reached')
+    ledger.observe(3, [])
+    assert not ledger.pending() and not ledger.upgradable() and ledger.nodes[1].visited_step == 2
+    with pytest.raises(ValueError):
+        ledger.mark_scored(1, 3, ['c'], evidence=old, upgrade=True)

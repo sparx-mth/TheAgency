@@ -488,7 +488,7 @@ class _ObservedSearchPolicy:
             if self.last_world is None:
                 raise
             self.fallback.record_failure(observation, "mapping", exc)
-            world = self.last_world
+            world = getattr(self, 'last_observed_world', self.last_world) if not self.uses_room_loop else self.last_world
         world = self._confine(observation, world)
         self.telemetry.latencies["mapping"].append((time.monotonic() - started) * 1000)
         if self.mapping.floor_revision != floor_revision:
@@ -567,6 +567,7 @@ class _ObservedSearchPolicy:
         grid underneath is untouched and rebuilds the world next action.
         """
         original = world
+        self.last_observed_world = original
         plane_before = getattr(self.mapping, "_anchor", None)
         world = self._walked_passable(observation, world)
         confined = self.floor_guard.observe(observation, world)
@@ -746,7 +747,13 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             self._route = self._goal = None
         elif self._spawn_paused and not pending:
             # A nearby landing can have the same floor id and be within the frame selector's height band.
-            self.frontiers = FrontierSearch(self, first_frame=obs.step, prior_calls=self.frontiers.calls)
+            old = self.frontiers
+            self.frontiers = FrontierSearch(self, first_frame=obs.step, prior_calls=old.calls,
+                                            first_id=old.registry.next_id if old.anchored else 0)
+            if old.anchored:
+                for i, record in old.ledger.nodes.items():
+                    old.ledger.retire(i, record.first_step, obs.step, 'spawn_reset')
+                self.frontiers.ledger.nodes.update(old.ledger.nodes)
             self._retired_by_floor.clear()
             self._change_floor(obs)
         self._spawn_paused = pending
@@ -826,6 +833,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
                 "floor_change_decision": "recover a provisional stair spawn; avoid subsequent flights",
                 "perception_fusion": "target-only depth in TargetClosing; RGB-only bearing until depth is valid",
                 "frontier_search": {"nodes": asdict(NodeSettings()), "views": asdict(ViewSettings()),
+                                    "lifecycle": asdict(self.settings.frontier_lifecycle),
                                     "prompt": PROMPT_VERSION, "valuation": "one independent probability per node"}}
 
     def episode_info(self):

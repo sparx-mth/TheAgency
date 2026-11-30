@@ -95,6 +95,32 @@ From this directory: `./run_vlm_sequence.sh --detach` starts **or resumes** Qwen
 
 The three new arms share Ollama **0.40.18**. The archived `runs/mp3d_v1_val_4090/ollama.log` identifies the 7B server as **0.21.1**. The navigation policy and episode set are held fixed; the historical row is not a same-inference-runtime control.
 
+## Paired visual-frontier lifecycle study
+
+[Completed study: five arms × 64 starts, metrics and episode pairs](results/mp3d_anchor_paired64_20261130/summary.md).
+The opt-in [gain-.08](sets/policy_frontier_gain_008.json) and [routing floor .10](sets/policy_frontier_route_floor_010.json)
+profiles each change just one setting from ordinary A+B; neither is an established improvement over the pristine baseline.
+
+From the repository root on the MP3D workstation, run `.venv/bin/python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired runs/mp3d_anchor_paired64_final_20261130`.
+It uses the scene survey, eight eligible scenes, eight distance strata per scene, seed 17, and minimum start distance 3 m.
+The immutable reference is `3b3e315a` (not the older four-model study); `ids.json` and `experiment.json` freeze the
+sample and candidate source hashes. A private Ollama 0.40.18 with the installed Qwen2.5-VL 7B, measured GPU admission,
+GT perception, start validation, full 500-step budget and video-free decision recordings are identical across arms.
+Re-running the command resumes incomplete scenes. Do not point it at someone else's Ollama or accept changed configs.
+
+After all three arms complete, run `~/miniconda3/envs/objnav-habitat/bin/python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired_report runs/mp3d_anchor_paired64_final_20261130`.
+`paired_metrics.json` verifies the 64 IDs, targets, service identity and configuration before reporting official SR/SPL,
+episode-paired within-scene bootstrap intervals, upgrades, attempted requests per 100 **all** actions, and the share of
+**frontier-follow** actions whose commanded node location drifted more than 1.5 m from first scoring. Direction concordance
+compares the VLM's probability ordering with candidate bearings projected onto the first horizontal segment of the true
+shortest path to a published goal viewpoint, on visual-frontier actions with at least two scored unvisited nodes.
+Equal probabilities earn half credit; equal directions are excluded. Each eligible decision weighs once. The evaluator
+loads a renderer-free agent navmesh **after** the run; no privileged information enters the policy. This is a fixed,
+distance/scene-balanced same-floor GT-perception subset, not a population-weighted or full-split result.
+
+An explicitly named threshold experiment uses `frontier_paired ... --refinement NAME --policy-config FILE`. This creates
+a separate arm, with the original snapshot, starts and score caps; comparing it on these episodes is exploratory tuning.
+
 ## Ground-truth perception (the upper bound)
 
 ```bash

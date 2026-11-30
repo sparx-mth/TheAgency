@@ -1,4 +1,8 @@
-"""Frontier nodes: the places a picture is asked about -- a stretch of the map's boundary, its cells and a sticky id.
+"""Visual frontier geometry, grouping, and the historical moving-ID ablation.
+
+Live anchored search uses ``registry.AnchoredRegistry`` with ``group_node``.
+``frontier_nodes`` and ``NodeSettings.registry`` keep the pre-anchor association
+for replay and the legacy comparison. The motivation for that representation follows.
 
 The search this package prepares for values **frontier clusters** from
 pictures of them instead of rooms from the objects found in them. Three
@@ -95,7 +99,7 @@ class NodeSettings:
                              % (self.match_m, self.merge_m))
 
     def registry(self) -> SpatialIds:
-        """A fresh id registry for one episode, matching at ``match_m``."""
+        """Legacy, last-location registry for one episode, matching at ``match_m``."""
         return SpatialIds(match_m=self.match_m)
 
 
@@ -109,13 +113,14 @@ class FrontierNode:
     Attributes:
         node_id: Its sticky id, unique across the storeys of an episode.
         floor_id: The storey it lies on.
-        xy: World metres of the seed cluster's goal cell: where a planner
-            would send the agent to look into it.
+        xy: Current reachable standing point in world metres. Anchored search prefers the birth goal if still reachable.
         cell: That cell, ``(gx, gy)``.
         rows: Row index of every frontier cell of the node, seed cluster first.
         cols: Column index of every cell, same order.
         parts: How many clusters were merged into it.
         goal_cells: The constituent clusters' goal cells, so the geometric fallback can also withhold a blocked node.
+        anchor_xy: World position of the original boundary member nearest the seed centroid; never updated.
+        frame_floor: Earliest capture step admissible as evidence for this generation.
     """
 
     node_id: int
@@ -126,6 +131,8 @@ class FrontierNode:
     cols: np.ndarray
     parts: int
     goal_cells: Tuple[Tuple[int, int], ...] = ()
+    anchor_xy: Optional[Tuple[float, float]] = None
+    frame_floor: int = 0
 
     @property
     def size_cells(self) -> int:
@@ -150,20 +157,23 @@ def frontier_nodes(world: OccupancyGrid2D, clusters: Sequence[FrontierCluster], 
     """
     settings = settings or NodeSettings()
 
-    def point(cluster):
-        x, y = world.grid_to_world(int(cluster.cell[0]), int(cluster.cell[1]))
-        return float(x), float(y)
-
-    ordered = sorted(clusters, key=lambda cluster: (-int(cluster.size), int(cluster.cell[1]), int(cluster.cell[0])))
+    ordered = sorted(clusters, key=cluster_order)
     nodes = []
-    for group in merge_near_seed(ordered, settings.merge_m, xy=point):
-        rows = np.concatenate([np.asarray(cluster.rows, dtype=np.int64) for cluster in group])
-        cols = np.concatenate([np.asarray(cluster.cols, dtype=np.int64) for cluster in group])
-        if rows.size < settings.min_cells:
+    for group in merge_near_seed(ordered, settings.merge_m, xy=lambda c: world.grid_to_world(*c.cell)):
+        if sum(c.size for c in group) < settings.min_cells:
             continue
-        seed = group[0]
-        xy = point(seed)
-        nodes.append(FrontierNode(node_id=int(registry.identify(int(floor_id), xy)), floor_id=int(floor_id), xy=xy,
-                                  cell=(int(seed.cell[0]), int(seed.cell[1])), rows=rows, cols=cols, parts=len(group),
-                                  goal_cells=tuple(cluster.cell for cluster in group)))
+        number = registry.identify(floor_id, world.grid_to_world(*group[0].cell))
+        nodes.append(group_node(world, group, number, floor_id))
     return nodes
+
+
+def cluster_order(cluster):
+    return -int(cluster.size), int(cluster.cell[1]), int(cluster.cell[0])
+
+
+def group_node(world, group, number, floor, **kwargs):
+    cell = tuple(map(int, group[0].cell))
+    return FrontierNode(int(number), int(floor), tuple(map(float, world.grid_to_world(*cell))), cell,
+                        np.concatenate([c.rows for c in group]).astype(np.int64, copy=False),
+                        np.concatenate([c.cols for c in group]).astype(np.int64, copy=False),
+                        len(group), tuple(c.cell for c in group), **kwargs)

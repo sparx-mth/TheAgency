@@ -15,6 +15,9 @@ import pytest
 from sparx_agency.core.planning.exploration.frontier_ranking import accessible_frontiers
 from sparx_agency.core.planning.exploration.room_costs import FrontierCluster
 from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings, frontier_nodes
+from sparx_agency.core.planning.object_search.frontier_views.registry import AnchoredRegistry
+from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings, ViewSettings
+from sparx_agency.core.planning.object_search.frontier_views.selection import initial_views
 from sparx_agency.core.planning.object_search.frontier_views.tests.rig import ORIGIN, RESOLUTION, VALUES, Plan
 from sparx_agency.core.planning.object_search.rooms.opening_nodes import merge_near_seed
 
@@ -73,7 +76,7 @@ def test_the_nodes_are_the_inventorys_boundaries_each_with_its_cells_and_a_goal_
         assert (node.rows == node.cell[1]).any() or node.parts > 1          # the goal is a cell of the seed cluster
 
 
-def test_an_id_stays_while_the_boundary_moves_less_than_the_match_distance():
+def test_legacy_ablation_retains_the_id_as_the_boundary_recedes_half_a_metre():
     plan = two_openings()
     registry = NodeSettings().registry()
     world, inventory = inventory_of(plan)
@@ -92,6 +95,44 @@ def test_an_id_stays_while_the_boundary_moves_less_than_the_match_distance():
     world, inventory = inventory_of(two_openings())
     upstairs = frontier_nodes(world, inventory.clusters, registry, 1)
     assert not {node.node_id for node in upstairs} & {0, 1, 2} and all(node.floor_id == 1 for node in upstairs)
+
+
+def test_anchor_survives_absence_but_revealing_the_strip_consumes_it_before_matching():
+    from sparx_agency.core.planning.object_search.frontier_views.tests.rig import camera, record, pose
+    plan = two_openings()
+    r = AnchoredRegistry(LifecycleSettings())
+    here = (.55, .05)
+    def update(step, absent=False):
+        world, inv = inventory_of(plan, here)
+        return r.update(world, () if absent else inv.clusters, 0, step, here, .35, distances=inv.distance_m)
+    east, north = update(0)
+    assert update(1, True) == [] and not r.retirements
+    assert {n.node_id for n in update(2)} == {east.node_id, north.node_id}
+    plan.free(6, -2, 6.5, 2)
+    now = update(3)
+    assert [(t.birth.node_id, t.reason) for t in r.retirements] == [(east.node_id, 'discovered')]
+    successor, = [n for n in now if n.node_id != north.node_id]
+    assert successor.node_id not in (east.node_id, north.node_id) and successor.frame_floor == 3
+    pictures = [record(2, pose(*here)), record(3, pose(*here, yaw_deg=180))]
+    assert not initial_views(plan.world(), [successor], pictures, camera(), ViewSettings(), None, 0)[successor.node_id].usable
+    for step in (4, 5, 6):
+        assert {n.node_id for n in update(step)} == {successor.node_id, north.node_id}
+
+
+def test_guard_or_sight_overlay_is_not_physical_discovery_but_an_observed_wall_seals():
+    plan = two_openings()
+    world, inv = inventory_of(plan)
+    r = AnchoredRegistry(LifecycleSettings())
+    east, _ = r.update(world, inv.clusters, 0, 0, (.55, .05), .35)
+    track = r.by_id[east.node_id]
+    mask = np.zeros_like(world.grid, dtype=bool)
+    mask.flat[track.strip] = True
+    guarded = plan.world()
+    guarded.grid[mask] = VALUES.occupied
+    r.update(guarded, (), 0, 1, (.55, .05), .35, settled=mask, observed=world)
+    assert track.retired < 0
+    r.update(guarded, (), 0, 2, (.55, .05), .35, observed=guarded)
+    assert track.retired == 2 and track.reason == 'sealed'
 
 
 def test_clusters_a_doorway_apart_are_one_node_seeded_by_the_longest():

@@ -92,8 +92,9 @@ def variant_raw(replayed, name: str) -> Dict:
     waited = [event for event in events if event.later is not None and event.later["usable"]]
     return {
         "nodes": len(ledger.nodes), "steps": len(replayed.steps), "calls": len(events),
-        "immediate": sum(1 for event in events if event.step == event.first_step),
-        "waits": [event.step - event.first_step for event in events if event.step > event.first_step],
+        "scored_ids": len(scored_at), "upgrades": len(events) - len(scored_at),
+        "immediate": sum(ledger.nodes[i].wait_steps == 0 for i in scored_at),
+        "waits": [ledger.nodes[i].wait_steps for i in scored_at if ledger.nodes[i].wait_steps > 0],
         "unscored": len(unscored), "unscored_long": len(long_unscored),
         "unscored_reasons": dict(Counter(last[record.node_id].reason if record.node_id in last else "never offered a frame"
                                          for record in long_unscored)),
@@ -127,7 +128,8 @@ def variant_summary(raw: Dict) -> Dict:
     shown, available = sum(hind["shown"]), sum(hind["available"])
     return {
         "nodes": nodes, "calls": calls, "calls_per_100_steps": round(100.0 * calls / max(1, raw["steps"]), 1),
-        "scored_share": round(calls / nodes, 3) if nodes else None,
+        "scored_ids": raw['scored_ids'], "upgrades": raw['upgrades'],
+        "scored_share": round(raw['scored_ids'] / nodes, 3) if nodes else None,
         "scored_on_appearance": raw["immediate"], "scored_later": len(raw["waits"]),
         "median_wait_steps": _median(raw["waits"]),
         "never_scored": raw["unscored"], "never_scored_long_lived": raw["unscored_long"],
@@ -166,6 +168,8 @@ def summarise(replayed) -> Dict:
         "steps": len(replayed.steps),
         "frames": {"count": len(replayed.frames.records), "source": replayed.frames.source},
         "inventory": {"compared": len(compared), "as_recorded": sum(1 for same in compared if same)},
+        "lifecycle": replayed.ledgers[first.name].lifecycle.mode,
+        "discovery_grid": "observed export" if any(k.endswith('_observed_steps') for k in replayed.maps.journal) else "planning grid only (historical journal)",
         "nodes": {"ids": len(replayed.ledgers[first.name].nodes), "per_action_mean": _mean(counts),
                   "per_action_max": max(counts) if counts else 0,
                   "clusters_per_action_mean": _mean(step["clusters"] for step in replayed.steps),
@@ -236,7 +240,8 @@ def _pair(record: Dict, key: str, form: str) -> str:
 
 #: The report's table: a label and what to print under each variant; a row with no function is a heading.
 _ROWS = (
-    ("nodes scored (= model calls)", lambda s: "%d of %d" % (s["calls"], s["nodes"])),
+    ("distinct nodes scored", lambda s: "%d of %d" % (s['scored_ids'], s['nodes'])),
+    ("model calls (upgrades)", lambda s: "%d (%d)" % (s['calls'], s['upgrades'])),
     ("  share of nodes", lambda s: _percent(s["scored_share"])),
     ("  on the action they appeared", lambda s: "%d" % s["scored_on_appearance"]),
     ("  later (median wait, actions)", lambda s: "%d (%s)" % (s["scored_later"], _number(s["median_wait_steps"], "%.0f"))),

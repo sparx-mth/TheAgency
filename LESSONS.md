@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-11-30 — A fixed centroid alone does not give a visual frontier a stable lifetime
+
+**Symptom:** an unchanged two-part frontier disappeared on the next action, while an opening whose centre had been mapped stayed alive. **Cause:** the 1.5 m merge can group parts outside a single 1 m association radius, and unknown beside a long flank can outlive discovery of the central threshold. **Fix:** retain immutable constituent representatives for matching; test direct observations in the unknown-side strip at the birth anchor, not a whole-arc unknown count. Keep the route goal separate from the extracted seed when measuring drift. See `frontier_views/tests/test_anchor_topology.py`. Don't pool runs across a tracker correction.
+
 ## 2026-11-26 — A private Ollama tag's API digest is not the SHA-256 of its local manifest file
 
 **Symptom:** Qwen3-VL completed both three-view GPU probes, yet the supervisor rejected the resident model. **Cause:** on 0.40.18 the local manifest file hashed to `367f8577…`; `/api/tags` and `/api/ps` both identified the same model as `70e58e37…`. All three installed tags showed this distinction. **Fix:** pin the local manifest checksum separately, validate its referenced blob sizes, and compare the *served* digest across `/api/tags`, `/api/ps` and the benchmark's frozen method. Don't discard the identity check or re-pull working weights.

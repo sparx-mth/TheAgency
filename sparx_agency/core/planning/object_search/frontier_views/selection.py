@@ -245,3 +245,45 @@ def views_by_frame(selection: Mapping[int, NodeViews]) -> Dict[str, List[int]]:
         for view in chosen.views:
             shared.setdefault(view.name, []).append(int(node_id))
     return shared
+
+
+def initial_views(world, nodes, records, camera, settings, settled, reference_z):
+    """Never project an exterior, pre-discovery photograph onto a successor."""
+    groups = {}
+    for node in nodes:
+        groups.setdefault(node.frame_floor, []).append(node)
+    out = {}
+    records = list(records)
+    for first, group in groups.items():
+        out.update(select_views(world, group, (r for r in records if r.step >= first), camera,
+                                settings, settled, reference_z))
+    return out
+
+
+def pose_key(record):
+    p = record.pose
+    return (round(p.x, 3), round(p.y, 3), round(p.z, 2), round(p.yaw, 4), round(p.camera_pitch, 4))
+
+
+def challenger(world, node, records, history, since, camera, settings, settled, z):
+    """Score only new poses plus the incumbent, not the whole trajectory every tick.
+
+    Uses the complete submitted incumbent set, not just its highest scoring image.
+    Repeated exposures from an identical pose and improvements caused by the map alone cannot trigger a request.
+    """
+    old = [records[name] for name in history[-1]['frames']]
+    used = {tuple(key) for event in history for key in event['poses']}
+    newer = storey_frames((r for r in records.values() if r.step > since and pose_key(r) not in used),
+                          z, settings.storey_tolerance_m)
+    if not newer:
+        return None
+    frames = old + newer
+    scene = SightScene(world, node.rows, node.cols, camera, settings, settled)
+    sights = [scene.sight(r.pose) for r in frames]
+    previous = sights[:len(old)]
+    incumbent = (float(np.maximum.reduce([s.quality for s in previous]).mean()),
+                 float(np.logical_or.reduce([s.through & (s.quality > 0) for s in previous]).mean()))
+    chosen = _choose(node, frames, sights, slice(0, node.size_cells), settings, float(camera.intrinsics.cx))
+    if not any(v.step > since for v in chosen.views):
+        return None
+    return chosen, incumbent

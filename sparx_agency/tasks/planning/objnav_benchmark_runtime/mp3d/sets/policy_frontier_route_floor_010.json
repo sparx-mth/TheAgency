@@ -1,0 +1,6 @@
+{
+  "frontier_lifecycle": {
+    "mode": "upgrade",
+    "route_probability_floor": 0.10
+  }
+}

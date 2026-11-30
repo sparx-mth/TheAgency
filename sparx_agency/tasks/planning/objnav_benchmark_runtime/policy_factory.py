@@ -122,6 +122,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     overrides = json.loads(args.policy_config.read_text()) if args.policy_config else {}
     if not isinstance(overrides, dict):
         raise ValueError("--policy-config must hold a JSON object")
+    if not visual and 'frontier_lifecycle' in overrides:
+        raise ValueError('frontier_lifecycle is only supported by --agent rpt')
     baseline_overrides = overrides.pop("baseline", None)
     if baseline_overrides is not None and not baseline:
         raise ValueError("--policy-config holds a \"baseline\" object, which only --agent falcon-yolo reads")
@@ -230,6 +232,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     if emitted > floor:
         raise RuntimeError("Detector emission threshold hides required detections; use --conf <= %.2f" % floor)
     info = policy.configuration()
+    if not visual:
+        info.get('adaptation', {}).pop('frontier_lifecycle', None)
     info["pipeline_variant"] = args.agent
     if frame_log is not None:
         info["frame_log"] = frame_log.describe()

@@ -32,7 +32,37 @@ live VLM accuracy or speed measurements.
 | `settings.py` | `ViewSettings`: every range, share and threshold of the two modules above, in one frozen record |
 | `scoring.py`, `search.py` | Mark selected frames, ask the VLM, retain independent probabilities and plan to the head of the RPT* order with A* |
 
-## The unit: a frontier node
+## Live visual lifecycle (2026-11-30)
+
+`RPTSettings.frontier_lifecycle.mode` selects `upgrade` (default), `anchor` (identical ID lifecycle without upgrades),
+or `legacy` (last-location `SpatialIds` and score once). The room agent's `OpeningRegistry` is not involved.
+The diagram above and the score-once measurements below describe the historical `legacy` ablation.
+
+* `registry.py` freezes the birth member nearest the seed centroid, its oriented free/unknown faces, the nearby
+  unsettled unknown strip (0.30 m deep around the anchored threshold), and the birth goal separately. Each merged
+  part keeps its own fixed member representative for association. Matching uses birth-face overlap on the same
+  side of an edge. A shallow advance within the still-unknown strip may match; a chain of last-goal matches cannot.
+* Arrival at the fixed anchor across clear floor, or direct mapping of all its adjacent unknown and ≥75% of the
+  local strip, retires the ID **before** matching. Unknown left along a distant flank does not keep a discovered
+  threshold alive. A wall seals an edge. A guard mask, settled unknown, loss of a route,
+  or a temporarily absent cluster isn't evidence of physical discovery. Residual faces are filtered before merging
+  neighboring clusters. A replacement has a new ID, a new frame cutoff and no probability. The logged frame from
+  the revealing observation itself can be used; older exterior pictures cannot. IDs do not repeat at spawn handoff.
+* `score_ledger.py` keeps distinct attempts and successful score revisions. A weak score (quality <0.35 **or**
+  through-fraction <0.10) may be replaced if quality improves by 0.15 **or** through-fraction by 0.20 without
+  losing the other metric. A distinct post-score camera pose must contribute. Incumbent and challenger are
+  evaluated on the same birth cells and current map, and must also improve on the quality originally submitted.
+  Defaults: two successes per ID, two upgrade attempts per ID, one upgrade request per action after initial scores.
+  No usable photograph means no numeric prior. A failed upgrade leaves the old probability in force.
+* A changed probability schedules one RPT* solve the next time exploration owns motion. No scoring operation can
+  command the agent. Each `frontier_search.nodes[id].history` event preserves the evidence and raw VLM answer.
+  The opt-in `route_probability_floor=f` supplies `f + (1-f) p` to the solver for already-scored candidates only.
+  It changes the trade-off with travel cost without changing raw ranks, scoring, or identity; zero is the default.
+* `frontier_view_replay --lifecycle legacy|anchor|upgrade` can override the recorded profile. A journal without
+  the physical occupancy layer can approximate geometry only from the planning grid; its report labels this.
+  Replay measures questions and evidence on a fixed trajectory; it cannot measure counterfactual SR/SPL.
+
+## The historical unit: a frontier node
 
 The search this prepares for hands RPT\* **frontier clusters** valued from
 pictures, not rooms valued from the objects in them. The unit a picture is
@@ -56,7 +86,7 @@ openings are built from exits, and by the same code:
    count that space twice;
 2. a group under `min_cells` (5: half a metre, the openings' own floor) is
    dropped;
-3. the seed's goal point asks an `OpeningRegistry` for the id: a place within
+3. the seed's goal point asks `SpatialIds` (the base of the room policy's `OpeningRegistry`) for the id: a place within
    `match_m` (1 m) of a known one keeps that one's.
 
 **Why not the `Opening` itself.** `detect_openings` reads the state of the loop
@@ -145,7 +175,7 @@ A node whose best frame shows too little has **no usable view**, and the answer
 says which gate every frame failed: no frame of this storey, too far, in no
 frame's picture, occluded, or seen but too thin.
 
-## Score once
+## Score once (legacy ablation)
 
 `ScoreLedger` is the bookkeeping of the rule the valuation runs under, kept
 apart from whoever asks:
@@ -163,7 +193,7 @@ It holds no probability and asks no model: `observe(step, ids)`, `due(views)`,
 `min_age_steps` (0) holds a node back until it has been there that long. The
 default is the rule as decided; the replay is why the knob exists (below).
 
-## Live decisions
+## Live decisions in the score-once reference
 
 On each new observation the policy logs RGB, updates the observed map, and
 builds the current floor's reachable inventory. In transit between storeys

@@ -60,12 +60,14 @@ def test_different_windows_on_one_frame_mean_different_probabilities_rpt_orders_
     assert len(model.questions) == 2 and p.solver.calls == 1 and p._plan_calls == 1
 
     at_goal = pose(*p._goal)
+    residual = p.frontiers.nodes[winner].goal_cells
     p.plan(frame(ep, 2, depth=np.nan, pose=at_goal))
     assert p.frontiers.ledger.nodes[winner].visited_step == 2 and p.frontiers.current != winner
     p.plan(frame(ep, 14, depth=np.nan, pose=at_goal))
-    assert p.frontiers.ledger.nodes[winner].state == "blocked" and len(model.questions) == 2
+    assert p.frontiers.ledger.nodes[winner].state == "retired" and len(model.questions) == 2
+    assert winner not in p.frontiers.nodes and winner not in p.frontiers.scores
     eligible = {g.cell for g in p.fallback._unblocked(p.frontiers.inventory.goals)}
-    assert eligible.isdisjoint(p.frontiers.nodes[winner].goal_cells) and eligible
+    assert eligible.isdisjoint(residual) and eligible
     p.reset(ep, p.target)
     assert not p.frontiers.scores and not p.frame_log.records
 
@@ -151,4 +153,79 @@ def test_stair_handoff_keeps_calls_but_cannot_score_from_pre_landing_frames(monk
     assert not p.frontiers.scores
     p.plan(frame(ep, 3, depth=np.nan))
     assert p.frontiers.calls == len(model.questions) == 4
-    assert {r.frames for r in p.frontiers.ledger.nodes.values()} == {("step_000003.jpg",)}
+    assert {p.frontiers.ledger.nodes[i].frames for i in p.frontiers.nodes} == {("step_000003.jpg",)}
+    assert min(p.frontiers.nodes) >= 2
+
+
+@pytest.mark.parametrize('mode', ['legacy', 'anchor', 'upgrade'])
+def test_better_view_of_same_edge_changes_probability_and_reorders_only_in_upgrade_arm(monkeypatch, mode):
+    p, ep, model = two_gaps(monkeypatch, [.97, .01, .001, .99], frontier_lifecycle={'mode': mode})
+    def decide(t, x):
+        return p.plan(frame(ep, t, depth=np.nan, pose=pose(x, 0)))
+    winner = decide(0, -.75).info['frontier_id']
+    ids = set(p.frontiers.nodes)
+    decide(1, -.75)
+    assert len(model.questions) == 2
+    new = decide(2, 2).info['frontier_id']
+    assert set(p.frontiers.nodes) == ids
+    if mode != 'upgrade':
+        assert new == winner and len(model.questions) == 2 and p.solver.calls == 1
+        return
+    assert new != winner and len(model.questions) == 3 and p.solver.calls == 2
+    history = p.frontiers.ledger.nodes[winner].history
+    assert [h['probability'] for h in history] == [.97, .001]
+    assert history[1]['quality'] - history[0]['quality'] >= .15
+    assert 'step_000002.jpg' in history[1]['frames']
+    for t, x in enumerate([2.1, 2.4, 2.8, 3.1], 3):
+        decide(t, x)
+    assert len(model.questions) <= 4 and len(history) == 2
+
+
+def test_failed_upgrade_keeps_probability_and_does_not_repeat_during_backoff(monkeypatch):
+    p, ep, model = two_gaps(monkeypatch, [.97, .01, OSError('offline'), .001, .99])
+    def decide(t, x):
+        return p.plan(frame(ep, t, depth=np.nan, pose=pose(x, 0)))
+    winner = decide(0, -.75).info['frontier_id']
+    assert decide(1, 2).info['frontier_id'] == winner
+    r = p.frontiers.ledger.nodes[winner]
+    assert r.upgrade_attempts == 1 and len(r.history) == 1 and p.frontiers.scores[winner] == .97
+    retry = p.fallback.retry_step['frontier_vlm']
+    decide(2, 2)
+    assert len(model.questions) == 3
+    decide(retry, 2)
+    assert r.upgrade_attempts == 2 and p.frontiers.scores[winner] == .001 and len(r.history) == 2
+
+
+def test_optional_route_calibration_does_not_change_raw_evidence_or_assign_pending_priors(monkeypatch):
+    p, ep, model = two_gaps(monkeypatch, [.01, .10], frontier_lifecycle={'route_probability_floor': .10})
+    command = p.plan(frame(ep, 0, depth=np.nan))
+    assert len(model.questions) == 2 and command.info['probability'] == .10
+    assert command.info['routing_probability'] == pytest.approx(.19)
+    assert p.frontiers.scores == {0: .01, 1: .10}
+    assert p.frontiers.ledger.nodes[1].history[0]['probability'] == .10
+    assert p.settings.frontier_lifecycle.routing_probability(.01) == pytest.approx(.109)
+    assert p.settings.frontier_lifecycle.routing_probability(1.) == 1.
+
+
+def test_revealed_successor_waits_for_a_fresh_photo_and_never_uses_the_predecessors_route(monkeypatch):
+    model = VisualModel([.99, .02])
+    p, ep = make_policy(FakeDetector('bed'), model)
+    plan = (Plan().free(-1, -.8, 4, .8).wall(-1.1, -.9, -1, .9)
+            .wall(-1, -.9, 6, -.8).wall(-1, .8, 6, .9))
+    mapping = p.mapping.update
+    def observe(obs, **options):
+        mapping(obs, **options)
+        return plan.world()
+    monkeypatch.setattr(p.mapping, 'update', observe)
+    old = p.plan(frame(ep, 0, depth=np.nan)).info['frontier_id']
+    plan.free(4, -.8, 4.5, .8)
+    cmd = p.plan(frame(ep, 1, depth=np.nan, pose=pose(0, 0, yaw_deg=180)))
+    successor, = p.frontiers.nodes
+    assert successor != old and p.frontiers.ledger.nodes[old].reason == 'discovered'
+    assert p.frontiers.nodes[successor].frame_floor == 1
+    assert not p.frontiers.scores and len(model.questions) == 1
+    assert cmd.info.get('frontier_id') is None and p.route_memory.kind != 'frontier/%d' % old
+    cmd = p.plan(frame(ep, 2, depth=np.nan))
+    assert cmd.info['frontier_id'] == successor and p.frontiers.scores == {successor: .02}
+    assert p.frontiers.ledger.nodes[successor].frames == ('step_000002.jpg',)
+    assert len(model.questions) == 2

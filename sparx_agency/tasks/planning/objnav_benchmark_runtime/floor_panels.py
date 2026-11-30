@@ -36,7 +36,7 @@ OPENING_COLOR = (200, 90, 200)
 LANDMARK_COLOR = (0, 200, 220)
 #: The map layers the recording journals per step: the occupancy, the settled unknown, the room partition.
 JOURNAL_LAYERS = ("grid", "settled", "room_labels")
-JOURNAL_DTYPES = {"grid": np.int8, "settled": np.uint8, "room_labels": np.int32}
+JOURNAL_DTYPES = {"grid": np.int8, "settled": np.uint8, "room_labels": np.int32, "observed": np.int8}
 
 
 def journal_to_arrays(prefix, deltas, dtype):
@@ -140,6 +140,12 @@ class FloorPanels:
             if world.grid.shape != self.shape or not np.allclose((world.origin_x, world.origin_y), self.origin):
                 raise ValueError("Floor map identity/scale changed inside an episode")
             self._journal(slot, "grid", step, slot["grid"], np.asarray(world.grid, dtype=np.int8))
+            raw = getattr(policy, 'last_observed_world', None)
+            if floor_id == mapping.floor_id and raw is not None and getattr(getattr(policy, 'frontiers', None), 'anchored', False):
+                if 'observed' not in slot:
+                    slot['observed'] = np.full(self.shape, -1, np.int8)
+                    slot['journal']['observed'] = []
+                self._journal(slot, 'observed', step, slot['observed'], raw.grid)
             sight = getattr(policy, "sight", None)
             settled = sight.resolved(world, floor_id) if sight is not None else None
             if settled is None or settled.shape != self.shape:
@@ -255,7 +261,7 @@ class FloorPanels:
                "floor_ids": np.asarray([-1 if s["floor_id"] is None else int(s["floor_id"]) for s in self.slots],
                                        dtype=np.int64)}
         for i, slot in enumerate(self.slots):
-            for layer in JOURNAL_LAYERS:
+            for layer in slot['journal']:
                 out.update(journal_to_arrays("slot_%d_%s" % (i, layer), slot["journal"][layer], JOURNAL_DTYPES[layer]))
         return out
 

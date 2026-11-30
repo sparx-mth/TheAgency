@@ -60,6 +60,7 @@ import math
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
 
 import numpy as np
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.coordinates import enu_to_habitat, habitat_to_enu
 from scipy.ndimage import label
 
 #: Vertical bin of the area histogram that finds the storeys, metres.
@@ -110,16 +111,6 @@ SURFACE_SPACING_M = 0.25
 MAX_SURFACE_POINTS = 400
 
 Vec3 = Sequence[float]
-
-
-def habitat_to_enu(point: Vec3) -> List[float]:
-    """Habitat ``(x, y_up, z)`` -> ENU ``(x, y, z_up)``."""
-    return [-float(point[2]), -float(point[0]), float(point[1])]
-
-
-def enu_to_habitat(point: Vec3) -> List[float]:
-    """ENU ``(x, y, z_up)`` -> Habitat ``(x, y_up, z)``; inverse of :func:`habitat_to_enu`."""
-    return [-float(point[1]), float(point[2]), -float(point[0])]
 
 
 def triangles(vertices) -> np.ndarray:
