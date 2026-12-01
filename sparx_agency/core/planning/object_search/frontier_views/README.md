@@ -30,7 +30,7 @@ live VLM accuracy or speed measurements.
 | `selection.py` | `select_views()`, `NodeViews`, `FrameView`: the greedy choice of one to three frames per node, the window in each, the reason when there is none |
 | `score_ledger.py` | `ScoreLedger`: the score-once rule -- which node is due, which is done, which is blocked |
 | `settings.py` | `ViewSettings`: every range, share and threshold of the two modules above, in one frozen record |
-| `scoring.py`, `search.py` | Mark selected frames, ask the VLM, retain independent probabilities and plan to the head of the RPT* order with A* |
+| `scoring.py`, `search.py` | Mark selected frames, ask the VLM (`LifecycleSettings.prompt_version`: `boxed-frontier-v2` default or `boxed-frontier-context-v3` room/cues + 0–100 score), retain independent probabilities and plan to the head of the RPT* order with A* |
 
 ## Live visual lifecycle (2026-11-30)
 

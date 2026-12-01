@@ -237,9 +237,17 @@ def test_rescoring_at_the_official_radius_reproduces_the_rows_and_a_looser_one_o
 
 def test_the_published_rows_are_fractions_with_a_source_each():
     rows = reported_results("mp3d_v1")
-    assert len(rows) >= 10
+    assert len(rows) >= 13
     assert all(0 < r.success_rate < 1 and 0 < r.spl < 1 and "arXiv" in r.source for r in rows)
-    assert {r.method for r in rows} >= {"SG-Nav-GPT", "ApexNav", "VLFM (ApexNav's table)", "VLFM (SG-Nav's table)"}
+    methods = {r.method for r in rows}
+    assert methods >= {
+        "SG-Nav-GPT", "ApexNav", "VLFM (ApexNav's table)", "VLFM (SG-Nav's table)",
+        "ASCENT (G-DINO + D-FINE)", "ASCENT (G-DINO + YOLOv7)", "VLFM (G-DINO + D-FINE, ASCENT's table)",
+    }
+    assert not any("Ideal GT" in m for m in methods)
+    with_ideal = reported_results("mp3d_v1", include_ideal=True)
+    assert with_ideal[:len(rows)] == rows
+    assert {r.method for r in with_ideal[len(rows):]} == {"VLFM (Ideal GT, ASCENT's table)", "ASCENT (Ideal GT)"}
     with pytest.raises(KeyError):
         reported_results("hm3d_v1")
 

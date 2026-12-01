@@ -9,6 +9,7 @@ import numpy as np
 
 from sparx_agency.core.common.types import Pose2D, normalize_angle
 from sparx_agency.core.planning.objnav.action_converter.action_choice import pitch_action, turn_action
+from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.object_search.closing.approach_history import ApproachHistory
 from sparx_agency.core.planning.object_search.closing.map_sight import MEMORY_SIGHT_MARGIN_M, map_sight_clear
@@ -25,6 +26,7 @@ from sparx_agency.core.mapping.objects.support_surface import (
     SUPPORT_SURFACE_CLASSES, is_support_surface, supports)
 from sparx_agency.core.planning.object_search.closing.target_backoff import BackoffManeuver
 from sparx_agency.core.planning.object_search.perception.target_context import suspect
+from sparx_agency.core.planning.object_search.perception.vlm_confirm import VlmConfirmConfig, confirm_target
 from sparx_agency.core.mapping.tracking.target_memory_3d import TargetMemory3D
 from sparx_agency.core.planning.object_search.closing.bearing_followup import BearingFollowup
 from sparx_agency.core.planning.object_search.closing.target_path import TargetApproachPath
@@ -566,6 +568,9 @@ class TargetClosingSettings:
     # terminal range, the closing STOPs. False restores the former releases.
     support_surface_resilience: bool = True
     support_surface_classes: tuple = SUPPORT_SURFACE_CLASSES
+    # Contrastive room+class VLM confirmation gate before terminal STOP (opt-in).
+    vlm_confirm_stop: bool = False
+    vlm_confirm_min_confidence: float = 0.60
 
     def __post_init__(self):
         if type(self.bearing_followup) is not bool:
@@ -723,6 +728,12 @@ class TargetClosingSettings:
         if (not isinstance(self.support_surface_classes, (tuple, list)) or not self.support_surface_classes
                 or not all(isinstance(name, str) and name.strip() for name in self.support_surface_classes)):
             raise ValueError("support_surface_classes must be a non-empty sequence of labels")
+        if type(self.vlm_confirm_stop) is not bool:
+            raise ValueError("vlm_confirm_stop must be a bool")
+        if (isinstance(self.vlm_confirm_min_confidence, bool)
+                or not math.isfinite(self.vlm_confirm_min_confidence)
+                or not 0 < self.vlm_confirm_min_confidence <= 1):
+            raise ValueError("vlm_confirm_min_confidence must lie in (0, 1]")
 
 
 class TargetClosing:
@@ -841,6 +852,10 @@ class TargetClosing:
         self._depthless = []               # this frame's strong, whole boxes of the class with no usable depth
         self._in_frame = []                # this frame's whole boxes of the class at the threshold in force
         self.followups_started = 0
+        self.vlm_confirm_accepts = 0
+        self.vlm_confirm_vetoes = 0
+        self.vlm_confirm_errors = 0
+        self.last_vlm_confirm = None
         self._standing = None              # this action's standing floors, by clearance (``standing_floor``)
         self._clear()
 
@@ -2851,6 +2866,48 @@ class TargetClosing:
                        % fix.region.replace("_", " ")))
         return None
 
+    def _vlm_confirm_stop_gate(self, obs, info):
+        """Run contrastive room+class VLM confirmation before committing STOP; return a release command on veto."""
+        s = self.settings
+        if not s.vlm_confirm_stop:
+            return None
+        vlm = getattr(self.policy, "vlm_client", None)
+        if vlm is None:
+            raise RuntimeError("vlm_confirm_stop requires a VisualReasoner on the policy")
+        h, w = int(obs.rgb.shape[0]), int(obs.rgb.shape[1])
+        has_box = self.box is not None
+        box = self.box if has_box else (0.0, 0.0, float(w), float(h))
+        cfg = VlmConfirmConfig(
+            min_confidence=s.vlm_confirm_min_confidence,
+            include_crop_panel=has_box,
+        )
+        try:
+            verdict = confirm_target(vlm, obs.rgb, box, self.policy.target.category, config=cfg)
+        except ObjNavInternalError:
+            raise
+        except (RuntimeError, OSError, ValueError, KeyError) as exc:
+            self.vlm_confirm_errors += 1
+            self.last_vlm_confirm = {"step": int(obs.step), "error": str(exc)}
+            info["vlm_confirm"] = dict(self.last_vlm_confirm)
+            return None
+        record = {
+            "step": int(obs.step), "confirmed": verdict.confirmed, "chosen": verdict.chosen,
+            "room": verdict.room, "confidence": round(verdict.confidence, 3),
+        }
+        self.last_vlm_confirm = record
+        info["vlm_confirm"] = dict(record)
+        if verdict.confirmed:
+            self.vlm_confirm_accepts += 1
+            return None
+        self.vlm_confirm_vetoes += 1
+        why = "vlm_rejected:%s(%s)" % (verdict.chosen, verdict.room)
+        self._release(obs, radius_factor=s.failed_inspection_radius_factor, why=why, remember=True)
+        turn_rad = math.radians(self.policy.episode.action_spec.turn_angle_deg)
+        return NavigationCommand.hold(
+            final_yaw=normalize_angle(obs.pose.yaw + turn_rad),
+            info=dict(info, phase="RELEASED", reason="VLM vetoed STOP: %s" % why),
+        )
+
     def _terminal(self, obs, distance, measured, info):
         """The decided STOP -- taken now, or after the walk to the stop distance (``stop_within_m``).
 
@@ -2867,6 +2924,10 @@ class TargetClosing:
             measured: Its fresh near-edge range, or None without a fresh box.
             info: The STOP's diagnostics, ``reason`` included.
         """
+        info = dict(info)
+        veto = self._vlm_confirm_stop_gate(obs, info)
+        if veto is not None:
+            return veto
         self.phase = "STOP"
         s = self.settings
         here = (float(obs.pose.x), float(obs.pose.y))
@@ -3208,6 +3269,10 @@ class TargetClosing:
                     key: self.stop_approach[key] for key in ("decided", "steps", "actions", "blocked", "ended", "within",
                                                              "range_m")},
                 "standoff_arrived": self.path.arrived, "standoff_arrivals": self.path.arrivals,
+                "vlm_confirm_accepts": self.vlm_confirm_accepts,
+                "vlm_confirm_vetoes": self.vlm_confirm_vetoes,
+                "vlm_confirm_errors": self.vlm_confirm_errors,
+                "last_vlm_confirm": self.last_vlm_confirm,
                 "standoff_dropped": self.path.dropped, "standoff_widened": self.path.widened,
                 "boxed_in": [{"xy": [round(v, 2) for v in xy], "floor_id": floor, "step": step}
                              for xy, floor, step in self.boxed_in],

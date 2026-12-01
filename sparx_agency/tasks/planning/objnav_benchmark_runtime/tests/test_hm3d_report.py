@@ -230,6 +230,19 @@ def test_osg_rows_are_off_by_default_and_declare_their_protocol_when_asked_for()
     assert reported_results("hm3d_v2", include_osg=True) == reported_results("hm3d_v2")
 
 
+def test_ascent_real_detector_rows_are_default_and_ideal_gt_rows_are_opt_in():
+    """ASCENT real-detector baselines belong in the default HM3D-v1 table; Ideal GT upper bounds are opt-in."""
+    default = reported_results("hm3d_v1")
+    default_methods = {row.method for row in default}
+    assert {"ASCENT (G-DINO + D-FINE)", "ASCENT (G-DINO + YOLOv7)", "VLFM (G-DINO + D-FINE, ASCENT's table)"} <= default_methods
+    assert not any("Ideal GT" in row.method for row in default)
+    with_ideal = reported_results("hm3d_v1", include_ideal=True)
+    assert with_ideal[:len(default)] == default
+    ideal_methods = {row.method for row in with_ideal[len(default):]}
+    assert ideal_methods == {"VLFM (Ideal GT, ASCENT's table)", "ASCENT (Ideal GT)"}
+    assert reported_results("hm3d_v2", include_ideal=True) == reported_results("hm3d_v2")
+
+
 def test_an_unknown_benchmark_names_the_ones_that_exist():
     """The caller who passes "hm3d" or an MP3D key has to be told what to pass."""
     with pytest.raises(KeyError, match="known: hm3d_v1, hm3d_v2"):

@@ -118,7 +118,11 @@ class FrontierSearch:
         started = time.monotonic()
         self.calls += 1
         try:
-            probability = ask_frontier(p.vlm_client, p.target.query, images, depth_limit_m=obs.camera.max_depth_m)
+            probability = ask_frontier(
+                p.vlm_client, p.target.query, images,
+                depth_limit_m=obs.camera.max_depth_m,
+                prompt_version=p.settings.frontier_lifecycle.prompt_version,
+            )
         except ObjNavInternalError:
             raise
         except (RuntimeError, OSError, ValueError, KeyError) as exc:

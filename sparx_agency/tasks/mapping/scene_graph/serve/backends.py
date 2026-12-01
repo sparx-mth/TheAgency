@@ -79,6 +79,15 @@ def build_detector(args, classes):
                              chunk_size=args.chunk_size, dtype=args.dtype)
         if args.backend in ("grounded_vlm", "hybrid"):
             config = _verification_config(args, config)
+    elif args.backend == "dfine":
+        from sparx_agency.core.mapping.detection.dfine import DFineConfig
+
+        config = DFineConfig(
+            model_path=str(path), device=args.device,
+            conf_thresh=args.conf if args.dfine_conf is None else args.dfine_conf,
+            max_det=args.max_det, dtype=args.dtype)
+    elif args.backend == "closed_open":
+        config = _closed_open_config(args)
     else:
         raise ValueError("Unknown backend: %s" % args.backend)
     registry = default_detection_registry(**{args.backend + "_config": config})
@@ -106,6 +115,14 @@ def selected_checkpoint_identity(args):
     if args.backend == "yolo_world" and clip_path:
         auxiliary = checkpoint_identity(clip_path)
         return dict(primary, auxiliary_clip=auxiliary)
+    if args.backend == "closed_open":
+        components = {"dfine": checkpoint_identity(args.dfine_model), args.open_backend: primary}
+        if args.open_backend == "yolo_world" and clip_path:
+            components["clip"] = checkpoint_identity(clip_path)
+        digest = hashlib.sha256(json.dumps(components, sort_keys=True).encode()).hexdigest()
+        return {"checkpoint_sha256": digest, "components": components,
+                "checkpoint_files": {name + "/" + file: value for name, info in components.items()
+                                     for file, value in info["checkpoint_files"].items()}}
     if args.backend not in ("grounded_vlm", "hybrid"):
         return primary
     components = {"grounding_dino": primary, "blip2": checkpoint_identity(args.blip2_model)}
@@ -118,6 +135,35 @@ def selected_checkpoint_identity(args):
     return {"checkpoint_sha256": digest, "components": components,
             "checkpoint_files": {name + "/" + file: value for name, info in components.items()
                                  for file, value in info["checkpoint_files"].items()}}
+
+
+def _closed_open_config(args):
+    from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig
+    from sparx_agency.core.mapping.detection.dfine import DFineConfig
+
+    closed = DFineConfig(
+        model_path=str(Path(args.dfine_model)), device=args.device,
+        conf_thresh=args.conf if args.dfine_conf is None else args.dfine_conf,
+        max_det=args.max_det, dtype=args.dtype)
+    if args.open_backend == "yolo_world":
+        from sparx_agency.core.mapping.detection.yolo_world import YoloWorldConfig
+
+        open_cfg = YoloWorldConfig(
+            model_path=str(Path(args.model)), device=args.device,
+            conf_thresh=args.conf if args.yolo_conf is None else args.yolo_conf,
+            imgsz=args.imgsz, iou_thresh=args.iou, max_det=args.max_det,
+            clip_path=getattr(args, "clip_model", None))
+    else:
+        from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConfig
+        from sparx_agency.core.mapping.detection.llmdet import LlmDetConfig
+
+        cfg_cls = LlmDetConfig if args.open_backend == "llmdet" else GroundingDinoConfig
+        open_cfg = cfg_cls(
+            model_path=str(Path(args.model)), device=args.device,
+            conf_thresh=args.conf, shortest_edge=args.shortest_edge,
+            longest_edge=args.longest_edge, max_det=args.max_det,
+            chunk_size=args.chunk_size, dtype=args.dtype)
+    return ClosedOpenConfig(closed=closed, open_vocab_backend=args.open_backend, open_vocab_config=open_cfg)
 
 
 def _verification_config(args, grounding):
@@ -145,7 +191,8 @@ def detector_metadata(detector, backend, identity, *, allow_shared_gpu=False):
     names = ["torch", "numpy", "Pillow", "requests"]
     if backend != "yolo_world":
         names += ["transformers", "tokenizers", "safetensors", "huggingface-hub"]
-    if backend in ("yolo_world", "hybrid"):
+    if backend in ("yolo_world", "hybrid") or (
+            backend == "closed_open" and detector.cfg.open_vocab_backend == "yolo_world"):
         names += ["ultralytics", "torchvision"]
     if backend in ("grounded_vlm", "hybrid"):
         names.append("sentencepiece")
@@ -180,7 +227,7 @@ def yolo_preprocessing(detector):
 def refresh_vocabulary_metadata(detector, metadata):
     """Refresh caption provenance atomically with a successful set_classes."""
     updated = dict(metadata)
-    if metadata.get("backend") in ("llmdet", "grounding_dino", "grounded_vlm", "hybrid"):
+    if metadata.get("backend") in ("llmdet", "grounding_dino", "grounded_vlm", "hybrid", "dfine", "closed_open"):
         updated["preprocessing"] = detector.preprocessing()
         if metadata["backend"] == "hybrid":
             updated["preprocessing"]["yolo_world"] = yolo_preprocessing(detector.yolo)

@@ -161,11 +161,21 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
         from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
         from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
+        from sparx_agency.core.planning.object_search.perception.vlm_confirm import validate_confirm_reply_schema
         config = LLMConfig.from_env(vision=visual)
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
-        llm = LLMClient(config, answers=answers, validate_answer=frontier_probability if visual else None)
+        if not visual:
+            validate_answer = None
+        elif settings.target_closing.vlm_confirm_stop:
+            def validate_answer(reply):
+                if isinstance(reply, dict) and "choice" in reply:
+                    return validate_confirm_reply_schema(reply)
+                return frontier_probability(reply)
+        else:
+            validate_answer = frontier_probability
+        llm = LLMClient(config, answers=answers, validate_answer=validate_answer)
         llm.exclusive = exclusive
         client = VerifiedLLMClient(llm) if visual else VerifiedRoomClient(llm)
         services.append(("VLM" if visual else "LLM", client))
@@ -188,9 +198,11 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             raise ValueError("--ground-truth-min-pixels is the oracle's; --perception is %r" % (args.perception,))
         if getattr(args, "ground_truth_on_object_m", None) is not None:
             raise ValueError("--ground-truth-on-object-m is the oracle's; --perception is %r" % (args.perception,))
-        scoped_backend = STANDARD_DETECTOR if getattr(args, "standard_inputs", False) else "yolo_world"
-        if visual and args.detector_backend != scoped_backend:
-            raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode" % scoped_backend)
+        scoped_backends = ((STANDARD_DETECTOR,) if getattr(args, "standard_inputs", False)
+                           else ("yolo_world", "grounding_dino", "llmdet", "closed_open"))
+        if visual and args.detector_backend not in scoped_backends:
+            raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode"
+                             % (" or ".join(scoped_backends),))
         detector = HttpDetector(public_service_url(args.detector_url), detector_vocabulary(args.agent, label_mapper),
                                 expected_backend=args.detector_backend,
                                 timeout_s=getattr(args, "detector_timeout_s", 30.0), **({"episode_scoped": True} if visual else {}))

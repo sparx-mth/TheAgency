@@ -151,3 +151,51 @@ def test_two_workers_prompt_atomically_and_fixed_client_still_uses_all_classes()
         assert set(engine.forwards) == set(scopes)
         assert HttpDetector(url, vocab).detect(img) == [] and engine.forwards[-1] == vocab
         assert clients[0].health()["classes"] == list(vocab)
+
+
+def test_rpt_accepts_closed_open_and_validates_confirm_answers_when_enabled(monkeypatch, tmp_path):
+    session = ModelSession(visual=True)
+    init = LLMClient.__init__
+
+    def bind_transport(client, *args, **kwargs):
+        init(client, *args, **kwargs)
+        client.sess = session
+
+    monkeypatch.setattr(LLMClient, "__init__", bind_transport)
+    monkeypatch.setenv("LLM_BACKEND", "ollama")
+    monkeypatch.setenv("LLM_MODEL", "vision")
+    record_path = tmp_path / "answers.jsonl"
+    monkeypatch.setenv("LLM_ANSWERS_RECORD", str(record_path))
+    for name in ("LLM_ANSWERS_REPLAY", "LLM_EXCLUSIVE", "OBJNAV_FRAME_LOG_DIR"):
+        monkeypatch.delenv(name, raising=False)
+
+    mapper = gibson_label_mapper()
+    vocab = detector_vocabulary("rpt", mapper)
+    cfg_path = tmp_path / "policy.json"
+    cfg_path.write_text(json.dumps({"target_closing": {"vlm_confirm_stop": True}}))
+
+    with detector_server(vocab, backend="closed_open") as (_engine, url):
+        policy, method = build_policy(
+            arguments(agent="rpt", detector_url=url, perception="service", standard_inputs=False,
+                      detector_backend="closed_open", policy_config=cfg_path),
+            mapper,
+            defaults={"map_size_m": 20.0},
+        )
+        assert method["pipeline_variant"] == "rpt"
+        assert policy.settings.target_closing.vlm_confirm_stop is True
+        validator = policy.vlm_client.client.validate_answer
+        assert validator({"probability": 0.55}) == pytest.approx(0.55)
+        assert validator({"room": "bedroom", "choice": "bed", "confidence": 85}) == ("bedroom", "bed", 85)
+        with pytest.raises(ValueError):
+            validator({"room": "", "choice": "bed", "confidence": 85})
+        with pytest.raises(ValueError):
+            validator({"unrelated": 1})
+
+        # Strict --standard-inputs still requires grounding_dino only; fixed-vocab dfine is refused for rpt.
+        with pytest.raises(ValueError, match="episode-specific service prompts"):
+            build_policy(arguments(agent="rpt", detector_url=url, perception="service",
+                                   standard_inputs=True, detector_backend="closed_open"), mapper)
+        with pytest.raises(ValueError, match="episode-specific service prompts"):
+            build_policy(arguments(agent="rpt", detector_url=url, perception="service",
+                                   standard_inputs=False, detector_backend="dfine"), mapper)
+

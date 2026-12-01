@@ -29,10 +29,13 @@ class LifecycleSettings:
     max_scores: int = 2
     max_upgrade_attempts: int = 2
     route_probability_floor: float = 0.0
+    prompt_version: str = "boxed-frontier-v2"
 
     def __post_init__(self):
         if self.mode not in ("legacy", "anchor", "upgrade"):
             raise ValueError("unknown visual frontier lifecycle: %r" % self.mode)
+        if self.prompt_version not in ("boxed-frontier-v2", "boxed-frontier-context-v3"):
+            raise ValueError("unknown visual frontier prompt_version: %r" % self.prompt_version)
         if not math.isfinite(self.strip_m) or self.strip_m <= 0:
             raise ValueError("strip_m must be positive and finite")
         for key in ("discovered_share", "weak_score", "weak_through", "score_gain", "through_gain"):

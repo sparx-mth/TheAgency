@@ -49,7 +49,6 @@ from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 from sparx_agency.core.planning.object_search.frame_log.episode_frame_log import EpisodeFrameLog
 from sparx_agency.core.planning.object_search.frame_log.memory_store import MemoryFrameStore
 from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings
-from sparx_agency.core.planning.object_search.frontier_views.scoring import PROMPT_VERSION
 from sparx_agency.core.planning.object_search.frontier_views.search import FrontierSearch
 from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
 from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost_grid
@@ -834,7 +833,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
                 "perception_fusion": "target-only depth in TargetClosing; RGB-only bearing until depth is valid",
                 "frontier_search": {"nodes": asdict(NodeSettings()), "views": asdict(ViewSettings()),
                                     "lifecycle": asdict(self.settings.frontier_lifecycle),
-                                    "prompt": PROMPT_VERSION, "valuation": "one independent probability per node"}}
+                                    "prompt": self.settings.frontier_lifecycle.prompt_version,
+                                    "valuation": "one independent probability per node"}}
 
     def episode_info(self):
         return {"method": self.name, "pipeline_variant": self.variant, "frontier_search": self.frontiers.diagnostics(),

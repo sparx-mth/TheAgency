@@ -38,6 +38,15 @@ constructing a detector, and staging prompts need no Torch or simulator.
   default; selective verification is explicit. No VLM-generated boxes or floor
   connections are invented. Raw per-frame evidence remains available separately.
 
+- **`DFineDetector` / `DFineConfig`** — closed-set COCO-80 D-FINE detector via
+  local Transformers safetensors. Maps ObjectNav COCO aliases (`couch`, `tv`,
+  `potted plant`, `table`, etc.) back to the caller's exact prompt strings and
+  skips inference when no active prompt is COCO-covered.
+- **`ClosedOpenDetector` / `ClosedOpenConfig`** — `closed_open` router (VLFM /
+  ASCENT pattern) sending COCO prompts exclusively to `DFineDetector` and
+  non-COCO prompts exclusively to the selected open-vocabulary backend
+  (`grounding_dino`, `llmdet`, or `yolo_world`).
+
 See the [service runbook and measured evidence](../../../tasks/mapping/scene_graph/serve/README.md)
 for optional dependencies, local checkpoint provisioning and calibration.
 The HTTP service defaults to the same X-v2 filename and fails if its local
@@ -45,8 +54,8 @@ checkpoint is missing; `--backend llmdet` requires explicit checkpoint/config.
 
 ## Registry
 
-`default_detection_registry().names()` lists `yolo_world`, `llmdet`,
-`grounding_dino`, `grounded_vlm` and `hybrid` (sorted).
+`default_detection_registry().names()` lists `closed_open`, `dfine`,
+`grounded_vlm`, `grounding_dino`, `hybrid`, `llmdet` and `yolo_world` (sorted).
 `registry.create("yolo_world")` constructs the lazy X-v2 default;
 `registry.create("llmdet")` constructs the alternate backend.
 `default_detection_registry(llmdet_config=..., yolo_world_config=...)` injects

@@ -36,6 +36,8 @@ APEXNAV = "arXiv:2504.14478v3, Table I, p.6"
 SGNAV = "arXiv:2410.08189v1, Table 1, p.7"
 SGNAV_ABLATION = "arXiv:2410.08189v1, Table 2, p.8"
 OSG = "arXiv:2508.04678v1, Table 1, p.12"
+ASCENT = "arXiv:2505.23019v4, Table I"
+ASCENT_DETECTORS = "arXiv:2505.23019v4, Table VI"
 
 #: ApexNav's own disclosure of what it measured rather than quoted (p.6):
 #: "As only InstructNav reported HM3Dv2 results, we re-evaluated several
@@ -43,6 +45,7 @@ OSG = "arXiv:2508.04678v1, Table 1, p.12"
 APEXNAV_MEASURED = "re-evaluated by ApexNav's authors under ApexNav's settings"
 APEXNAV_RADIUS = "success radius 0.2 m (habitat-lab's objectnav_hm3d uses 0.1 m)"
 SGNAV_RADIUS = "success radius 0.1 m, habitat-lab 0.2.1"
+ASCENT_RADIUS = "success radius 0.1 m, habitat-lab 0.3.1, multi-floor enabled"
 
 #: ApexNav's re-evaluation disclosure covers **HM3D-v2 only**. Its HM3D-v1
 #: baseline rows are quotes from the originating papers, produced under those
@@ -76,6 +79,21 @@ HM3D_V1 = (
     ("SG-Nav-LLaMA", 53.9, 24.8, 33.8, SGNAV,
      "SoftSPL from " + SGNAV_ABLATION + "; " + SGNAV_RADIUS),
     ("SG-Nav-GPT", 54.0, 24.9, None, SGNAV, "the paper's own result; " + SGNAV_RADIUS),
+    ("VLFM (G-DINO + D-FINE, ASCENT's table)", 54.1, 33.0, None, ASCENT_DETECTORS,
+     "detector ablation by ASCENT; G-DINO + D-FINE; single-floor; habitat-lab 0.3.1"),
+    ("ASCENT (G-DINO + YOLOv7)", 60.9, 29.6, None, ASCENT_DETECTORS,
+     "detector ablation; G-DINO + YOLOv7 + MobileSAM; " + ASCENT_RADIUS),
+    ("ASCENT (G-DINO + D-FINE)", 65.4, 33.5, None, ASCENT,
+     "the paper's own result; G-DINO + D-FINE + MobileSAM + RedNet; " + ASCENT_RADIUS),
+)
+
+# Perception upper bounds from ASCENT Table VI; off by default so publishable
+# real-detector tables never mix in ground-truth detector runs.
+HM3D_V1_IDEAL = (
+    ("VLFM (Ideal GT, ASCENT's table)", 62.4, 40.0, None, ASCENT_DETECTORS,
+     "ideal ground-truth detector upper bound; NOT a publishable real-detector score"),
+    ("ASCENT (Ideal GT)", 70.3, 41.0, None, ASCENT_DETECTORS,
+     "ideal ground-truth detector upper bound; " + ASCENT_RADIUS + "; NOT real-detector"),
 )
 
 HM3D_V2 = (
@@ -108,21 +126,10 @@ OSG_NOTE = ("400 self-sampled HM3D-Semantics v0.1 episodes, no published ids, no
             "under-specified -- context, NOT a like-for-like comparison")
 
 
-def reported_results(benchmark, split="val", include_osg=False):
-    """The paper rows for one HM3D benchmark key, as :class:`ReportedResult`.
+def reported_results(benchmark, split="val", include_osg=False, include_ideal=False):
+    """Published paper rows for one HM3D benchmark key, as :class:`ReportedResult`.
 
-    Args:
-        benchmark: ``"hm3d_v1"`` or ``"hm3d_v2"``.
-        split: The split the run is on; the rows are validation numbers.
-        include_osg: Also emit OSG's rows. They are on a different protocol and
-            are off by default so a table cannot imply a comparison the papers
-            do not support. Only HM3D-v1 has OSG rows (it is v0.1 scenes).
-
-    Returns:
-        A tuple of :class:`ReportedResult`, in table order.
-
-    Raises:
-        KeyError: An unknown benchmark key.
+    OSG (different split) and Ideal (GT detector upper bound) stay off by default.
     """
     rows = {"hm3d_v1": HM3D_V1, "hm3d_v2": HM3D_V2}
     if benchmark not in rows:
@@ -132,6 +139,11 @@ def reported_results(benchmark, split="val", include_osg=False):
                               source, soft_spl=None if soft is None else soft / 100.0,
                               notes=notes)
                for method, sr, spl, soft, source, notes in rows[benchmark]]
+    if include_ideal and benchmark == "hm3d_v1":
+        results.extend(ReportedResult(method, benchmark, split, sr / 100.0, spl / 100.0,
+                                      source, soft_spl=None if soft is None else soft / 100.0,
+                                      notes=notes)
+                       for method, sr, spl, soft, source, notes in HM3D_V1_IDEAL)
     if include_osg and benchmark == "hm3d_v1":
         results.extend(ReportedResult(method, benchmark, split, sr / 100.0,
                                       spl / 100.0, OSG, distance_to_goal_m=dtg,
