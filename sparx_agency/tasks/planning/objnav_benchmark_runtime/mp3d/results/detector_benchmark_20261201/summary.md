@@ -1,0 +1,65 @@
+# Overnight Detector Benchmark Summary (2026-12-01 17:24)
+
+Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ollama VRAM).
+
+## Detector Arms
+
+| Arm | Episodes | SR | SPL | SoftSPL | Mean DTG (m) | Wrong STOPs | Timeouts | Status |
+|---|---:|---:|---:|---:|---:|---:|---:|---|
+| mp3d_closed_open_gdino | 0 | n/a | n/a | n/a | n/a | n/a | n/a | running/partial |
+| mp3d_grounding_dino | 56 | 12.5% | 3.7% | 10.7% | 6.69 | 17 | 32 | running |
+| mp3d_yolo_world | 180 | 25.6% | 8.2% | 14.8% | 4.79 | 89 | 45 | done |
+
+## Per-Category Breakdown
+
+### mp3d_grounding_dino (56 episodes)
+
+| Category | Episodes | SR | SPL |
+|---|---:|---:|---:|
+| bed | 2 | 0.0% | 0.0% |
+| cabinet | 9 | 0.0% | 0.0% |
+| chair | 5 | 80.0% | 21.3% |
+| chest_of_drawers | 1 | 100.0% | 50.2% |
+| clothes | 1 | 0.0% | 0.0% |
+| counter | 4 | 0.0% | 0.0% |
+| cushion | 7 | 0.0% | 0.0% |
+| picture | 3 | 0.0% | 0.0% |
+| plant | 6 | 16.7% | 5.7% |
+| seating | 1 | 0.0% | 0.0% |
+| shower | 2 | 0.0% | 0.0% |
+| sofa | 2 | 0.0% | 0.0% |
+| stool | 1 | 0.0% | 0.0% |
+| table | 6 | 16.7% | 2.3% |
+| toilet | 1 | 0.0% | 0.0% |
+| towel | 5 | 0.0% | 0.0% |
+
+### mp3d_yolo_world (180 episodes)
+
+| Category | Episodes | SR | SPL |
+|---|---:|---:|---:|
+| bed | 6 | 16.7% | 6.8% |
+| cabinet | 14 | 7.1% | 1.5% |
+| chair | 25 | 44.0% | 16.6% |
+| chest_of_drawers | 8 | 12.5% | 7.2% |
+| clothes | 1 | 0.0% | 0.0% |
+| counter | 4 | 0.0% | 0.0% |
+| cushion | 20 | 40.0% | 16.9% |
+| fireplace | 3 | 0.0% | 0.0% |
+| gym_equipment | 1 | 0.0% | 0.0% |
+| picture | 21 | 4.8% | 1.5% |
+| plant | 7 | 42.9% | 14.9% |
+| seating | 11 | 45.5% | 6.0% |
+| shower | 5 | 0.0% | 0.0% |
+| sink | 2 | 0.0% | 0.0% |
+| sofa | 5 | 0.0% | 0.0% |
+| stool | 3 | 66.7% | 14.0% |
+| table | 37 | 32.4% | 8.6% |
+| toilet | 1 | 0.0% | 0.0% |
+| towel | 6 | 16.7% | 6.0% |
+
+## Published Detector-Gap Reference (ASCENT Table VI, Full Val)
+
+- **MP3D v1 val**: VLFM (G-DINO+YOLOv7) 36.4/17.5 | VLFM (G-DINO+D-FINE) 37.5/17.8 | ASCENT (G-DINO+D-FINE) 44.5/15.5 | ASCENT Ideal GT 58.6/30.3
+- **HM3D v1 val**: VLFM (G-DINO+YOLOv7) 52.5/30.4 | VLFM (G-DINO+D-FINE) 54.1/33.0 | ASCENT (G-DINO+D-FINE) 65.4/33.5 | ASCENT Ideal GT 70.3/41.0
+
+See `phase1_triage.md` for full category-level triage from prior runs.
