@@ -39,7 +39,7 @@ Copy-paste to Copilot on the laptop:
 
 ## 3. What Ran Overnight on the Office GPU PC
 
-Check **`summary.md`** in this directory for live/completed metrics and per-category SR/SPL:
+Check **`summary.md`** in this directory for live/completed metrics and per-category SR/SPL, plus **`arms/<arm>_episodes.csv`** and **`arms/<arm>_summary.json`** for episode-by-episode comparisons across detectors (wrong-STOP distance, steps, scene, and category regressions). Note: overnight runs use `--lean`, so raw episode RGB frames are not saved.
 - `mp3d_yolo_world` (completed before handoff): **25.6% SR / 8.2% SPL / 4.79 m DTG** (`180` eps). Main bottleneck was **89/180 (49.4%) wrong STOPs** (`78` stopped > 2.0 m from any goal — pure false positives, worst on `picture`, `table`, `chair`, `cabinet`, `cushion`), vs `45` timeouts.
 - Queued overnight (`falcon-yolo` baseline, seed 17, MP3D 180-ep single-storey + HM3D 120-ep):
   1. `mp3d_grounding_dino`
