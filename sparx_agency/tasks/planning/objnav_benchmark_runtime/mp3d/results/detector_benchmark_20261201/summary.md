@@ -9,7 +9,7 @@ Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ol
 | hm3d_closed_open_gdino | 0 | n/a | n/a | n/a | n/a | n/a | n/a | running/partial |
 | mp3d_closed_open_gdino | 62 | 9.7% | 3.6% | 11.9% | 7.24 | 24 | 32 | stopped_early_loss (62ep) |
 | mp3d_grounding_dino | 98 | 15.3% | 5.6% | 11.8% | 6.28 | 41 | 42 | stopped_early |
-| mp3d_llmdet | 70 | 14.3% | 5.1% | 12.4% | 6.62 | 30 | 30 | failed_eval |
+| mp3d_llmdet | 70 | 14.3% | 5.1% | 12.4% | 6.62 | 30 | 30 | stopped_early_loss (70ep) |
 | mp3d_yolo_world | 180 | 25.6% | 8.2% | 14.8% | 4.79 | 89 | 45 | done |
 
 ## Per-Category Breakdown
