@@ -1,4 +1,4 @@
-# Overnight Detector Benchmark Summary (2026-12-01 20:07)
+# Overnight Detector Benchmark Summary (2026-12-01 22:31)
 
 Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ollama VRAM).
 
@@ -6,9 +6,10 @@ Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ol
 
 | Arm | Episodes | SR | SPL | SoftSPL | Mean DTG (m) | Wrong STOPs | Timeouts | Status |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
+| hm3d_closed_open_gdino | 0 | n/a | n/a | n/a | n/a | n/a | n/a | running/partial |
 | mp3d_closed_open_gdino | 62 | 9.7% | 3.6% | 11.9% | 7.24 | 24 | 32 | stopped_early_loss (62ep) |
 | mp3d_grounding_dino | 98 | 15.3% | 5.6% | 11.8% | 6.28 | 41 | 42 | stopped_early |
-| mp3d_llmdet | 0 | n/a | n/a | n/a | n/a | n/a | n/a | running/partial |
+| mp3d_llmdet | 70 | 14.3% | 5.1% | 12.4% | 6.62 | 30 | 30 | failed_eval |
 | mp3d_yolo_world | 180 | 25.6% | 8.2% | 14.8% | 4.79 | 89 | 45 | done |
 
 ## Per-Category Breakdown
@@ -56,6 +57,28 @@ Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ol
 | table | 13 | 15.4% | 5.0% |
 | toilet | 1 | 0.0% | 0.0% |
 | towel | 5 | 0.0% | 0.0% |
+
+### mp3d_llmdet (70 episodes)
+
+| Category | Episodes | SR | SPL |
+|---|---:|---:|---:|
+| bed | 3 | 0.0% | 0.0% |
+| cabinet | 9 | 0.0% | 0.0% |
+| chair | 8 | 25.0% | 9.0% |
+| chest_of_drawers | 3 | 0.0% | 0.0% |
+| clothes | 1 | 0.0% | 0.0% |
+| counter | 4 | 0.0% | 0.0% |
+| cushion | 9 | 11.1% | 3.8% |
+| gym_equipment | 1 | 0.0% | 0.0% |
+| picture | 4 | 0.0% | 0.0% |
+| plant | 6 | 50.0% | 18.0% |
+| seating | 1 | 0.0% | 0.0% |
+| shower | 2 | 0.0% | 0.0% |
+| sofa | 2 | 50.0% | 23.0% |
+| stool | 3 | 33.3% | 11.3% |
+| table | 8 | 0.0% | 0.0% |
+| toilet | 1 | 0.0% | 0.0% |
+| towel | 5 | 40.0% | 12.4% |
 
 ### mp3d_yolo_world (180 episodes)
 
