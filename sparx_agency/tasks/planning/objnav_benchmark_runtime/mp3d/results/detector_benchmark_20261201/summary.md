@@ -1,4 +1,4 @@
-# Overnight Detector Benchmark Summary (2026-12-01 22:37)
+# Overnight Detector Benchmark Summary (2026-12-01 22:40)
 
 Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ollama VRAM).
 
@@ -8,6 +8,7 @@ Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ol
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | hm3d_closed_open_gdino | 0 | n/a | n/a | n/a | n/a | n/a | n/a | failed_eval |
 | hm3d_grounding_dino | 0 | n/a | n/a | n/a | n/a | n/a | n/a | failed_eval |
+| hm3d_llmdet | 0 | n/a | n/a | n/a | n/a | n/a | n/a | failed_eval |
 | hm3d_yolo_world | 0 | n/a | n/a | n/a | n/a | n/a | n/a | failed_eval |
 | mp3d_closed_open_gdino | 62 | 9.7% | 3.6% | 11.9% | 7.24 | 24 | 32 | stopped_early_loss (62ep) |
 | mp3d_grounding_dino | 98 | 15.3% | 5.6% | 11.8% | 6.28 | 41 | 42 | stopped_early |
