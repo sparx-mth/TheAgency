@@ -13,7 +13,7 @@ from sparx_agency.core.planning.object_search.frontier_views.registry import Anc
 from sparx_agency.core.planning.object_search.frontier_views.score_ledger import BLOCKED, SCORED, ScoreLedger
 from sparx_agency.core.planning.object_search.frontier_views.scoring import ask_frontier, marked_view
 from sparx_agency.core.planning.object_search.frontier_views.selection import challenger, initial_views, pose_key
-from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
+from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET, ViewSettings
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 
 VLM = "frontier_vlm"
@@ -31,6 +31,7 @@ class FrontierSearch:
         self.ledger = ScoreLedger(lifecycle=lifecycle)
         self.view_settings = ViewSettings()
         self.checked_step = {}
+        self.partial_views = {}
         self.order_dirty = False
         self.scores = {}
         self.nodes = {}
@@ -67,6 +68,7 @@ class FrontierSearch:
                 i = t.birth.node_id
                 self.ledger.retire(i, t.born, obs.step, t.reason)
                 self.scores.pop(i, None)
+                self.partial_views.pop(i, None)
                 self.order = [other for other in self.order if other != i]
                 if self.current == i:
                     self.current = None
@@ -92,7 +94,7 @@ class FrontierSearch:
         pending = [self.evidence_node(i) for i in self.ledger.pending()]
         if pending:
             views = initial_views(world, pending, (r for r in records.values() if r.step >= self.first_frame), obs.camera,
-                                  self.view_settings, settled, obs.pose.z)
+                                  self.view_settings, settled, obs.pose.z, fill=self.ledger.accumulating)
             for i in self.ledger.due(views):
                 if not self._ask(obs, i, views[i], records):
                     return
@@ -101,12 +103,13 @@ class FrontierSearch:
             since = max(record.history[-1]['step'], self.checked_step.get(i, -1))
             if obs.step <= since:
                 continue
+            retained = self.partial_views[i] if self.ledger.accumulating else ()
             update = challenger(world, self.evidence_node(i), records, record.history, since, obs.camera,
-                                self.view_settings, settled, obs.pose.z)
+                                self.view_settings, settled, obs.pose.z, retained=retained)
             if update and self.ledger.improved(i, *update):
                 record.upgrade_attempts += 1
-                self._ask(obs, i, update[0], records, upgrade=True)
-                break  # at most one upgrade attempt per observation; retain cursor on failure
+                if not self._ask(obs, i, update[0], records, upgrade=True) or not self.ledger.accumulating:
+                    break  # retain cursor on failure; the historical gain policy budgets one attempt per observation
             self.checked_step[i] = obs.step
 
     def evidence_node(self, i):
@@ -130,7 +133,14 @@ class FrontierSearch:
         evidence = dict(quality=chosen.score, through=chosen.through_fraction, probability=probability,
                         xy=self.nodes[i].xy, poses=[pose_key(records[v.name]) for v in chosen.views])
         self.ledger.mark_scored(i, obs.step, chosen.names, evidence=evidence, upgrade=upgrade)
-        if upgrade and probability != self.scores[i]:
+        if self.ledger.accumulating:
+            if len(chosen.views) < VIEW_TARGET:
+                self.partial_views[i] = chosen.views
+            else:
+                self.partial_views.pop(i, None)
+            # A new bid (even an equal value at a new pose) invalidates the old route ordering.
+            self.order_dirty = True
+        elif upgrade and probability != self.scores[i]:
             self.order_dirty = True
         self.scores[i] = probability
         return True

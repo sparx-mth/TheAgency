@@ -17,6 +17,7 @@ import shutil
 
 import numpy as np
 
+from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.geodesic import view_point_positions
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.coordinates import enu_to_habitat, habitat_to_enu
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.hm3d.episode_levels import open_pathfinder
@@ -70,6 +71,7 @@ def episode_stats(row, trace, direction, lifecycle=None, resolution=.1):
     ledger = search['nodes']
     settings = lifecycle or {}
     out = Counter(steps=row['steps'], calls=search['calls'], scored_ids=sum(r['scored_step'] is not None for r in ledger.values()),
+                  three_views=sum(len(r.get('frames', ())) == VIEW_TARGET for r in ledger.values()),
                   upgrades=sum(max(0, len(r.get('history', ())) - 1) for r in ledger.values()),
                   weak_first=sum(1 for r in ledger.values() if r.get('history') and
                                  (r['history'][0]['quality'] < settings.get('weak_score', .35) or
@@ -79,21 +81,28 @@ def episode_stats(row, trace, direction, lifecycle=None, resolution=.1):
         if r.get('retired_step') is not None:
             out['retired_' + r['reason']] += 1
         history = r.get('history', ())
-        if len(history) > settings.get('max_scores', 2):
+        growing = settings.get('mode') == 'three_view'
+        if len(history) > (VIEW_TARGET if growing else settings.get('max_scores', 2)):
             raise ValueError('score cap exceeded')
         used = set()
         for j, event in enumerate(history):
             if r.get('retired_step') is not None and r['retired_step'] <= event['step']:
                 raise ValueError('scoring on or after retirement')
             poses = {tuple(p) for p in event['poses']}
+            if growing:
+                names = event['frames']
+                previous = history[j-1]['frames'] if j else []
+                if not (len(previous) < len(names) <= VIEW_TARGET and names[:len(previous)] == previous
+                        and len(set(names)) == len(poses) == len(names)):
+                    raise ValueError('three-view history does not grow by distinct views')
             if j:
                 if not poses - used:
                     raise ValueError('upgraded without a distinct capture pose')
                 dp = event['probability'] - history[j-1]['probability']
                 dq = event['quality'] - history[j-1]['quality']
                 dt = event['through'] - history[j-1]['through']
-                if dq < -1e-8 or dt < -1e-8 or (dq + 1e-8 < settings.get('score_gain', .15) and
-                                                 dt + 1e-8 < settings.get('through_gain', .20)):
+                if not growing and (dq < -1e-8 or dt < -1e-8 or (dq + 1e-8 < settings.get('score_gain', .15) and
+                                                                 dt + 1e-8 < settings.get('through_gain', .20))):
                     raise ValueError('recorded evidence fell short of the frozen upgrade threshold')
                 out['quality_gain'] += dq
                 out['through_gain'] += dt
@@ -231,7 +240,7 @@ def describe(data):
                 calls=count('calls'), steps=count('steps'), calls_per_100=100*ratio('calls', 'steps'),
                 follow=count('follow'), drift_over_1_5m=count('drift'), drift_share=ratio('drift', 'follow'),
                 extracted_drift=count('extracted_drift'), extracted_drift_measured=count('follow')-count('extracted_unknown'),
-                upgrades=count('upgrades'), scored_ids=count('scored_ids'), all_ids=count('ids'),
+                upgrades=count('upgrades'), scored_ids=count('scored_ids'), all_ids=count('ids'), three_views=count('three_views'),
                 p_raised=count('raised'), p_lowered=count('lowered'), p_unchanged=count('unchanged'),
                 upgraded_ids_later_followed=count('upgraded_followed'), follow_after_upgrade=count('follow_after_upgrade'),
                 closing_actions=count('closing_actions'), bad_stops=count('bad_stop'),
@@ -341,8 +350,9 @@ def report(root: Path, arms=ARMS, export_dir=None):
         compact['sources'] = {}
         for arm in arms:
             source = json.loads(((root/arm).resolve().parent/'experiment.json').read_text())
-            compact['sources'][arm] = dict(head=source['baseline'] if arm == 'baseline' else source.get('candidate_head', source['baseline']),
-                                          modified={} if arm == 'baseline' else source['candidate_files'], lifecycle=profiles[arm])
+            control = source.get('arm_sources', {}).get(arm, arm) == 'baseline'
+            compact['sources'][arm] = dict(head=source['baseline'] if control else source.get('candidate_head', source['baseline']),
+                                           modified={} if control else source['candidate_files'], lifecycle=profiles[arm])
         (export_dir/'metrics.json').write_text(json.dumps(compact, indent=2, allow_nan=False) + '\n')
         shutil.copyfile(root/Path(name).with_suffix('.csv'), export_dir/'episodes.csv')
     print(json.dumps({k: out[k] for k in ('arms', 'paired')}, indent=2))

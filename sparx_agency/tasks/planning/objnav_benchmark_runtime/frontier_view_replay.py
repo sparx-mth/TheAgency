@@ -320,7 +320,8 @@ def _score(replayed: EpisodeReplay, variant: Variant, world, settled, nodes: Seq
         return []
     offered = [r for r in replayed.offered(variant, step) if r.step >= replayed.first_frame]
     choose = initial_views if anchored else select_views
-    views = choose(world, pending, offered, replayed.frames.camera, variant.settings, settled, reference_z=pose.z)
+    views = choose(world, pending, offered, replayed.frames.camera, variant.settings, settled,
+                   reference_z=pose.z, fill=ledger.accumulating)
     replayed.last_views[variant.name].update(views)
     scored = []
     records = {r.name: r for r in replayed.frames.until(step)}
@@ -328,6 +329,7 @@ def _score(replayed: EpisodeReplay, variant: Variant, world, settled, nodes: Seq
     def accept(i, chosen, upgrade=False):
         ledger.mark_scored(i, step, chosen.names, upgrade=upgrade, evidence=dict(quality=chosen.score, through=chosen.through_fraction,
                            poses=[pose_key(records[n]) for n in chosen.names]))
+        replayed.last_views[variant.name][i] = chosen
         scored.append(ScoringEvent(variant.name, step, floor_id, by_id[i], ledger.nodes[i].first_step, pose, chosen))
 
     for i in ledger.due(views):
@@ -338,14 +340,17 @@ def _score(replayed: EpisodeReplay, variant: Variant, world, settled, nodes: Seq
         if since >= step:
             continue
         candidates = records if variant.frames == ALL_FRAMES else {r.name: r for r in offered + [records[n] for n in rec.frames]}
-        update = challenger(world, by_id[i], candidates, rec.history, since, replayed.frames.camera, variant.settings, settled, pose.z)
+        retained = replayed.last_views[variant.name][i].views if ledger.accumulating else ()
+        update = challenger(world, by_id[i], candidates, rec.history, since, replayed.frames.camera,
+                            variant.settings, settled, pose.z, retained=retained)
         if update and variant.frames == CURRENT_FRAME:
             just_now = select_views(world, [by_id[i]], offered, replayed.frames.camera, variant.settings, settled, pose.z)
             update = just_now[i], update[1]
         if update and ledger.improved(i, *update):
             rec.upgrade_attempts += 1
             accept(i, update[0], True)
-            break
+            if not ledger.accumulating:
+                break
         replayed.checked[variant.name, i] = step
     replayed.events[variant.name].extend(scored)
     return scored
@@ -365,7 +370,8 @@ def build_parser():
     parser.add_argument("--max-frames", type=int, default=None, help="ViewSettings.max_frames")
     parser.add_argument("--corner-slack", type=int, default=None, help="ViewSettings.corner_slack_cells")
     parser.add_argument("--min-cells", type=int, default=None, help="NodeSettings.min_cells")
-    parser.add_argument('--lifecycle', choices=('legacy', 'anchor', 'upgrade'), help='Default: profile in run.json, legacy for old recordings')
+    parser.add_argument('--lifecycle', choices=('legacy', 'anchor', 'upgrade', 'three_view'),
+                        help='Default: profile in run.json, legacy for old recordings')
     parser.add_argument("--min-age", type=int, default=0,
                         help="Actions a node must have been there before it is scored (0: the action it appears)")
     parser.add_argument("--no-hindsight", action="store_true", help="Skip what the chosen frames showed of the space mapped later")

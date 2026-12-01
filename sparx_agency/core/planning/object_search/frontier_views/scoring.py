@@ -9,6 +9,7 @@ import numpy as np
 
 from sparx_agency.core.common.math.bbox import BBox, clip_xyxy
 from sparx_agency.core.planning.object_search.frame_log.codec import FrameCodec
+from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET
 from sparx_agency.core.planning.object_search.interfaces import VisualReasoner
 
 PROMPT_VERSION = "boxed-frontier-v2"
@@ -38,7 +39,7 @@ def marked_view(rgb: np.ndarray, window: BBox) -> np.ndarray:
 
 def ask_frontier(client: VisualReasoner, target: str, marked: Sequence[np.ndarray], *, depth_limit_m=None) -> float:
     """One to three same-camera views in one JPEG; works even with single-image model servers."""
-    if not 1 <= len(marked) <= 3:
+    if not 1 <= len(marked) <= VIEW_TARGET:
         raise ValueError("a frontier request needs one to three marked views")
     sheet = marked[0] if len(marked) == 1 else np.concatenate(marked, axis=1)
     query = "Target object: %s" % target

@@ -1,9 +1,12 @@
 from collections import Counter
+import csv
+import json
 from unittest import TestCase
 
 import numpy as np
 
-from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired import DEFAULT_LEVELS, read_levels, selection
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired import (
+    DEFAULT_LEVELS, HARD_SURVEY, check_frontier_responses, hard_selection, read_levels, selection)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired_report import concordance, describe, episode_stats, paired
 
 
@@ -13,6 +16,27 @@ def test_frozen_sample_balances_scenes_independently_of_order_or_results():
     assert ids == selection(reversed(rows)) and len(ids) == len(set(ids)) == 64
     assert set(Counter(i.split('/')[0] for i in ids).values()) == {8}
     assert min(float(r['geodesic_m']) for r in rows if r['episode'] in ids) >= 3
+
+
+def test_three_view_holdout_is_scene_balanced_and_each_id_has_historical_failure_or_low_spl():
+    ids = hard_selection()
+    with HARD_SURVEY.open(newline='') as stream:
+        rows = {r['episode']: r for r in csv.DictReader(stream)}
+    assert len(set(ids)) == len(ids) == 64
+    assert sorted(Counter(rows[i]['scene'] for i in ids).values()) == [8] * 8
+    assert all(int(rows[i]['failures']) or float(rows[i]['historical_median_spl']) <= .35 for i in ids)
+
+
+def test_fallback_only_outage_cannot_enter_the_paired_comparison(tmp_path):
+    journal = tmp_path/'episodes.jsonl'
+    def row(calls, failures):
+        return json.dumps(dict(episode_id='s/1', agent_info={'policy': {
+            'frontier_search': {'calls': calls}, 'exploration_fallback': {'stats': {'frontier_vlm_failures': failures}}}}))
+    journal.write_text(row(0, 0) + '\n' + row(5, 1) + '\n')
+    check_frontier_responses(journal)
+    journal.write_text(row(5, 5))
+    with TestCase().assertRaisesRegex(RuntimeError, 'all 5 VLM requests failed'):
+        check_frontier_responses(journal)
 
 
 def test_ties_and_counterfactual_score_updates_have_consistent_denominators():

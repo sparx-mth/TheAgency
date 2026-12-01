@@ -124,14 +124,14 @@ def managed(argv, **kwargs):
                 p.wait()
 
 
-def api(path):
-    with urlopen(URL + path, timeout=5) as response:
+def api(path, *, port=PORT):
+    with urlopen(f"http://127.0.0.1:{port}{path}", timeout=5) as response:
         return json.load(response)
 
 
-def tag_digest(tag):
+def tag_digest(tag, *, port=PORT):
     # Ollama's served model identity is NOT the hash of its on-disk manifest serialization.
-    matches = [m["digest"] for m in api("/api/tags")["models"] if m["name"] == tag]
+    matches = [m["digest"] for m in api("/api/tags", port=port)["models"] if m["name"] == tag]
     if len(matches) != 1 or not matches[0]:
         raise ValueError(f"missing or ambiguous tag {tag} on the private server")
     return matches[0]
@@ -176,6 +176,17 @@ def image_probe():
         print("full-size three-view GPU probe:", list(pool.map(ask, range(int(os.environ["OLLAMA_NUM_PARALLEL"])))), flush=True)
 
 
+def resident_gpu_model(tag, digest, *, port=PORT):
+    """Require the requested digest to be fully GPU-resident after actual image inference."""
+    models = api("/api/ps", port=port)["models"]
+    if len(models) != 1 or models[0]["name"] != tag or models[0]["digest"] != digest:
+        raise ValueError(f"wrong model resident on port {port}: {models}")
+    model = models[0]
+    if not 0 < model["size_vram"] == model["size"] or model["context_length"] not in (4096, 4096 * slots(tag)):
+        raise ValueError(f"{tag} is not fully GPU-resident with the requested context: {model}")
+    return model
+
+
 def warm_admission(src, tag, digest, env):
     """Prove full offload, sample through real image prefill and admit against peak, not idle VRAM."""
     peak, lowest = 0, float("inf")
@@ -191,12 +202,7 @@ def warm_admission(src, tag, digest, env):
             time.sleep(0.5)
         if probe.returncode:
             raise RuntimeError(f"{tag} failed the image probe (exit {probe.returncode})")
-    models = api("/api/ps")["models"]
-    if len(models) != 1 or models[0]["name"] != tag or models[0]["digest"] != digest:
-        raise ValueError(f"wrong model resident at {URL}: {models}")
-    model = models[0]
-    if not 0 < model["size_vram"] == model["size"] or model["context_length"] not in (4096, 4096 * slots(tag)):
-        raise ValueError(f"{tag} is not fully GPU-resident with the requested context: {model}")
+    model = resident_gpu_model(tag, digest)
     used_ram, total_ram = ram_sample()
     jobs = admission(total, peak, lowest, total_ram - used_ram, len(os.sched_getaffinity(0)), slots(tag))
     return {"model": model, "slots": slots(tag), "peak_used_mib": peak, "min_free_mib": lowest,

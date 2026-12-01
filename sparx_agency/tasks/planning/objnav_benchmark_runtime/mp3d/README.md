@@ -121,6 +121,28 @@ distance/scene-balanced same-floor GT-perception subset, not a population-weight
 An explicitly named threshold experiment uses `frontier_paired ... --refinement NAME --policy-config FILE`. This creates
 a separate arm, with the original snapshot, starts and score caps; comparing it on these episodes is exploratory tuning.
 
+### Hard-64: cumulative three-view scoring vs gain-.08
+
+With the Habitat interpreter, run `python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired runs/mp3d_three_view_hard64_3b --three-view-hard64`.
+This mode needs a **private** Ollama on loopback port 11461 serving `qwen2.5vl:3b`, the installed MP3D v1 val assets
+under `~/datasets`, and the Mesa software renderer (no hardware EGL devices visible). No model is downloaded and no
+answer cache or stand-in is used. It selects eight starts per scene from `sets/hard400_v1.csv`: at least one historical
+failure or median SPL <= .35, ranked by failure votes, then the frozen difficulty score, then ID. It freezes the IDs and
+source trees before scoring, pairs both policies within each scene, and resumes incomplete scenes. The control is the
+actual prior anchored code (`26f19d1d`, gain .08); the candidate adds views up to three. Both use seed 17, identical
+ground-truth target/stair perception and official STOP/SPL scoring. `comparison.md` is written only after all **64 pairs**
+are verified; its companion `paired_metrics_gain008_three_view.csv` contains the episode pairs. This deliberately hard
+sample is not a full-validation estimate.
+
+To run inference on an explicitly selected local GPU Ollama, add `--gpu-ollama-port 11434` (for example
+`ollama-scene-graph-gpu-np2`) and use a **new output directory** when switching from CPU. This requests full
+offload, checks GPU residency after a three-panel image request and after each scene/arm, and records the
+placement in `admission.json`. Only the VLM needs a GPU; Habitat still uses the software renderer.
+On an Ollama build that returns empty HTTP-200 image answers with `Unexpected empty grammar stack` in the
+runner log, isolate a study-only loopback endpoint with `LLAMA_ARG_CACHE_RAM=0` and one request slot. Verify
+repeated image requests (not just one cold probe) before starting fresh. A scene containing an episode where
+every VLM request failed is rejected, including on resume; isolated failures are counted in the report.
+
 ## Ground-truth perception (the upper bound)
 
 For the four-model, 400-start frontier study, see [Hard-400 protocol and operations](HARD400.md). Its **active tuning profile** is [gain .08](sets/policy_frontier_gain_008.json); this does not change the generic policy defaults or the pristine baseline.

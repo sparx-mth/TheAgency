@@ -1,4 +1,4 @@
-"""Choose the one to three past frames that best show a frontier node -- Strategy B: coverage of its cells, greedily.
+"""Choose one to three past views of a frontier. The cumulative policy fills slots; the gain ablation stops early.
 
 A frontier node is a stretch of the map's boundary (``nodes.py``); a frame
 is a picture with the pose it was taken from (``frame_log``). The frames to
@@ -11,7 +11,7 @@ is asked:
 * a set of frames is worth, to the node, the average over its cells of the
   best quality any frame of the set gives the cell -- so a second frame
   counts only for what the first does not already show as well;
-* frames are added greedily while the set's worth grows by a fifth
+* in the historical gain selector, frames are added greedily while the set's worth grows by a fifth
   (:attr:`ViewSettings.min_gain_ratio`), three at most. The first frame is
   the best single view; with qualities of 0 and 1 this is the textbook
   greedy set cover over the node's cells.
@@ -48,7 +48,7 @@ import numpy as np
 from sparx_agency.core.planning.environment import OccupancyGrid2D
 from sparx_agency.core.planning.object_search.frame_log.interfaces import FrameRecord
 from sparx_agency.core.planning.object_search.frontier_views.nodes import FrontierNode
-from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
+from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET, ViewSettings
 from sparx_agency.core.planning.object_search.frontier_views.sight import (
     OCCLUDED, OUT_OF_FRAME, OUT_OF_RANGE, SEEN, FrameSight, SightScene)
 from sparx_agency.core.planning.objnav.types.camera import CameraSpec
@@ -141,8 +141,7 @@ def storey_frames(records, reference_z: Optional[float], tolerance_m: float) -> 
         pose = record.pose
         if reference_z is not None and abs(float(pose.z) - float(reference_z)) > tolerance_m:
             continue
-        key = (round(float(pose.x), 3), round(float(pose.y), 3), round(float(pose.z), 2),
-               round(float(pose.yaw), 4), round(float(pose.camera_pitch), 4))
+        key = pose_key(record)
         held = kept.get(key)
         if held is None or record.step > held.step:
             kept[key] = record
@@ -151,7 +150,7 @@ def storey_frames(records, reference_z: Optional[float], tolerance_m: float) -> 
 
 def select_views(world: OccupancyGrid2D, nodes: Sequence[FrontierNode], records, camera: CameraSpec,
                  settings: Optional[ViewSettings] = None, settled: Optional[np.ndarray] = None,
-                 reference_z: Optional[float] = None) -> Dict[int, NodeViews]:
+                 reference_z: Optional[float] = None, *, fill: bool = False) -> Dict[int, NodeViews]:
     """The frames that best show each node, over the map of this decision.
 
     Args:
@@ -166,6 +165,7 @@ def select_views(world: OccupancyGrid2D, nodes: Sequence[FrontierNode], records,
         settled: Optional ``(H, W)`` bool of settled unknown, as the frontier was read with.
         reference_z: The height of the floor under the agent now; frames
             from another storey are left out. None asks every frame.
+        fill: Keep distinct visible views up to the frame budget, even with zero marginal gain.
 
     Returns:
         ``{node_id: NodeViews}`` for every node given.
@@ -183,13 +183,13 @@ def select_views(world: OccupancyGrid2D, nodes: Sequence[FrontierNode], records,
     out = {}
     for node, size, end in zip(nodes, sizes, ends):
         out[node.node_id] = _choose(node, frames, sights, slice(int(end) - size, int(end)), settings,
-                                    float(camera.intrinsics.cx))
+                                    float(camera.intrinsics.cx), fill=fill)
     return out
 
 
 def _choose(node: FrontierNode, frames: Sequence[FrameRecord], sights: Sequence[FrameSight], cells: slice,
-            settings: ViewSettings, centre_column: float) -> NodeViews:
-    """Greedy cover of one node's cells by the frames' qualities; see the module docstring."""
+            settings: ViewSettings, centre_column: float, *, fill=False, retained=()) -> NodeViews:
+    """Rank by marginal coverage. In fill mode keep previously submitted panels and fill even at zero gain."""
     size = cells.stop - cells.start
     if not frames or size == 0:
         return NodeViews(node.node_id, (), 0.0, 0.0, 0.0, NO_FRAMES, 0.0, len(frames))
@@ -200,25 +200,28 @@ def _choose(node: FrontierNode, frames: Sequence[FrameRecord], sights: Sequence[
     columns = np.stack([sight.u[cells] for sight in sights]).astype(np.float64)
     shown = quality > 0.0
     off_centre = np.where(shown, np.abs(columns - centre_column), 0.0).sum(axis=1) / np.maximum(shown.sum(axis=1), 1)
-    best = np.zeros(size, dtype=np.float64)
-    chosen: List[int] = []
-    views: List[FrameView] = []
+    chosen = list(range(len(retained)))  # The first records correspond to the retained views in submission order.
+    views = list(retained)
+    best = quality[chosen].max(axis=0) if chosen else np.zeros(size, dtype=np.float64)
+    available = shown.any(axis=1)
+    available[chosen] = False
     best_score = float(quality.sum(axis=1).max()) / size
-    score = 0.0
-    while len(chosen) < settings.max_frames:
-        # A frame already chosen gains nothing over itself, so it is never the pick of a positive gain.
+    score = float(best.mean())
+    limit = min(settings.max_frames, VIEW_TARGET) if fill else settings.max_frames
+    while len(chosen) < limit:
+        if not available.any():
+            break
         gain = np.maximum(quality - best[None, :], 0.0).sum(axis=1) / size
         # The largest gain; between equals the frame that sees past more of the node, then the one with the node
         # nearest the middle of its picture, then the latest.
-        pick = int(np.lexsort((steps, -np.round(off_centre, 3), through.sum(axis=1), np.round(gain, 9)))[-1])
+        rank = np.where(available, np.round(gain, 9), -1.0)
+        pick = int(np.lexsort((steps, -np.round(off_centre, 3), through.sum(axis=1), rank))[-1])
         seen = quality[pick] > 0.0
-        if gain[pick] <= 0.0:
-            break
-        if not chosen:
+        if not fill and not chosen:
             needed = max(settings.min_seen_cells, int(np.ceil(settings.min_seen_fraction * size)))
             if int(seen.sum()) < needed or gain[pick] < settings.min_score:
                 break
-        elif gain[pick] < max(settings.min_gain, settings.min_gain_ratio * score):
+        elif not fill and (gain[pick] <= 0 or gain[pick] < max(settings.min_gain, settings.min_gain_ratio * score)):
             break
         sight = sights[pick]
         u, top, bottom = sight.u[cells][seen], sight.v_top[cells][seen], sight.v_bottom[cells][seen]
@@ -228,6 +231,7 @@ def _choose(node: FrontierNode, frames: Sequence[FrameRecord], sights: Sequence[
             range_m=float(np.median(sight.range_m[cells][seen])),
             window=(float(u.min()), float(top.min()), float(u.max()), float(bottom.max()))))
         chosen.append(pick)
+        available[pick] = False
         best = np.maximum(best, quality[pick])
         score += float(gain[pick])
     if not views:
@@ -247,7 +251,7 @@ def views_by_frame(selection: Mapping[int, NodeViews]) -> Dict[str, List[int]]:
     return shared
 
 
-def initial_views(world, nodes, records, camera, settings, settled, reference_z):
+def initial_views(world, nodes, records, camera, settings, settled, reference_z, *, fill=False):
     """Never project an exterior, pre-discovery photograph onto a successor."""
     groups = {}
     for node in nodes:
@@ -256,7 +260,7 @@ def initial_views(world, nodes, records, camera, settings, settled, reference_z)
     records = list(records)
     for first, group in groups.items():
         out.update(select_views(world, group, (r for r in records if r.step >= first), camera,
-                                settings, settled, reference_z))
+                                settings, settled, reference_z, fill=fill))
     return out
 
 
@@ -265,7 +269,7 @@ def pose_key(record):
     return (round(p.x, 3), round(p.y, 3), round(p.z, 2), round(p.yaw, 4), round(p.camera_pitch, 4))
 
 
-def challenger(world, node, records, history, since, camera, settings, settled, z):
+def challenger(world, node, records, history, since, camera, settings, settled, z, *, retained=()):
     """Score only new poses plus the incumbent, not the whole trajectory every tick.
 
     Uses the complete submitted incumbent set, not just its highest scoring image.
@@ -283,7 +287,8 @@ def challenger(world, node, records, history, since, camera, settings, settled, 
     previous = sights[:len(old)]
     incumbent = (float(np.maximum.reduce([s.quality for s in previous]).mean()),
                  float(np.logical_or.reduce([s.through & (s.quality > 0) for s in previous]).mean()))
-    chosen = _choose(node, frames, sights, slice(0, node.size_cells), settings, float(camera.intrinsics.cx))
+    chosen = _choose(node, frames, sights, slice(0, node.size_cells), settings, float(camera.intrinsics.cx),
+                     fill=bool(retained), retained=retained)
     if not any(v.step > since for v in chosen.views):
         return None
     return chosen, incumbent

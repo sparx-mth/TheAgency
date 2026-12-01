@@ -182,7 +182,7 @@ def test_better_view_of_same_edge_changes_probability_and_reorders_only_in_upgra
 
 
 def test_failed_upgrade_keeps_probability_and_does_not_repeat_during_backoff(monkeypatch):
-    p, ep, model = two_gaps(monkeypatch, [.97, .01, OSError('offline'), .001, .99])
+    p, ep, model = two_gaps(monkeypatch, [.97, .01, OSError('offline'), .001, .99], frontier_lifecycle={'mode': 'upgrade'})
     def decide(t, x):
         return p.plan(frame(ep, t, depth=np.nan, pose=pose(x, 0)))
     winner = decide(0, -.75).info['frontier_id']
@@ -194,6 +194,45 @@ def test_failed_upgrade_keeps_probability_and_does_not_repeat_during_backoff(mon
     assert len(model.questions) == 3
     decide(retry, 2)
     assert r.upgrade_attempts == 2 and p.frontiers.scores[winner] == .001 and len(r.history) == 2
+
+
+def test_three_views_accumulate_even_without_gain_and_reprice_every_goal_from_current_pose(monkeypatch):
+    from sparx_agency.core.planning.object_search.frontier_views import search
+    p, ep, model = two_gaps(monkeypatch, [.9, .1, .1, .9, .1, .9])
+    depots = []
+    build = search.build_instance
+
+    def price(*args, **kwargs):
+        depots.append(kwargs['depot_xy'])
+        return build(*args, **kwargs)
+
+    monkeypatch.setattr(search, 'build_instance', price)
+    initial = p.plan(frame(ep, 0, depth=np.nan, pose=pose(.5, 0))).info['frontier_id']
+    p.plan(frame(ep, 1, depth=np.nan, pose=pose(.5, 0)))  # same physical view, different frame name
+    second = p.plan(frame(ep, 2, depth=np.nan, pose=pose(.25, 0))).info['frontier_id']
+    assert second != initial
+    p.plan(frame(ep, 3, depth=np.nan, pose=pose(0, 0)))  # equal VLM answers, but the depot moved
+    p.plan(frame(ep, 4, depth=np.nan, pose=pose(-.25, 0)))
+    assert depots == [(.5, 0), (.25, 0), (0, 0)]
+    assert [image.shape[1] for _, image in model.questions] == [640, 640, 1280, 1280, 1920, 1920]
+    for r in p.frontiers.ledger.nodes.values():
+        assert [h['frames'] for h in r.history] == [
+            ('step_000000.jpg',), ('step_000000.jpg', 'step_000002.jpg'),
+            ('step_000000.jpg', 'step_000002.jpg', 'step_000003.jpg')]
+        assert r.history[-1]['quality'] == pytest.approx(r.history[0]['quality'])
+
+
+def test_three_views_retries_without_consuming_a_slot_or_changing_the_previous_bid(monkeypatch):
+    p, ep, model = two_gaps(monkeypatch, [.9, .1, OSError('offline'), .3, .7, .4, .6])
+    winner = p.plan(frame(ep, 0, depth=np.nan)).info['frontier_id']
+    p.plan(frame(ep, 1, depth=np.nan, pose=pose(.1, 0)))
+    assert p.frontiers.scores[winner] == .9
+    assert len(p.frontiers.ledger.nodes[winner].frames) == 1
+    retry = p.fallback.retry_step['frontier_vlm']
+    p.plan(frame(ep, retry, depth=np.nan, pose=pose(.1, 0)))
+    p.plan(frame(ep, retry + 1, depth=np.nan, pose=pose(.2, 0)))
+    assert len(model.questions) == 7
+    assert all(len(r.frames) == 3 for r in p.frontiers.ledger.nodes.values())
 
 
 def test_optional_route_calibration_does_not_change_raw_evidence_or_assign_pending_priors(monkeypatch):
