@@ -40,12 +40,16 @@ Copy-paste to Copilot on the laptop:
 ## 3. What Ran Overnight on the Office GPU PC
 
 Check **`summary.md`** in this directory for live/completed metrics and per-category SR/SPL, plus **`arms/<arm>_episodes.csv`** and **`arms/<arm>_summary.json`** for episode-by-episode comparisons across detectors (wrong-STOP distance, steps, scene, and category regressions). Note: overnight runs use `--lean`, so raw episode RGB frames are not saved.
-- `mp3d_yolo_world` (completed before handoff): **25.6% SR / 8.2% SPL / 4.79 m DTG** (`180` eps). Main bottleneck was **89/180 (49.4%) wrong STOPs** (`78` stopped > 2.0 m from any goal — pure false positives, worst on `picture`, `table`, `chair`, `cabinet`, `cushion`), vs `45` timeouts.
-- Queued overnight (`falcon-yolo` baseline, seed 17, MP3D 180-ep single-storey + HM3D 120-ep):
-  1. `mp3d_grounding_dino`
-  2. `mp3d_closed_open_gdino` (`D-FINE-large` `--dfine-conf 0.25` + `GroundingDINO` `--conf 0.05`)
-  3. `mp3d_llmdet`
-  4. `hm3d_closed_open_gdino` (and `hm3d_*` arms if budget permits)
+- `mp3d_yolo_world` (completed): **25.6% SR / 8.2% SPL / 4.79 m DTG** (`180` eps). Main bottleneck was **89/180 (49.4%) wrong STOPs** (`78` stopped > 2.0 m from any goal — pure false positives, worst on `picture`, `table`, `chair`, `cabinet`, `cushion`), vs `45` timeouts.
+- `mp3d_grounding_dino` (stopped early at `98/180` eps): **15.3% SR / 5.6% SPL** vs `yolo_world` **23.5% SR / 9.0% SPL** on the exact same 98 episodes — still ~41% wrong STOPs plus ~44% timeouts from packing 57 MP3D labels into GroundingDINO's single text prompt.
+- Running / queued overnight (`falcon-yolo` baseline, seed 17, MP3D 180-ep single-storey + HM3D 120-ep):
+  1. `mp3d_closed_open_gdino` (`D-FINE-large` `--dfine-conf 0.25` + `GroundingDINO` `--conf 0.05`) — started live after stopping `mp3d_grounding_dino`.
+  2. `mp3d_llmdet`
+  3. `hm3d_closed_open_gdino` (and `hm3d_*` arms if budget permits)
+- **Two-sided early-stop watchdog (`early_stop_watchdog.py`)**: Arms with status `stopped_early_win` or `stopped_early_loss` were stopped intentionally once statistically clear so remaining GPU budget goes to later arms (all completed episodes are preserved in `arms/*_episodes.csv`):
+  - `stopped_early_loss`: `>= 60` eps with `SR < 10%` or trailing `yolo_world` by `>= 7 pp` (`>= 5 pp` at `>= 90` eps) with `SPL <= baseline`.
+  - `stopped_early_win`: `>= 90` matched eps ahead of `yolo_world` by `>= 8 pp` SR and `>= 2 pp` SPL (or `>= 80` eps with `SR >= 55%` when no dataset baseline exists yet).
+- **Multi-agent GPU coordination on the office PC**: Coordinated with Claude via `/tmp/gpu0.lock` (`flock`) and `/tmp/gpu_plan_{copilot,claude}.md` (ports `18192–18195` reserved for Copilot). Claude already ran offline frame benchmarks (`~/verify_diag/detcmp/RESULTS.txt`, `phrasing/RESULTS.txt`, `PERSIST_RESULTS.txt` on the office PC) — do not duplicate those frame-only tests.
 
 ---
 
