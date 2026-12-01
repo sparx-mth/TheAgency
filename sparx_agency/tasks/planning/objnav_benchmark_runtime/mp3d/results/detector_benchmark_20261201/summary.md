@@ -1,4 +1,4 @@
-# Overnight Detector Benchmark Summary (2026-12-01 17:24)
+# Overnight Detector Benchmark Summary (2026-12-01 18:03)
 
 Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ollama VRAM).
 
@@ -7,29 +7,31 @@ Agent: `falcon-yolo` (goal-free FALCON exploration + detector + closing; zero Ol
 | Arm | Episodes | SR | SPL | SoftSPL | Mean DTG (m) | Wrong STOPs | Timeouts | Status |
 |---|---:|---:|---:|---:|---:|---:|---:|---|
 | mp3d_closed_open_gdino | 0 | n/a | n/a | n/a | n/a | n/a | n/a | running/partial |
-| mp3d_grounding_dino | 56 | 12.5% | 3.7% | 10.7% | 6.69 | 17 | 32 | running |
+| mp3d_grounding_dino | 90 | 15.6% | 5.5% | 11.6% | 6.36 | 35 | 41 | running |
 | mp3d_yolo_world | 180 | 25.6% | 8.2% | 14.8% | 4.79 | 89 | 45 | done |
 
 ## Per-Category Breakdown
 
-### mp3d_grounding_dino (56 episodes)
+### mp3d_grounding_dino (90 episodes)
 
 | Category | Episodes | SR | SPL |
 |---|---:|---:|---:|
-| bed | 2 | 0.0% | 0.0% |
+| bed | 4 | 0.0% | 0.0% |
 | cabinet | 9 | 0.0% | 0.0% |
-| chair | 5 | 80.0% | 21.3% |
-| chest_of_drawers | 1 | 100.0% | 50.2% |
+| chair | 23 | 47.8% | 17.4% |
+| chest_of_drawers | 6 | 16.7% | 8.4% |
 | clothes | 1 | 0.0% | 0.0% |
 | counter | 4 | 0.0% | 0.0% |
-| cushion | 7 | 0.0% | 0.0% |
-| picture | 3 | 0.0% | 0.0% |
+| cushion | 9 | 0.0% | 0.0% |
+| gym_equipment | 1 | 0.0% | 0.0% |
+| picture | 4 | 0.0% | 0.0% |
 | plant | 6 | 16.7% | 5.7% |
 | seating | 1 | 0.0% | 0.0% |
 | shower | 2 | 0.0% | 0.0% |
+| sink | 1 | 0.0% | 0.0% |
 | sofa | 2 | 0.0% | 0.0% |
-| stool | 1 | 0.0% | 0.0% |
-| table | 6 | 16.7% | 2.3% |
+| stool | 3 | 0.0% | 0.0% |
+| table | 8 | 12.5% | 1.8% |
 | toilet | 1 | 0.0% | 0.0% |
 | towel | 5 | 0.0% | 0.0% |
 

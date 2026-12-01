@@ -1,0 +1,548 @@
+{
+ "agent": "sparx-falcon-yolo-baseline",
+ "agent_errors": 0,
+ "benchmark": "mp3d_v1",
+ "by_category": [
+  {
+   "distance_to_goal_m": 13.928747093925873,
+   "key": "bed",
+   "mean_path_length_m": 26.60361859828002,
+   "mean_steps": 337.0,
+   "n_episodes": 6,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.2265062320029034,
+   "spl": 0.06774232011310517,
+   "spl_ci": [
+    0.0,
+    0.20322696033931553
+   ],
+   "success_rate": 0.16666666666666666,
+   "success_rate_ci": [
+    0.030053369748306635,
+    0.5635028221864702
+   ]
+  },
+  {
+   "distance_to_goal_m": 3.5767758430114815,
+   "key": "cabinet",
+   "mean_path_length_m": 14.383104169048204,
+   "mean_steps": 184.35714285714286,
+   "n_episodes": 14,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.07065860340251943,
+   "spl": 0.014574375516054592,
+   "spl_ci": [
+    0.0,
+    0.04372312654816378
+   ],
+   "success_rate": 0.07142857142857142,
+   "success_rate_ci": [
+    0.012722215247890939,
+    0.31468704424151117
+   ]
+  },
+  {
+   "distance_to_goal_m": 3.6058315912261607,
+   "key": "chair",
+   "mean_path_length_m": 19.731131844449372,
+   "mean_steps": 266.76,
+   "n_episodes": 25,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.19091527432357744,
+   "spl": 0.1661549701490726,
+   "spl_ci": [
+    0.08295600167062957,
+    0.26161153858901054
+   ],
+   "success_rate": 0.44,
+   "success_rate_ci": [
+    0.26665638881067355,
+    0.6293266813020123
+   ]
+  },
+  {
+   "distance_to_goal_m": 8.771333978045732,
+   "key": "chest_of_drawers",
+   "mean_path_length_m": 26.91300465031822,
+   "mean_steps": 339.75,
+   "n_episodes": 8,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.07923468613370523,
+   "spl": 0.0718045381352996,
+   "spl_ci": [
+    0.0,
+    0.21541361440589882
+   ],
+   "success_rate": 0.125,
+   "success_rate_ci": [
+    0.02241749145005667,
+    0.47088818221285345
+   ]
+  },
+  {
+   "distance_to_goal_m": 2.5165815353393555,
+   "key": "clothes",
+   "mean_path_length_m": 28.73146087298731,
+   "mean_steps": 500.0,
+   "n_episodes": 1,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.3609683529592733,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.7934506856227626
+   ]
+  },
+  {
+   "distance_to_goal_m": 10.431283116340637,
+   "key": "counter",
+   "mean_path_length_m": 27.639230314442052,
+   "mean_steps": 316.25,
+   "n_episodes": 4,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.08125967868844375,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.4898908364545972
+   ]
+  },
+  {
+   "distance_to_goal_m": 3.3101837298832835,
+   "key": "cushion",
+   "mean_path_length_m": 11.290129584041617,
+   "mean_steps": 154.4,
+   "n_episodes": 20,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.21774051204556577,
+   "spl": 0.16904241659335037,
+   "spl_ci": [
+    0.07043305462281833,
+    0.2723593948146056
+   ],
+   "success_rate": 0.4,
+   "success_rate_ci": [
+    0.2188065323728171,
+    0.6134184992377468
+   ]
+  },
+  {
+   "distance_to_goal_m": 2.6334105965991816,
+   "key": "fireplace",
+   "mean_path_length_m": 34.858066324960596,
+   "mean_steps": 415.3333333333333,
+   "n_episodes": 3,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.03545623307910858,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.5614970317550454
+   ]
+  },
+  {
+   "distance_to_goal_m": 4.199272155761719,
+   "key": "gym_equipment",
+   "mean_path_length_m": 2.6333427045546207,
+   "mean_steps": 121.0,
+   "n_episodes": 1,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.0,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.7934506856227626
+   ]
+  },
+  {
+   "distance_to_goal_m": 5.096106943807432,
+   "key": "picture",
+   "mean_path_length_m": 8.233971314940174,
+   "mean_steps": 103.14285714285714,
+   "n_episodes": 21,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.1031082487426221,
+   "spl": 0.015007206156290134,
+   "spl_ci": [
+    0.0,
+    0.0450216184688704
+   ],
+   "success_rate": 0.047619047619047616,
+   "success_rate_ci": [
+    0.00845598780982637,
+    0.22669360074122558
+   ]
+  },
+  {
+   "distance_to_goal_m": 3.2892984098621776,
+   "key": "plant",
+   "mean_path_length_m": 24.881831016324647,
+   "mean_steps": 301.42857142857144,
+   "n_episodes": 7,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.18068561223624108,
+   "spl": 0.14925438925927642,
+   "spl_ci": [
+    0.03016857033740018,
+    0.3264333570484815
+   ],
+   "success_rate": 0.42857142857142855,
+   "success_rate_ci": [
+    0.1582198552514697,
+    0.7495416354723428
+   ]
+  },
+  {
+   "distance_to_goal_m": 1.3384899231181904,
+   "key": "seating",
+   "mean_path_length_m": 25.697931828242485,
+   "mean_steps": 442.09090909090907,
+   "n_episodes": 11,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.12108604408512455,
+   "spl": 0.059659087108123884,
+   "spl_ci": [
+    0.016546021297676575,
+    0.10874471978686254
+   ],
+   "success_rate": 0.45454545454545453,
+   "success_rate_ci": [
+    0.21271271622459764,
+    0.719908462590678
+   ]
+  },
+  {
+   "distance_to_goal_m": 11.031566667556763,
+   "key": "shower",
+   "mean_path_length_m": 37.04501596088903,
+   "mean_steps": 486.4,
+   "n_episodes": 5,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.024722004381168377,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.43448246478317465
+   ]
+  },
+  {
+   "distance_to_goal_m": 7.345271110534668,
+   "key": "sink",
+   "mean_path_length_m": 19.5724279896356,
+   "mean_steps": 278.0,
+   "n_episodes": 2,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.03971116873176365,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.6576197724933468
+   ]
+  },
+  {
+   "distance_to_goal_m": 16.161217308044435,
+   "key": "sofa",
+   "mean_path_length_m": 24.55266509625184,
+   "mean_steps": 277.8,
+   "n_episodes": 5,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.08716834749141777,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.43448246478317465
+   ]
+  },
+  {
+   "distance_to_goal_m": 1.3664393723011017,
+   "key": "stool",
+   "mean_path_length_m": 28.877794283161368,
+   "mean_steps": 400.0,
+   "n_episodes": 3,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.2045008988666256,
+   "spl": 0.14007071206354008,
+   "spl_ci": [
+    0.0,
+    0.3311959216675846
+   ],
+   "success_rate": 0.6666666666666666,
+   "success_rate_ci": [
+    0.20765960080204782,
+    0.9385080552796038
+   ]
+  },
+  {
+   "distance_to_goal_m": 2.689752726337394,
+   "key": "table",
+   "mean_path_length_m": 20.150110376193563,
+   "mean_steps": 269.5405405405405,
+   "n_episodes": 37,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.16681553223861834,
+   "spl": 0.08611641250620881,
+   "spl_ci": [
+    0.0360705691014652,
+    0.1461009848099552
+   ],
+   "success_rate": 0.32432432432432434,
+   "success_rate_ci": [
+    0.19633266528144183,
+    0.48536332758027795
+   ]
+  },
+  {
+   "distance_to_goal_m": 21.194334030151367,
+   "key": "toilet",
+   "mean_path_length_m": 20.82318953922071,
+   "mean_steps": 462.0,
+   "n_episodes": 1,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.0,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.7934506856227626
+   ]
+  },
+  {
+   "distance_to_goal_m": 4.195350470642249,
+   "key": "towel",
+   "mean_path_length_m": 22.665338907011762,
+   "mean_steps": 379.6666666666667,
+   "n_episodes": 6,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.2477856713180925,
+   "spl": 0.059538983604321,
+   "spl_ci": [
+    0.0,
+    0.178616950812963
+   ],
+   "success_rate": 0.16666666666666666,
+   "success_rate_ci": [
+    0.030053369748306635,
+    0.5635028221864702
+   ]
+  }
+ ],
+ "by_scene": [
+  {
+   "distance_to_goal_m": 5.565542064917584,
+   "key": "2azQ1b91cZZ",
+   "mean_path_length_m": 17.136852683515748,
+   "mean_steps": 252.0,
+   "n_episodes": 24,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.13951352605632675,
+   "spl": 0.025963754007337927,
+   "spl_ci": [
+    0.0,
+    0.07789126202201378
+   ],
+   "success_rate": 0.041666666666666664,
+   "success_rate_ci": [
+    0.00739345616550581,
+    0.20241806478655933
+   ]
+  },
+  {
+   "distance_to_goal_m": 0.034907485668857895,
+   "key": "8194nk5LbLH",
+   "mean_path_length_m": 23.92392917708077,
+   "mean_steps": 305.6666666666667,
+   "n_episodes": 6,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.28590197100466613,
+   "spl": 0.2879871367889931,
+   "spl_ci": [
+    0.15892393980476222,
+    0.4543977322113255
+   ],
+   "success_rate": 1.0,
+   "success_rate_ci": [
+    0.6096657120978348,
+    1.0
+   ]
+  },
+  {
+   "distance_to_goal_m": 10.793631957577807,
+   "key": "QUCTc6BB5sX",
+   "mean_path_length_m": 30.22161455973072,
+   "mean_steps": 403.2857142857143,
+   "n_episodes": 21,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.0845796473791456,
+   "spl": 0.044365247938491566,
+   "spl_ci": [
+    0.0,
+    0.10949127310245904
+   ],
+   "success_rate": 0.09523809523809523,
+   "success_rate_ci": [
+    0.02651876743807452,
+    0.2891413907391825
+   ]
+  },
+  {
+   "distance_to_goal_m": 4.96056324178353,
+   "key": "TbHJrupSAjP",
+   "mean_path_length_m": 20.48470304487264,
+   "mean_steps": 270.8,
+   "n_episodes": 20,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.12989979438762833,
+   "spl": 0.08232771911937377,
+   "spl_ci": [
+    0.030996413293477354,
+    0.14375730979098847
+   ],
+   "success_rate": 0.3,
+   "success_rate_ci": [
+    0.1454772448676043,
+    0.5189728183535234
+   ]
+  },
+  {
+   "distance_to_goal_m": 7.229992200202983,
+   "key": "Z6MFQCViBuw",
+   "mean_path_length_m": 19.347381827171315,
+   "mean_steps": 239.48275862068965,
+   "n_episodes": 29,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.179861020998979,
+   "spl": 0.13391337757092903,
+   "spl_ci": [
+    0.05453610152416542,
+    0.22839791886231173
+   ],
+   "success_rate": 0.27586206896551724,
+   "success_rate_ci": [
+    0.14698755102087957,
+    0.45717132416865935
+   ]
+  },
+  {
+   "distance_to_goal_m": 3.7435320223725976,
+   "key": "oLBMNvg9in8",
+   "mean_path_length_m": 11.923817481349381,
+   "mean_steps": 148.33333333333334,
+   "n_episodes": 21,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.1155280386732939,
+   "spl": 0.0,
+   "spl_ci": [
+    0.0,
+    0.0
+   ],
+   "success_rate": 0.0,
+   "success_rate_ci": [
+    0.0,
+    0.15463901892484688
+   ]
+  },
+  {
+   "distance_to_goal_m": 0.5538335966498211,
+   "key": "pLe4wQe7qrG",
+   "mean_path_length_m": 27.019595678126453,
+   "mean_steps": 418.22222222222223,
+   "n_episodes": 27,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.0861164878492353,
+   "spl": 0.046845239904744394,
+   "spl_ci": [
+    0.021332128196771705,
+    0.07581452077842507
+   ],
+   "success_rate": 0.4074074074074074,
+   "success_rate_ci": [
+    0.24514757074395566,
+    0.5927329903193531
+   ]
+  },
+  {
+   "distance_to_goal_m": 3.0943452031351626,
+   "key": "zsNo4HB9uLZ",
+   "mean_path_length_m": 11.487065784074243,
+   "mean_steps": 141.25,
+   "n_episodes": 32,
+   "n_unreachable_end": 0,
+   "soft_spl": 0.22407434924653039,
+   "spl": 0.14443757651316783,
+   "spl_ci": [
+    0.07377325346895662,
+    0.22306682377205733
+   ],
+   "success_rate": 0.375,
+   "success_rate_ci": [
+    0.22933887309454212,
+    0.5474559264692255
+   ]
+  }
+ ],
+ "confidence": 0.95,
+ "overall": {
+  "distance_to_goal_m": 4.788424946124562,
+  "key": "all",
+  "mean_path_length_m": 19.487585747859754,
+  "mean_steps": 264.6611111111111,
+  "n_episodes": 180,
+  "n_unreachable_end": 0,
+  "soft_spl": 0.14764159835012416,
+  "spl": 0.08166438545229043,
+  "spl_ci": [
+   0.056564518358903686,
+   0.10766256800355187
+  ],
+  "success_rate": 0.25555555555555554,
+  "success_rate_ci": [
+   0.19740677519090524,
+   0.32391991268188325
+  ]
+ },
+ "split": "val",
+ "terminations": {
+  "agent_error": 0,
+  "step_limit": 45,
+  "stop": 135
+ }
+}
