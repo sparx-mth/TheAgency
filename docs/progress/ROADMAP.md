@@ -4,6 +4,7 @@ High-level direction only — no implementation detail here. Each line becomes a
 entry under `entries/` when work actually starts on it.
 
 ## Now
+- [ ] Four-model, two-policy MP3D hard-400 campaign and target-switching audit → `entries/052-mp3d-hard400.md`
 - [ ] Native grounded-only Gibson evaluation: three buildings, three episodes each, all videos and failures retained → `entries/009-grounded-vlm-gibson-evaluation.md`
 - [ ] ObjectNav exploration efficiency: no redundant spinning, no route-interrupting camera inspections, frontiers ranked by worth → `entries/010-objnav-exploration-efficiency.md`
 - [ ] ObjectNav room-search loop: bounded in-room exploration, then re-classify → re-estimate → re-order → transit to the next room's nearest frontier → `entries/011-objnav-room-search-loop.md`

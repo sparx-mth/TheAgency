@@ -123,6 +123,8 @@ a separate arm, with the original snapshot, starts and score caps; comparing it 
 
 ## Ground-truth perception (the upper bound)
 
+For the four-model, 400-start frontier study, see [Hard-400 protocol and operations](HARD400.md). Its **active tuning profile** is [gain .08](sets/policy_frontier_gain_008.json); this does not change the generic policy defaults or the pristine baseline.
+
 ```bash
 sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run_benchmark.sh --perception ground-truth --jobs 6
 ```
