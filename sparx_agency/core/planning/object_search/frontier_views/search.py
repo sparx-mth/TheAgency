@@ -11,7 +11,7 @@ from sparx_agency.core.planning.exploration.room_search_policy import RoomCandid
 from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings, frontier_nodes
 from sparx_agency.core.planning.object_search.frontier_views.registry import AnchoredRegistry
 from sparx_agency.core.planning.object_search.frontier_views.score_ledger import BLOCKED, SCORED, ScoreLedger
-from sparx_agency.core.planning.object_search.frontier_views.scoring import ask_frontier, marked_view
+from sparx_agency.core.planning.object_search.frontier_views.scoring import ask_frontier_details, marked_view
 from sparx_agency.core.planning.object_search.frontier_views.selection import challenger, initial_views, pose_key
 from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
@@ -118,7 +118,7 @@ class FrontierSearch:
         started = time.monotonic()
         self.calls += 1
         try:
-            probability = ask_frontier(
+            probability, details = ask_frontier_details(
                 p.vlm_client, p.target.query, images,
                 depth_limit_m=obs.camera.max_depth_m,
                 prompt_version=p.settings.frontier_lifecycle.prompt_version,
@@ -132,7 +132,7 @@ class FrontierSearch:
             p.telemetry.latencies[VLM].append((time.monotonic() - started) * 1000)
         p.fallback.note_service_success(VLM)
         evidence = dict(quality=chosen.score, through=chosen.through_fraction, probability=probability,
-                        xy=self.nodes[i].xy, poses=[pose_key(records[v.name]) for v in chosen.views])
+                        xy=self.nodes[i].xy, poses=[pose_key(records[v.name]) for v in chosen.views], **details)
         self.ledger.mark_scored(i, obs.step, chosen.names, evidence=evidence, upgrade=upgrade)
         if upgrade and probability != self.scores[i]:
             self.order_dirty = True

@@ -2,7 +2,7 @@
 from __future__ import annotations
 
 import math
-from typing import Sequence
+from typing import Dict, Sequence, Tuple
 
 import cv2
 import numpy as np
@@ -47,9 +47,9 @@ def marked_view(rgb: np.ndarray, window: BBox) -> np.ndarray:
     return marked
 
 
-def ask_frontier(client: VisualReasoner, target: str, marked: Sequence[np.ndarray], *,
-                 depth_limit_m=None, prompt_version: str = PROMPT_VERSION) -> float:
-    """One to three same-camera views in one JPEG; works even with single-image model servers."""
+def ask_frontier_details(client: VisualReasoner, target: str, marked: Sequence[np.ndarray], *,
+                         depth_limit_m=None, prompt_version: str = PROMPT_VERSION) -> Tuple[float, Dict[str, str]]:
+    """One to three same-camera views in one JPEG; returns ``(probability, details)``."""
     if prompt_version not in PROMPT_VERSIONS:
         raise ValueError("unknown frontier prompt_version %r; expected one of %s" % (prompt_version, PROMPT_VERSIONS))
     if not 1 <= len(marked) <= 3:
@@ -60,7 +60,22 @@ def ask_frontier(client: VisualReasoner, target: str, marked: Sequence[np.ndarra
         query += "\nMetric depth ends at %g m; the pictures are not clipped there." % depth_limit_m
     system = SYSTEM_CONTEXT if prompt_version == CONTEXT_PROMPT_VERSION else SYSTEM
     reply = client.chat_json(system, query, image_jpeg=WIRE_CODEC.encode(sheet))
-    return frontier_probability(reply, prompt_version=prompt_version)
+    probability = frontier_probability(reply, prompt_version=prompt_version)
+    details: Dict[str, str] = {}
+    if prompt_version == CONTEXT_PROMPT_VERSION:
+        details["space"] = reply["space"].strip()
+        cues = reply.get("cues")
+        if isinstance(cues, str) and cues.strip():
+            details["cues"] = cues.strip()
+    return probability, details
+
+
+def ask_frontier(client: VisualReasoner, target: str, marked: Sequence[np.ndarray], *,
+                 depth_limit_m=None, prompt_version: str = PROMPT_VERSION) -> float:
+    """One to three same-camera views in one JPEG; works even with single-image model servers."""
+    probability, _ = ask_frontier_details(
+        client, target, marked, depth_limit_m=depth_limit_m, prompt_version=prompt_version)
+    return probability
 
 
 def frontier_probability(reply, *, prompt_version: str = PROMPT_VERSION) -> float:

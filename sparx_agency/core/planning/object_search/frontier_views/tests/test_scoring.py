@@ -10,6 +10,7 @@ from sparx_agency.core.planning.object_search.frontier_views.scoring import (
     SYSTEM,
     SYSTEM_CONTEXT,
     ask_frontier,
+    ask_frontier_details,
     frontier_probability,
 )
 from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings
@@ -29,8 +30,10 @@ def test_context_prompt_requests_space_and_scales_integer_score():
     """boxed-frontier-context-v3 uses SYSTEM_CONTEXT and maps 0..100 integer scores to [0, 1]."""
     client = _StubReasoner({"space": "kitchen doorway", "cues": "counter and sink", "score": 78})
     rgb = np.zeros((64, 64, 3), dtype=np.uint8)
-    prob = ask_frontier(client, "sink", [rgb], prompt_version=CONTEXT_PROMPT_VERSION)
+    prob, details = ask_frontier_details(client, "sink", [rgb], prompt_version=CONTEXT_PROMPT_VERSION)
     assert prob == pytest.approx(0.78)
+    assert details == {"space": "kitchen doorway", "cues": "counter and sink"}
+    assert ask_frontier(client, "sink", [rgb], prompt_version=CONTEXT_PROMPT_VERSION) == pytest.approx(0.78)
     assert client.calls[0][0] == SYSTEM_CONTEXT
     assert "Target object: sink" in client.calls[0][1]
 
@@ -39,6 +42,9 @@ def test_default_prompt_keeps_legacy_v2_contract():
     """Omitting prompt_version preserves boxed-frontier-v2 behavior."""
     client = _StubReasoner({"probability": 0.42})
     rgb = np.zeros((64, 64, 3), dtype=np.uint8)
+    prob, details = ask_frontier_details(client, "chair", [rgb])
+    assert prob == pytest.approx(0.42)
+    assert details == {}
     assert ask_frontier(client, "chair", [rgb]) == pytest.approx(0.42)
     assert client.calls[0][0] == SYSTEM
 
