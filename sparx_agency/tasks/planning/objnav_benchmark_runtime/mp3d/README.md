@@ -105,6 +105,30 @@ for better geometric evidence. Recording cluster diagnostics alone does not enab
 The opt-in [gain-.08](sets/policy_frontier_gain_008.json) and [routing floor .10](sets/policy_frontier_route_floor_010.json)
 profiles each change just one setting from ordinary A+B; neither is an established improvement over the pristine baseline.
 
+**Fair route-commitment comparison.** From the repo root, run
+`bash sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run_two_view_hard64.sh --route-commitment`.
+This uses only the reference hard-64 IDs, seed and GPU admission; the old GT detector runs are **not**
+controls. It runs `5f4ffa3d` and a frozen copy of the working policy on the same starts, both in `anchor`
+mode with `--standard-inputs`. Serve the MP3D-scoped Grounding DINO detector on **CPU**, on loopback
+port 18093 in the worker's `ollama-scene-graph-gpu-np2` network namespace (see standard inputs below).
+No weights are downloaded. Detector admission precedes VLM inference; the renderer never gets the GPU.
+The output defaults to `runs/mp3d_route_commitment_hard64_3b_gpu/`. A new comparison requires a new
+output directory; a resume uses the frozen sources. `comparison.md` is written only after both arms
+have all 64 distinct starts with matching configuration and no agent-error or fallback-only VLM episodes.
+
+For the reference **Ideal (GT)** benchmark setting, use `--route-commitment --ideal-gt`. This is a separate
+paired run (`runs/mp3d_route_commitment_hard64_3b_gpu_ideal_gt/`), not a resume of the service-detector
+study. Both arms use the benchmark RGB-D and agent pose, the same visible-instance boxes and target masks,
+and the same GPU VLM. Neither receives the pathfinder, hidden goal viewpoints or ground-truth floor geometry.
+Navmesh start validation and success/SPL scoring stay on the evaluator side.
+
+The passive observer returns the original command unchanged.
+It counts a mid-route solve when RPT* runs again on an unfinished frontier leg, excluding arrival,
+retirement, floor change, observed obstruction/refused motion, and takeover. A no-target step is a
+nonterminal search command with neither a frontier ID nor waypoints, outside the initial scan and
+target closing. Both are counts, not percentages of steps. VLM calls are attempts, and SR, SPL and
+steps are averaged per episode. No world-frame action recording or answer replay is required.
+
 From the repository root on the MP3D workstation, run `.venv/bin/python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired runs/mp3d_anchor_paired64_final_20261130`.
 It uses the scene survey, eight eligible scenes, eight distance strata per scene, seed 17, and minimum start distance 3 m.
 The immutable reference is `3b3e315a` (not the older four-model study); `ids.json` and `experiment.json` freeze the

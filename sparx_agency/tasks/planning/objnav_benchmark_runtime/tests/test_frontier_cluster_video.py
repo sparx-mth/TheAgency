@@ -8,7 +8,8 @@ from sparx_agency.core.planning.object_search.tests.fixtures import frame
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_cluster_geometry import frontier_cluster_geometry
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_cluster_panel import id_palette
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_cluster_video import _part_facings, decode_frame, merge_row
-from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_decision_trace import FrontierDecisionTrace, p_text, terminal_context
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_decision_trace import (
+    FrontierDecisionTrace, held_frontier_goal, p_text, terminal_context)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_score_distribution import from_journals
 
 
@@ -99,3 +100,13 @@ def test_distribution_counts_actual_revisions_not_frames_or_merged_copies(tmp_pa
     assert p_text(.049) != p_text(.05) and p_text(None) != p_text(0)
     with pytest.raises(ValueError, match='only 1/2'):
         from_journals(tmp_path, 'test', ['s/1','s/2'])
+
+
+def test_absent_cluster_must_have_a_matching_unfinished_committed_leg():
+    info = dict(frontier_id=7, frontier_goal=[1., 2.], probability=.3)
+    search = dict(current=7, committed_goal=[1., 2.])
+    record = dict(history=[dict(step=1, probability=.3)], retired_step=4)
+    assert held_frontier_goal(info, search, {'7': record}, 3) == [1., 2.]
+    for bad_info, step in ((dict(info, probability=.9), 3), (dict(info, frontier_goal=[2., 2.]), 3), (info, 4)):
+        with pytest.raises(ValueError, match='no valid committed frontier'):
+            held_frontier_goal(bad_info, search, {'7': record}, step)

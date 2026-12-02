@@ -141,7 +141,7 @@ class ClusterPanel:
         colors = cv2.resize(surface[::-1], (self.width, self.height), interpolation=cv2.INTER_NEAREST)
         occupied = cv2.resize((cell != 0).astype(np.uint8)[::-1], (self.width, self.height), interpolation=cv2.INTER_NEAREST)
         rect[occupied != 0] = colors[occupied != 0]
-        self._markers(img, nodes, step if not terminal else -1, decision['selected_id'])
+        self._markers(img, nodes, step if not terminal else -1, decision)
         here, yaw = self.px((pose['x'], pose['y'])), float(pose['yaw'])
         poly = np.int32([(here[0]+d*math.cos(yaw+a), here[1]-d*math.sin(yaw+a))
                          for a, d in ((0, 14), (2.5, 9), (-2.5, 9))])
@@ -173,9 +173,16 @@ class ClusterPanel:
                       f'visit rank {order.index(i)+1}/{len(order)}' if i in order else 'not in last solver output')
             note = f'{choice}   |   raw p={p_text(d["selected_p"])}   |   green diamond and issued route on map'
         else:
-            title = 'NO FRONTIER TARGET'
-            note = (f'Object approach: {target} / {d["state"]}' if d['owner']=='target_closing'
-                    else f'Motion owner: {d["owner"]}')
+            if d['owner'] == 'target_closing':
+                title = f'OBJECT TARGET: {target}'
+            elif d['owner'] == 'warmup':
+                title = 'INITIAL PANORAMIC SCAN'
+            elif d['navigation_goal'] is not None:
+                x, y = d['navigation_goal']
+                title = f'NAVIGATION GOAL: ({x:.2f}, {y:.2f}) m'
+            else:
+                title = d['owner'].replace('_', ' ').upper()
+            note = f'Motion owner: {d["owner"]} / {d["state"]}'
             if d['cached_id'] is not None:
                 note += f'   |   cached ID {d["cached_id"]} is not commanded'
         text(img, title, (25, 88), .72, SELECTED if i is not None else TEXT, 2)
@@ -220,9 +227,10 @@ class ClusterPanel:
                   'Visit order uses travel costs and VLM bids, not descending probability.')
         text(img, footer+'  Dim chips are no longer live/in the stored plan.', (18, self.map_top-48), .44, MUTED)
 
-    def _markers(self, img, nodes, step, selected):
+    def _markers(self, img, nodes, step, decision):
         placed = []
-        goal = next((self.px(n['xy']) for n in nodes if n['id']==selected), None)
+        selected = decision['selected_id']
+        goal = self.px(decision['selected_goal']) if decision['selected_goal'] is not None else None
         if goal is not None:
             FloorPanels._label(img, f'NEXT ID {selected}', goal, (28, 85, 25), placed, .53)
         for n in nodes:

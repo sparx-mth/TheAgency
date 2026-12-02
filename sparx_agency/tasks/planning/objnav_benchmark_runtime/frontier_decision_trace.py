@@ -11,6 +11,19 @@ def p_text(p):
     return short if float(short) == p else '~'+short
 
 
+def held_frontier_goal(info, search, ledger, step):
+    """Validate a committed command whose cluster is absent from this extraction."""
+    i = info['frontier_id']
+    goal = info.get('frontier_goal')
+    record = ledger.get(str(i), {})
+    events = [h for h in record.get('history', ()) if h['step'] <= step]
+    if (i != search['current'] or goal is None or goal != search.get('committed_goal') or not events
+            or events[-1]['probability'] != info.get('probability')
+            or any(record.get(k) is not None and record[k] <= step for k in ('retired_step', 'visited_step'))):
+        raise ValueError(f'no valid committed frontier {i} at step {step}')
+    return goal
+
+
 class FrontierDecisionTrace:
     def __init__(self, policy, model):
         self.ledger = policy['frontier_search']['nodes']
@@ -62,15 +75,21 @@ class FrontierDecisionTrace:
         cmd = row['command'] or {}
         info = cmd.get('info', {})
         selected = info.get('frontier_id')
-        if selected is not None and (selected not in snapshots or snapshots[selected]['probability'] is None
-                                     or info['probability'] != snapshots[selected]['probability']):
-            raise ValueError(f'commanded frontier/bid is not in the live snapshot at step {step}')
+        goal = info.get('frontier_goal')
+        if selected is not None:
+            if selected not in snapshots:
+                goal = held_frontier_goal(info, search, self.ledger, step)
+            elif snapshots[selected]['probability'] is None or info['probability'] != snapshots[selected]['probability']:
+                raise ValueError(f'commanded frontier/bid differs from the live snapshot at step {step}')
+            else:
+                goal = goal or snapshots[selected].get('xy')
         self.counts.update(self.by_step.get(step, ()))
         answered = sum(self.counts.values())
         if answered > counters['frontier_vlm']:
             raise ValueError('score history exceeds the number of submitted VLM calls')
         return dict(model=self.model, owner=info.get('kind') or method['state'], state=method['state'],
                     selected_id=selected, cached_id=search['current'], selected_p=info.get('probability') if selected is not None else None,
+                    selected_goal=goal, navigation_goal=cmd['waypoints'][-1] if cmd.get('waypoints') else None,
                     selected_path=cmd['waypoints'] if selected is not None else [],
                     solve_number=serial, solve_step=self.solve_step, new_solve=fresh, solver_order=list(order),
                     stored_order=list(live_order), source=solve['source'] if solve else None,
@@ -87,4 +106,4 @@ class FrontierDecisionTrace:
 def terminal_context(context):
     """Only the pose is new. No navigation command, model request, or solver call happened here."""
     return dict(context, owner='terminal', state='terminal', selected_id=None, selected_p=None,
-                selected_path=[], new_solve=False)
+                selected_goal=None, navigation_goal=None, selected_path=[], new_solve=False)

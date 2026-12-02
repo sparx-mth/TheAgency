@@ -41,8 +41,8 @@ geometric-gain re-scoring. `legacy` uses last-location `SpatialIds` and also sco
 The room agent's `OpeningRegistry` is not involved.
 The diagram above and the score-once measurements below describe the historical `legacy` ablation.
 
-* In `three_view`, each currently present, unvisited ID is scored as soon as a same-storey camera pose sees
-  any of its birth cells. Use up to three distinct poses immediately; don't wait, pad, or count a repeated
+* At a scoring opportunity in `three_view`, a same-storey camera pose must see at least one birth cell.
+  Use up to three distinct poses immediately; don't wait, pad, or count a repeated
   exposure from the same pose. Add newly captured views to the **previously submitted full RGB frames with
   their original boxes**. Visibility and the post-discovery frame cutoff still apply, but neither a weak
   first score nor a marginal geometric gain is required. Each larger set is sent as one JPEG (one to three
@@ -50,15 +50,21 @@ The diagram above and the score-once measurements below describe the historical 
   and bid; normal service backoff applies. Retirement ends the question, even with fewer than three views.
   Set `frontier_lifecycle.view_cap` to `2` for the two-view ablation: the cap applies even to the first
   submission, a one-view bid can still grow to two, and no subsequent third-view request is made. The
-  cap within `three_view` defaults to three; thresholds, retirement and the replan rule below are unchanged.
-* Every successful `three_view` submission invalidates the RPT* order, including a first bid arriving during
-  a committed route or a returned probability equal to its predecessor. Before the next frontier command,
-  one solve uses **all** current bids and distances from the robot's **current** pose. Bid updates in the
-  same observation are batched; scoring never preempts target closing or other motion owners.
+  cap within `three_view` defaults to three.
+* Geometry and RGB-D frame capture continue during motion. The initial scan may score; a committed
+  frontier leg and target closing do not call the frontier VLM or RPT*. Keep the selected standing
+  point even if the extractor temporarily omits its ID. Check the remaining A* path from the measured
+  pose on the observed clearance map every step. On obstruction, repair to the same target before
+  considering another. Reaching/revealing the target ends the leg; object closing overrides it immediately.
+* At handoff, prune completed IDs and follow the remaining ranked order if the candidate IDs and
+  bids still match. No VLM or solver call is needed for that handoff. New candidates or changed bids
+  trigger a new ordering from the current pose. A capped order is not a claim that no other targets exist.
 * RPT* ranks by expected search time, **not** by sorting the VLM bids. Equal bids are meaningful inputs;
   travel costs can distinguish the frontiers. `room_costs.build_instance` uses the shortest chain of
   feasible travel legs after combining preferred- and body-clearance estimates, so the robot and all
-  candidate vertices share a metric. A* still plans the commanded leg with its original clearance rules.
+  candidate vertices share a metric. Each multi-cell cluster contributes one executable standing cell,
+  not the minimum distance between arbitrary boundary pixels. An obstructed standing cell is not priced
+  by snapping it elsewhere. The solver's strict triangle check and A* clearance rules remain in force.
 * `registry.py` freezes the birth member nearest the seed centroid, its oriented free/unknown faces, the nearby
   unsettled unknown strip (0.30 m deep around the anchored threshold), and the birth goal separately. Each merged
   part keeps its own fixed member representative for association. Matching uses birth-face overlap on the same
@@ -75,13 +81,12 @@ The diagram above and the score-once measurements below describe the historical 
   evaluated on the same birth cells and current map, and must also improve on the quality originally submitted.
   Defaults: two successes per ID, two upgrade attempts per ID, one upgrade request per action after initial scores.
   No usable photograph means no numeric prior. A failed upgrade leaves the old probability in force.
-* A changed probability schedules one RPT* solve the next time exploration owns motion. No scoring operation can
-  command the agent. Each `frontier_search.nodes[id].history` event preserves the evidence and raw VLM answer.
+* No scoring operation can command the agent. Each `frontier_search.nodes[id].history` event preserves the evidence and raw VLM answer.
   The opt-in `route_probability_floor=f` supplies `f + (1-f) p` to the solver for already-scored candidates only.
   It changes the trade-off with travel cost without changing raw ranks, scoring, or identity; zero is the default.
 * `frontier_view_replay --lifecycle legacy|anchor|upgrade|three_view` can override the recorded profile. A journal without
   the physical occupancy layer can approximate geometry only from the planning grid; its report labels this.
-  Replay measures questions and evidence on a fixed trajectory; it cannot measure counterfactual SR/SPL.
+  Replay measures geometric scoring opportunities on a fixed trajectory, not the live route schedule or counterfactual SR/SPL.
 
 For inspection rather than replay, the MP3D `--record-frontier-clusters` diagnostic captures the live node's
 concatenated cells and their original part lengths (`FrontierNode.part_sizes`). These are recording metadata;
@@ -223,7 +228,7 @@ default is the rule as decided; the replay is why the knob exists (below).
 On each new observation the policy logs RGB, updates the observed map, and
 builds the current floor's reachable inventory. In transit between storeys
 there is no new floor map: the frame is kept but no planar nodes are offered.
-`FrontierSearch.observe` selects views for pending nodes only. Each due node
+At a scoring opportunity `FrontierSearch.score` selects views for pending nodes. Each due node
 gets its own red outline on each selected frame, even if another node uses
 the same frame. One JPEG (up to three views side by side, each at most 640 px
 on its long edge) and the target's name go in one request. Only a numeric,
@@ -234,9 +239,10 @@ broken frame log stops the run.
 When search owns motion, `build_instance` gets the current candidate
 positions and their stored probabilities without renormalization. It prices
 travel from the current pose on the observed clearance map. The policy keeps
-the selected ID while eligible and rechecks the A* route for safety each
-step. Arrived, absent, blocked and retired goals are not offered. With no
-usable route it invokes the existing geometric exploration fallback. No text
+the selected ID until handoff and rechecks the A* route for safety each
+step. Absent IDs are not offered for a **new** route. With no
+usable route it invokes the existing geometric recovery ladder; if that ladder exhausts all safe
+options, it issues a terminal `exploration_exhausted` STOP rather than unbounded idle turns. No text
 room classification or room-oracle call is made. The full episode record
 includes the ledger, probabilities and frame names under `frontier_search`.
 

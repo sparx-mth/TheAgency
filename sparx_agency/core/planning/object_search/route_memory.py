@@ -101,21 +101,21 @@ class CommittedRoute:
             False, self.spec, self.converter)
         return result.status == STATUS_ARRIVED
 
-    def reusable(self, observation, world, planner, goal, kind):
+    def reusable(self, observation, world, planner, goal, kind, *, keep_safe_path=False):
         if self.path is not None and (
                 kind != self.kind or math.dist(goal, self.goal) > self.settings.goal_shift_m):
             self.clear("goal_changed")
         xy = (observation.pose.x, observation.pose.y)
         if self._motion_xy is None or math.dist(xy, self._motion_xy) >= self.settings.progress_epsilon_m:
             self._motion_xy, self._motion_step = xy, observation.step
-        elif observation.step - self._motion_step > self.settings.progress_timeout_steps:
+        elif not keep_safe_path and observation.step - self._motion_step > self.settings.progress_timeout_steps:
             self.clear("no_progress")
             return False
         if self.path is None:
             self.reason = "unplanned"
             return False
         sample = self._sample(observation)
-        if sample.cross_track_m > self.settings.cross_track_m:
+        if not keep_safe_path and sample.cross_track_m > self.settings.cross_track_m:
             self.clear("off_route")
             return False
         points = list(self._points)
@@ -126,7 +126,7 @@ class CommittedRoute:
         if sample.remaining_path_m < self.best_remaining - self.settings.progress_epsilon_m:
             self.best_remaining = sample.remaining_path_m
             self.last_progress_step = observation.step
-        elif observation.step - self.last_progress_step > self.settings.progress_timeout_steps:
+        elif not keep_safe_path and observation.step - self.last_progress_step > self.settings.progress_timeout_steps:
             self.clear("no_progress")
             return False
         self.stats["kept"] += 1

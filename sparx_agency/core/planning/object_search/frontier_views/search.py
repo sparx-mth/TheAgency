@@ -32,20 +32,41 @@ class FrontierSearch:
         self.view_settings = lifecycle.limit_views(ViewSettings())
         self.checked_step = {}
         self.partial_views = {}
-        self.order_dirty = False
         self.scores = {}
         self.nodes = {}
         self.blocked_cells = set()
-        self.current = None
+        self.target = None
         self.order = []
+        self.order_bids = {}
         self.calls = prior_calls
         self.inventory = None
         self.inventory_step = -1
+
+    @property
+    def current(self):
+        return self.target.node_id if self.target is not None else None
+
+    def release(self, reason, *, keep_order=False):
+        """Release only our own path; a closing or recovery route belongs to its owner."""
+        p = self.policy
+        if self.target is not None and p.route_memory.kind == 'frontier/%d' % self.current:
+            p.route_memory.clear(reason)
+            p._route = p._goal = None
+        self.target = None
+        if not keep_order:
+            self.order.clear()
+            self.order_bids.clear()
+
+    def _remove_from_order(self, i):
+        self.order_bids.pop(i, None)
+        if i in self.order:
+            self.order.remove(i)
 
     def refresh(self, obs, world, *, on_floor):
         """One extraction from observed occupancy. No room labels or room membership."""
         self.inventory, self.inventory_step = None, int(obs.step)
         if not on_floor and self.anchored:
+            self.release('floor_transition')
             self.nodes, self.blocked_cells = {}, set()
             self.ledger.observe(obs.step, ())
             return  # a frozen/other floor is not evidence that an edge disappeared
@@ -69,12 +90,9 @@ class FrontierSearch:
                 self.ledger.retire(i, t.born, obs.step, t.reason)
                 self.scores.pop(i, None)
                 self.partial_views.pop(i, None)
-                self.order = [other for other in self.order if other != i]
+                self._remove_from_order(i)
                 if self.current == i:
-                    self.current = None
-                if p.route_memory.kind == 'frontier/%d' % i:
-                    p.route_memory.clear('frontier_' + t.reason)
-                    p._route = p._goal = None
+                    self.release('frontier_' + t.reason, keep_order=True)
                 # Do not blacklist a disk: a successor inside it may already be visible.
             self.blocked_cells = self.registry.blocked_cells
         else:
@@ -88,10 +106,15 @@ class FrontierSearch:
                     if self.ledger.nodes[node.node_id].visited_step is None:
                         p._visited_frontiers.append(node.xy)
                     self.ledger.mark_visited(node.node_id, obs.step)
+
+    def score(self, obs, world, eligible=None):
+        """Batch deferred questions at a planning boundary, using only observations collected so far."""
+        p = self.policy
         if p.fallback.service_unavailable(VLM, obs.step):
             return
+        settled = p.sight.resolved(world)
         records = p.frame_log.records
-        pending = [self.evidence_node(i) for i in self.ledger.pending()]
+        pending = [self.evidence_node(i) for i in self.ledger.pending() if eligible is None or i in eligible]
         if pending:
             views = initial_views(world, pending, (r for r in records.values() if r.step >= self.first_frame), obs.camera,
                                   self.view_settings, settled, obs.pose.z, fill=self.ledger.accumulating)
@@ -99,6 +122,8 @@ class FrontierSearch:
                 if not self._ask(obs, i, views[i], records):
                     return
         for i in self.ledger.upgradable():
+            if eligible is not None and i not in eligible:
+                continue
             record = self.ledger.nodes[i]
             since = max(record.history[-1]['step'], self.checked_step.get(i, -1))
             if obs.step <= since:
@@ -138,19 +163,20 @@ class FrontierSearch:
                 self.partial_views[i] = chosen.views
             else:
                 self.partial_views.pop(i, None)
-            # A new bid (even an equal value at a new pose) invalidates the old route ordering.
-            self.order_dirty = True
-        elif upgrade and probability != self.scores[i]:
-            self.order_dirty = True
         self.scores[i] = probability
         return True
 
     def _order(self, obs, world, candidates):
         p = self.policy
-        goals = {i: node.xy for i, node in candidates.items()}
+        cost = p.navigation_cost(world)
+        # A* requires the exact standing cell. Do not rank a blocked cluster using a snapped proxy.
+        goals = {i: n.xy for i, n in candidates.items()
+                 if world.in_bounds(*n.cell) and math.isfinite(cost[n.cell[1], n.cell[0]])}
+        if not goals:
+            return []
         routing = {i: p.settings.frontier_lifecycle.routing_probability(self.scores[i]) for i in goals}
         instance, dropped = build_instance(
-            world, p.navigation_cost(world), goals, routing,
+            world, cost, goals, routing,
             depot_xy=(obs.pose.x, obs.pose.y), preferred_cost=p.preferred_cost(world),
             cruise_speed_mps=p.episode.action_spec.forward_step_m / p.settings.action_time_s)
         if instance.index_to_pid[instance.depot] != -1:
@@ -163,47 +189,69 @@ class FrontierSearch:
         record = asdict(p.solver.last)
         p._solver_records.append({k: None if isinstance(v, float) and not math.isfinite(v) else v
                                   for k, v in record.items()})
-        self.order = list(order)
-        return order
+        return list(order)
+
+    def _continue_leg(self, obs, world):
+        """Return the committed command or the ID that A* could no longer reach."""
+        p = self.policy
+        i = self.current
+        if i is None:
+            return None, None
+        if p.route_memory.kind == 'frontier/%d' % i and p.route_memory.arrived(obs):
+            self.ledger.mark_visited(i, obs.step)
+        if self.ledger.nodes[i].visited_step is not None:
+            self.release('frontier_reached', keep_order=True)
+            self._remove_from_order(i)
+            return None, None
+        if p.route_memory.cleared == 'forward_blocked' and self.target.xy in p._visited_frontiers:
+            self.release('frontier_repeatedly_blocked')
+            return None, i
+        # A transiently absent cluster is not a revealed cluster. Try its pinned stance first;
+        # only if blocked, try a still-reachable stance belonging to that same tracked ID.
+        command = self._drive(obs, world, self.target)
+        live = self.nodes.get(i)
+        if command is None and live is not None and live.xy != self.target.xy:
+            command = self._drive(obs, world, live)
+        if command is not None:
+            return command, None
+        self.release('frontier_unreachable')
+        return None, i
 
     def plan(self, obs, world):
-        """Keep a safe route or solve from this pose over current, scored, unvisited nodes only."""
-        p = self.policy
-        candidates = {n.node_id: n for n in p.sweep.admissible(obs, world, self.nodes.values())
-                      if self.ledger.nodes[n.node_id].state == SCORED
-                      and self.ledger.nodes[n.node_id].visited_step is None}
-        if self.current is not None and self.current not in candidates:
-            if p.route_memory.kind == "frontier/%d" % self.current:
-                p.route_memory.clear("frontier_visited_or_gone")
-                p._route = p._goal = None
-            self.current = None
-
-        reorder, self.order_dirty = self.order_dirty, False
-        if self.current is not None and not reorder:
-            command = self._drive(obs, world, candidates.pop(self.current))
+        """Follow the pinned standing point first, then consume a compatible tour or score and solve."""
+        command, failed = self._continue_leg(obs, world)
+        if command is not None:
+            return command
+        candidates = {n.node_id: n for n in self.policy.sweep.admissible(obs, world, self.nodes.values())
+                      if n.node_id != failed and self.ledger.nodes[n.node_id].visited_step is None
+                      and self.ledger.nodes[n.node_id].state != BLOCKED}
+        bids = {i: self.scores.get(i) for i in candidates}
+        if not self.order or bids != self.order_bids:
+            self.score(obs, world, candidates)
+            bids = {i: self.scores.get(i) for i in candidates}
+            self.order = []
+        self.order_bids = bids
+        remaining = {i: n for i, n in candidates.items() if i in self.scores}
+        while remaining:
+            if not self.order:
+                self.order = self._order(obs, world, remaining)
+                if not self.order:
+                    break
+            i = self.order[0]
+            command = self._drive(obs, world, remaining.pop(i))
             if command is not None:
                 return command
-            self.current = None
-        if candidates:
-            for i in self._order(obs, world, candidates):
-                command = self._drive(obs, world, candidates[i])
-                if command is not None:
-                    return command
-        self.order = []
-        self.current = None
+            self.order.pop(0)
         return None
 
     def _drive(self, obs, world, node):
         p, i = self.policy, node.node_id
         kind = "frontier/%d" % i
-        if p.route_memory.kind == kind and p.route_memory.arrived(obs):
-            # Still a candidate: its goal moved as the map grew. Do not idle at the old endpoint.
-            p.route_memory.clear("frontier_goal_shifted")
-        command = p._navigate(obs, world, node.xy, kind, exact_goal=True)
+        command = p._navigate(obs, world, node.xy, kind, exact_goal=True, retire=False, keep_safe_path=True)
         if command is None:
             return None
-        self.current = i
-        info = dict(command.info, frontier_id=i, probability=self.scores[i])
+        self.target = node
+        info = dict(command.info, frontier_id=i, frontier_goal=node.xy, probability=self.scores[i])
         if p.settings.frontier_lifecycle.route_probability_floor:
             info['routing_probability'] = p.settings.frontier_lifecycle.routing_probability(self.scores[i])
         return replace(command, info=info)

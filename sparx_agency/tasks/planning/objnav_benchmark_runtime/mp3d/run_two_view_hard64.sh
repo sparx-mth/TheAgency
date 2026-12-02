@@ -3,8 +3,19 @@
 set -euo pipefail
 repo="$(cd -- "$(dirname -- "$0")/../../../../.." && pwd)"
 episode=
+commitment=false
+study_profile=()
 default_out="$repo/runs/mp3d_two_view_hard64_3b_gpu"
-if [[ "${1:-}" == --debug-frontier-episode ]]; then
+if [[ "${1:-}" == --route-commitment ]]; then
+    commitment=true
+    default_out="$repo/runs/mp3d_route_commitment_hard64_3b_gpu"
+    shift
+    if [[ "${1:-}" == --ideal-gt ]]; then
+        study_profile=(--ideal-gt)
+        default_out="$repo/runs/mp3d_route_commitment_hard64_3b_gpu_ideal_gt"
+        shift
+    fi
+elif [[ "${1:-}" == --debug-frontier-episode ]]; then
     episode="${2:?--debug-frontier-episode needs one published scene/episode ID}"
     default_out="$repo/runs/debug_frontier_clusters"
     shift 2
@@ -19,7 +30,10 @@ flock -n 9 || { echo "Study already running: $out" >&2; exit 1; }
 cd "$repo"
 module=sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired
 src="$out/src-candidate"
-if [[ -z "$episode" ]]; then
+if [[ "$commitment" == true ]]; then
+    module=sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_commitment_study
+    CUDA_VISIBLE_DEVICES='' OPENBLAS_NUM_THREADS=1 .venv/bin/python -m "$module" "$out" --prepare-from "$ref" "${study_profile[@]}"
+elif [[ -z "$episode" ]]; then
     CUDA_VISIBLE_DEVICES='' OPENBLAS_NUM_THREADS=1 .venv/bin/python -m "$module" "$out" --two-view-from "$ref" --prepare-only
 else
     # A diagnostic is a separate, one-shot recording, never a resume or another hard-64 arm.
@@ -71,7 +85,7 @@ stop_owned() {
         rm -f "$f"' _ "$pidfile" "$owner"
 }
 stop_owned  # only this output directory's orphaned study server, never the container's primary server
-if [[ -z "$episode" && -f "$out/comparison.md" ]]; then echo "Completed comparison: $out/comparison.md"; exit 0; fi
+if [[ "$commitment" == false && -z "$episode" && -f "$out/comparison.md" ]]; then echo "Completed comparison: $out/comparison.md"; exit 0; fi
 if docker exec -e OLLAMA_HOST="$endpoint" "$server" ollama ps >/dev/null 2>&1; then
     echo "Study port in use by another server" >&2; exit 1
 fi
@@ -87,19 +101,6 @@ cleanup() {
     stop_owned
     docker cp "$server:$logfile" "$out/vlm-$stamp.log" >/dev/null
 }
-docker exec -d -e OBJNAV_CAP2_OWNER="$owner" -e OLLAMA_HOST="$endpoint" -e OLLAMA_NO_CLOUD=1 \
-    -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_MAX_LOADED_MODELS=1 -e OLLAMA_CONTEXT_LENGTH=4096 -e OLLAMA_KEEP_ALIVE=30m \
-    -e OLLAMA_FLASH_ATTENTION=1 -e OLLAMA_KV_CACHE_TYPE=q8_0 -e LLAMA_ARG_MMPROJ_OFFLOAD=1 \
-    -e MTMD_BACKEND_DEVICE=CUDA0 -e LLAMA_ARG_CACHE_RAM=0 "$server" sh -eu -c \
-    'test ! -e "$1"; echo "$$" > "$1"; exec /usr/bin/ollama serve > "$2" 2>&1' _ "$pidfile" "$logfile"
-trap cleanup EXIT
-trap 'exit 143' TERM INT
-for _ in {1..30}; do
-    if docker exec -e OLLAMA_HOST="$endpoint" "$server" ollama list >/dev/null 2>&1; then break; fi
-    sleep 1
-done
-docker exec -e OLLAMA_HOST="$endpoint" "$server" ollama list | grep -F 'qwen2.5vl:3b'
-
 hab="${HABITAT_ENV:-$HOME/miniconda3/envs/habitat}"
 base=nvidia/cuda:12.8.0-base-ubuntu24.04
 client=(docker run --init --rm -i --pull=never --network="container:$server" --cpuset-cpus=12,14,16,17 --cpus=4
@@ -117,6 +118,27 @@ client=(docker run --init --rm -i --pull=never --network="container:$server" --c
         -v "$ref:$ref:ro" -v "$out:$out:rw" -v "$out/src-candidate:$out/src-candidate:ro"
         -v /usr/lib/x86_64-linux-gnu:/usr/lib/x86_64-linux-gnu:ro -v /usr/share/glvnd/egl_vendor.d:/usr/share/glvnd/egl_vendor.d:ro
         -v /usr/bin/git:/usr/bin/git:ro -v /usr/lib/git-core:/usr/lib/git-core:ro -w "$out/src-candidate" --entrypoint "$hab/bin/python")
+if [[ "$commitment" == true ]]; then
+    client+=(-v "$out/src-before:$out/src-before:ro")
+    if [[ ${#study_profile[@]} == 0 ]]; then
+        "${client[@]}" "$base" -m "$module" "$out" --check-detector || {
+            echo "Fair hard-64 requires a verified CPU Grounding DINO service on port 18093 in the worker network; no GPU inference started." >&2
+            exit 1
+        }
+    fi
+fi
+docker exec -d -e OBJNAV_CAP2_OWNER="$owner" -e OLLAMA_HOST="$endpoint" -e OLLAMA_NO_CLOUD=1 \
+    -e OLLAMA_NUM_PARALLEL=1 -e OLLAMA_MAX_LOADED_MODELS=1 -e OLLAMA_CONTEXT_LENGTH=4096 -e OLLAMA_KEEP_ALIVE=30m \
+    -e OLLAMA_FLASH_ATTENTION=1 -e OLLAMA_KV_CACHE_TYPE=q8_0 -e LLAMA_ARG_MMPROJ_OFFLOAD=1 \
+    -e MTMD_BACKEND_DEVICE=CUDA0 -e LLAMA_ARG_CACHE_RAM=0 "$server" sh -eu -c \
+    'test ! -e "$1"; echo "$$" > "$1"; exec /usr/bin/ollama serve > "$2" 2>&1' _ "$pidfile" "$logfile"
+trap cleanup EXIT
+trap 'exit 143' TERM INT
+for _ in {1..30}; do
+    if docker exec -e OLLAMA_HOST="$endpoint" "$server" ollama list >/dev/null 2>&1; then break; fi
+    sleep 1
+done
+docker exec -e OLLAMA_HOST="$endpoint" "$server" ollama list | grep -F 'qwen2.5vl:3b'
 "${client[@]}" "$base" -u - "$out" "$ref" "$stamp" <<'PY'
 import sys
 from pathlib import Path
@@ -144,7 +166,9 @@ PY
 for evidence in 'prompt cache is disabled' 'offloaded 37/37 layers to GPU' 'CLIP using CUDA0 backend'; do
     docker exec "$server" grep -F "$evidence" "$logfile" | tail -1
 done
-if [[ -n "$episode" ]]; then
+if [[ "$commitment" == true ]]; then
+    "${client[@]}" --name "$renderer" --cidfile "$out/renderer-$stamp.cid" "$base" -u -m "$module" "$out" >>"$out/study.log" 2>&1
+elif [[ -n "$episode" ]]; then
     "${client[@]}" --name "$renderer" --cidfile "$out/renderer-$stamp.cid" "$base" -u -m \
         sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.run --version v1 --split val \
         --episodes-dir "$HOME/datasets/objectnav/mp3d/v1/val" --scenes-dir "$HOME/datasets/scene_datasets" \

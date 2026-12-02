@@ -46,6 +46,7 @@ def search_snapshot(policy):
     if frontiers is not None:
         goals = _inventory_goals(frontiers.inventory)
         return {"target": policy.target.query, "floor_id": policy.mapping.floor_id, "current": frontiers.current,
+                "committed_goal": frontiers.target.xy if frontiers.target is not None else None,
                 "spawn_paused": getattr(policy, '_spawn_paused', False), "first_frame": frontiers.first_frame,
                 "frontier_nodes": [{"id": i, "xy": n.xy, "probability": frontiers.scores.get(i),
                                     "anchor_xy": n.anchor_xy, "frame_floor": n.frame_floor,

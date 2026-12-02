@@ -506,6 +506,8 @@ class _ObservedSearchPolicy:
         self._observe_search(observation, world)
         try:
             return self._decide(observation, world, confirmed)
+        except ObjNavInternalError:
+            raise
         except Exception as exc:  # A*, RPT* or a bug in the decision: keep exploring, loudly
             if self.uses_room_loop:
                 self.peek.cancel(observation, "decision_failure")
@@ -621,7 +623,8 @@ class _ObservedSearchPolicy:
         grid[clear] = world.values.free
         return OccupancyGrid2D(grid, world.params, values=world.values)
 
-    def _navigate(self, observation, world, goal, kind, final_yaw=None, planner=None, retire=True, exact_goal=False):
+    def _navigate(self, observation, world, goal, kind, final_yaw=None, planner=None, retire=True, exact_goal=False,
+                  keep_safe_path=False):
         """A follow command along a committed route to ``goal``, or None when the planner has none.
 
         ``exact_goal`` asks the planner not to move the goal (``PlanRequest.options``): the route ends on the
@@ -643,7 +646,7 @@ class _ObservedSearchPolicy:
             self.route_memory.clear("goal off the spawn floor")
             self._route = self._goal = None
             return None
-        if not self.route_memory.reusable(observation, world, planner, goal, kind):
+        if not self.route_memory.reusable(observation, world, planner, goal, kind, keep_safe_path=keep_safe_path):
             if self.route_memory.reason == "no_progress":
                 if retiring:
                     self._visited_frontiers.append(tuple(goal))
@@ -743,6 +746,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
                 self.closing.interrupt_for_spawn(obs)
             self.glances.abort(obs, "stair_spawn")
             self.camera_control.inspection = None
+            self.frontiers.release("stair_spawn")
             self.route_memory.clear("stair_spawn")
             self._route = self._goal = None
         elif self._spawn_paused and not pending:
@@ -777,16 +781,21 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         self._goal_bumps = {}
         self._floor_time = 0.0
         self._route = self._goal = self._last_pose = self._blocked_since = None
+        self.frontiers.release("floor_reset")
         self.route_memory.clear("floor_reset")
 
     def _observe_search(self, observation, world):
-        # Observation never owns motion: in particular an unavailable score must not preempt closing or warm-up.
         try:
             self.frontiers.refresh(observation, world, on_floor=not self.mapping.atlas.in_transition)
+            if self.closing.active:
+                self.frontiers.release("target_closing")
+            elif self.warmup_actions < self.warmup_turns and self.frontiers.target is None:
+                self.frontiers.score(observation, world)
         except ObjNavInternalError:
             raise
         except (ValueError, ArithmeticError, RuntimeError) as exc:
             self.frontiers.nodes = {}
+            self.frontiers.ledger.observe(observation.step, ())
             self.frontiers.blocked_cells.clear()
             self.frontiers.inventory = None
             self.fallback.record_failure(observation, "frontier_observation", exc)
@@ -795,6 +804,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         command = rotation_command(self, observation)
         if command is not None:
             return command
+        if self.frontiers.current is not None:
+            return self._explore(observation, world)
         if self.glances.active is not None:
             command = self.glances.continue_look(observation, world)
             if command is not None:
@@ -803,13 +814,21 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             inspection = self.building.plan(observation, world)
             if inspection is not None:
                 return inspection
-        return self.glances.apply(observation, world, self._explore(observation, world))
+        command = self._explore(observation, world)
+        if command.info.get("frontier_id") is not None:
+            return command
+        return self.glances.apply(observation, world, command)
 
     def _explore(self, observation, world):
         command = self.frontiers.plan(observation, world)
         if command is not None:
             return command
-        return self.fallback.plan(observation, world, reason="no reachable unvisited VLM-scored frontier")
+        command = self.fallback.plan(observation, world, reason="no reachable unvisited VLM-scored frontier")
+        if command.info.get("kind") == "fallback_hold":
+            # The bounded observed-map recovery ladder is exhausted. Do not spend the remaining
+            # episode on idle turns or invent a waypoint in unexplored space.
+            return NavigationCommand.stop_here(dict(command.info, kind="exploration_exhausted"))
+        return command
 
     def filter_action(self, observation, action):
         # Direct closing/inspection steps do not always have an A* path. The measured

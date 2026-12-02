@@ -18,6 +18,7 @@ import shutil
 import numpy as np
 
 from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_decision_trace import held_frontier_goal
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.geodesic import view_point_positions
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.coordinates import enu_to_habitat, habitat_to_enu
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.hm3d.episode_levels import open_pathfinder
@@ -148,8 +149,8 @@ def episode_stats(row, trace, direction, lifecycle=None, resolution=.1):
         i = command.get('frontier_id')
         if i is None:
             continue
-        if i not in nodes:
-            raise ValueError('follow command without current scored node: %s step %s' % (row['episode_id'], t['step']))
+        goal = (command.get('frontier_goal', nodes[i]['xy']) if i in nodes else
+                held_frontier_goal(command, t['method']['search'], ledger, t['step']))
         retired = ledger.get(str(i), {}).get('retired_step')
         if retired is not None and retired <= t['step']:
             raise ValueError('following a retired ID')
@@ -158,8 +159,10 @@ def episode_stats(row, trace, direction, lifecycle=None, resolution=.1):
         if len(history) > 1 and history[1]['step'] <= t['step']:
             out['follow_after_upgrade'] += 1
             upgraded_followed.add(i)
-        out['drift'] += int(math.dist(first[i], nodes[i]['xy']) > 1.5)
-        if i in seed_first:
+        out['drift'] += int(math.dist(first[i], goal) > 1.5)
+        if i not in nodes:
+            out['extracted_unknown'] += 1
+        elif i in seed_first:
             out['extracted_drift'] += int(math.dist(seed_first[i], nodes[i]['extracted_seed_cell'])*resolution > 1.5 + 1e-8)
         elif 'frame_floor' not in nodes[i]:  # the unmodified legacy command location IS the live seed
             out['extracted_drift'] += int(math.dist(first[i], nodes[i]['xy']) > 1.5)

@@ -103,7 +103,7 @@ def test_a_frontier_that_appears_after_turning_away_reads_the_earlier_camera_fra
     assert all(r.frames == ("step_000000.jpg",) for r in p.frontiers.ledger.nodes.values())
 
 
-def test_closing_keeps_motion_even_when_a_due_score_fails(monkeypatch):
+def test_closing_takes_motion_without_submitting_pending_scores(monkeypatch):
     p, ep, model = two_gaps(monkeypatch, [OSError("offline")])
     p.detector = FakeDetector("chair", duplicate=True)
     monkeypatch.setattr(p, "_explore", lambda *args: pytest.fail("closing must own these actions"))
@@ -115,7 +115,7 @@ def test_closing_keeps_motion_even_when_a_due_score_fails(monkeypatch):
         assert p._action_owner == "target_closing"
         assert command.info["kind"] == "target_closing" and "fallback" not in command.info
     assert p.closing.active and p.closing.count == 2
-    assert len(model.questions) == 1 and p.frontiers.ledger.counts()["pending"] > 0 and p.solver.calls == 0
+    assert not model.questions and p.frontiers.ledger.counts()["pending"] > 0 and p.solver.calls == 0
 
 
 def test_one_request_preserves_all_selected_views_without_exceeding_the_pixel_budget():
@@ -157,8 +157,8 @@ def test_stair_handoff_keeps_calls_but_cannot_score_from_pre_landing_frames(monk
     assert min(p.frontiers.nodes) >= 2
 
 
-@pytest.mark.parametrize('mode', [pytest.param(None, id='default'), 'legacy', 'anchor', 'upgrade'])
-def test_better_view_of_same_edge_changes_probability_and_reorders_only_in_upgrade_arm(monkeypatch, mode):
+@pytest.mark.parametrize('mode', [pytest.param(None, id='default'), 'legacy', 'anchor', 'upgrade', 'three_view'])
+def test_better_view_does_not_interrupt_a_committed_leg(monkeypatch, mode):
     settings = {} if mode is None else {'frontier_lifecycle': {'mode': mode}}
     p, ep, model = two_gaps(monkeypatch, [.97, .01, .001, .99], **settings)
     def decide(t, x):
@@ -167,27 +167,21 @@ def test_better_view_of_same_edge_changes_probability_and_reorders_only_in_upgra
     ids = set(p.frontiers.nodes)
     decide(1, -.75)
     assert len(model.questions) == 2
-    new = decide(2, 2).info['frontier_id']
-    assert set(p.frontiers.nodes) == ids
-    if mode != 'upgrade':
-        assert new == winner and len(model.questions) == 2 and p.solver.calls == 1
-        return
-    assert new != winner and len(model.questions) == 3 and p.solver.calls == 2
-    history = p.frontiers.ledger.nodes[winner].history
-    assert [h['probability'] for h in history] == [.97, .001]
-    assert history[1]['quality'] - history[0]['quality'] >= .15
-    assert 'step_000002.jpg' in history[1]['frames']
-    for t, x in enumerate([2.1, 2.4, 2.8, 3.1], 3):
-        decide(t, x)
-    assert len(model.questions) <= 4 and len(history) == 2
+    path = p.route_memory.path
+    for t, x in enumerate([2, 2.1, 2.4], 2):
+        assert decide(t, x).info['frontier_id'] == winner
+    assert p.route_memory.path is path and set(p.frontiers.nodes) == ids
+    assert len(model.questions) == 2 and p.solver.calls == p._plan_calls == 1
 
 
 def test_failed_upgrade_keeps_probability_and_does_not_repeat_during_backoff(monkeypatch):
-    p, ep, model = two_gaps(monkeypatch, [.97, .01, OSError('offline'), .001, .99], frontier_lifecycle={'mode': 'upgrade'})
+    p, ep, model = two_gaps(monkeypatch, [.97, .01, OSError('offline'), .001, .99], warmed_up=False,
+                            frontier_lifecycle={'mode': 'upgrade'})
     def decide(t, x):
         return p.plan(frame(ep, t, depth=np.nan, pose=pose(x, 0)))
-    winner = decide(0, -.75).info['frontier_id']
-    assert decide(1, 2).info['frontier_id'] == winner
+    assert decide(0, -.75).info['kind'] == 'warmup'
+    winner = max(p.frontiers.scores, key=p.frontiers.scores.get)
+    decide(1, 2)
     r = p.frontiers.ledger.nodes[winner]
     assert r.upgrade_attempts == 1 and len(r.history) == 1 and p.frontiers.scores[winner] == .97
     retry = p.fallback.retry_step['frontier_vlm']
@@ -198,25 +192,12 @@ def test_failed_upgrade_keeps_probability_and_does_not_repeat_during_backoff(mon
 
 
 @pytest.mark.parametrize('cap', [2, 3])
-def test_three_views_accumulate_even_without_gain_and_reprice_every_goal_from_current_pose(monkeypatch, cap):
-    from sparx_agency.core.planning.object_search.frontier_views import search
-    p, ep, model = two_gaps(monkeypatch, [.9, .1, .1, .9, .1, .9],
+def test_three_views_accumulate_before_commitment_even_without_geometric_gain(monkeypatch, cap):
+    p, ep, model = two_gaps(monkeypatch, [.9, .1, .1, .9, .1, .9], warmed_up=False,
                             frontier_lifecycle={'mode': 'three_view', 'view_cap': cap})
-    depots = []
-    build = search.build_instance
-
-    def price(*args, **kwargs):
-        depots.append(kwargs['depot_xy'])
-        return build(*args, **kwargs)
-
-    monkeypatch.setattr(search, 'build_instance', price)
-    initial = p.plan(frame(ep, 0, depth=np.nan, pose=pose(.5, 0))).info['frontier_id']
-    p.plan(frame(ep, 1, depth=np.nan, pose=pose(.5, 0)))  # same physical view, different frame name
-    second = p.plan(frame(ep, 2, depth=np.nan, pose=pose(.25, 0))).info['frontier_id']
-    assert second != initial
-    p.plan(frame(ep, 3, depth=np.nan, pose=pose(0, 0)))  # equal VLM answers, but the depot moved
-    p.plan(frame(ep, 4, depth=np.nan, pose=pose(-.25, 0)))
-    assert depots == [(.5, 0), (.25, 0), (0, 0)][:cap]
+    for step, x in enumerate((.5, .5, .25, 0, -.25)):
+        assert p.plan(frame(ep, step, depth=np.nan, pose=pose(x, 0))).info['kind'] == 'warmup'
+    assert p.solver.calls == 0
     assert [image.shape[1] for _, image in model.questions] == [640, 640, 1280, 1280, 1920, 1920][:2*cap]
     for r in p.frontiers.ledger.nodes.values():
         assert [h['frames'] for h in r.history] == [
@@ -226,9 +207,10 @@ def test_three_views_accumulate_even_without_gain_and_reprice_every_goal_from_cu
 
 
 def test_three_views_retries_without_consuming_a_slot_or_changing_the_previous_bid(monkeypatch):
-    p, ep, model = two_gaps(monkeypatch, [.9, .1, OSError('offline'), .3, .7, .4, .6],
+    p, ep, model = two_gaps(monkeypatch, [.9, .1, OSError('offline'), .3, .7, .4, .6], warmed_up=False,
                             frontier_lifecycle={'mode': 'three_view'})
-    winner = p.plan(frame(ep, 0, depth=np.nan)).info['frontier_id']
+    p.plan(frame(ep, 0, depth=np.nan))
+    winner = max(p.frontiers.scores, key=p.frontiers.scores.get)
     p.plan(frame(ep, 1, depth=np.nan, pose=pose(.1, 0)))
     assert p.frontiers.scores[winner] == .9
     assert len(p.frontiers.ledger.nodes[winner].frames) == 1
