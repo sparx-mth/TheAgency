@@ -34,8 +34,10 @@ live VLM accuracy or speed measurements.
 
 ## Live visual lifecycle (2026-11-30)
 
-`RPTSettings.frontier_lifecycle.mode` selects `three_view` (default), `upgrade` (historical geometric-gain re-scoring),
-`anchor` (anchored IDs without re-scoring), or `legacy` (last-location `SpatialIds` and score once).
+`RPTSettings.frontier_lifecycle.mode` defaults to `anchor`: keep anchored IDs and score each one once.
+The first request can include up to three useful views; after a successful answer, new images of that ID
+do not trigger another request. Explicitly select `three_view` for cumulative re-scoring or `upgrade` for
+geometric-gain re-scoring. `legacy` uses last-location `SpatialIds` and also scores once.
 The room agent's `OpeningRegistry` is not involved.
 The diagram above and the score-once measurements below describe the historical `legacy` ablation.
 
@@ -46,10 +48,17 @@ The diagram above and the score-once measurements below describe the historical 
   first score nor a marginal geometric gain is required. Each larger set is sent as one JPEG (one to three
   panels) for one new probability. After three, stop. A service failure preserves the last successful set
   and bid; normal service backoff applies. Retirement ends the question, even with fewer than three views.
+  Set `frontier_lifecycle.view_cap` to `2` for the two-view ablation: the cap applies even to the first
+  submission, a one-view bid can still grow to two, and no subsequent third-view request is made. The
+  cap within `three_view` defaults to three; thresholds, retirement and the replan rule below are unchanged.
 * Every successful `three_view` submission invalidates the RPT* order, including a first bid arriving during
   a committed route or a returned probability equal to its predecessor. Before the next frontier command,
   one solve uses **all** current bids and distances from the robot's **current** pose. Bid updates in the
   same observation are batched; scoring never preempts target closing or other motion owners.
+* RPT* ranks by expected search time, **not** by sorting the VLM bids. Equal bids are meaningful inputs;
+  travel costs can distinguish the frontiers. `room_costs.build_instance` uses the shortest chain of
+  feasible travel legs after combining preferred- and body-clearance estimates, so the robot and all
+  candidate vertices share a metric. A* still plans the commanded leg with its original clearance rules.
 * `registry.py` freezes the birth member nearest the seed centroid, its oriented free/unknown faces, the nearby
   unsettled unknown strip (0.30 m deep around the anchored threshold), and the birth goal separately. Each merged
   part keeps its own fixed member representative for association. Matching uses birth-face overlap on the same
@@ -73,6 +82,10 @@ The diagram above and the score-once measurements below describe the historical 
 * `frontier_view_replay --lifecycle legacy|anchor|upgrade|three_view` can override the recorded profile. A journal without
   the physical occupancy layer can approximate geometry only from the planning grid; its report labels this.
   Replay measures questions and evidence on a fixed trajectory; it cannot measure counterfactual SR/SPL.
+
+For inspection rather than replay, the MP3D `--record-frontier-clusters` diagnostic captures the live node's
+concatenated cells and their original part lengths (`FrontierNode.part_sizes`). These are recording metadata;
+they do not affect association, scoring or navigation. See the [single-episode instructions](../../../../tasks/planning/objnav_benchmark_runtime/mp3d/README.md#hard-64-cumulative-three-view-scoring-vs-gain-08).
 
 ## The historical unit: a frontier node
 

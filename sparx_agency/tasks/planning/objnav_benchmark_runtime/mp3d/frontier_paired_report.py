@@ -82,7 +82,8 @@ def episode_stats(row, trace, direction, lifecycle=None, resolution=.1):
             out['retired_' + r['reason']] += 1
         history = r.get('history', ())
         growing = settings.get('mode') == 'three_view'
-        if len(history) > (VIEW_TARGET if growing else settings.get('max_scores', 2)):
+        cap = settings.get('view_cap', VIEW_TARGET)
+        if len(history) > (cap if growing else settings.get('max_scores', 2)):
             raise ValueError('score cap exceeded')
         used = set()
         for j, event in enumerate(history):
@@ -92,7 +93,7 @@ def episode_stats(row, trace, direction, lifecycle=None, resolution=.1):
             if growing:
                 names = event['frames']
                 previous = history[j-1]['frames'] if j else []
-                if not (len(previous) < len(names) <= VIEW_TARGET and names[:len(previous)] == previous
+                if not (len(previous) < len(names) <= cap and names[:len(previous)] == previous
                         and len(set(names)) == len(poses) == len(names)):
                     raise ValueError('three-view history does not grow by distinct views')
             if j:

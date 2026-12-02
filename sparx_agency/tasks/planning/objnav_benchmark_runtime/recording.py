@@ -31,6 +31,7 @@ from sparx_agency.tasks.planning.objnav_benchmark.errors import HarnessError
 from sparx_agency.tasks.planning.objnav_benchmark.results_io import strict_json, write_atomically
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.visualization import FRAME_SIZE, method_snapshot, render_dashboard
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.floor_panels import FloorPanels
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_cluster_geometry import frontier_cluster_geometry
 
 #: JPEG quality of the optional per-frame stills: high enough to keep the dashboard's small text legible,
 #: which the streamed H.264 (CRF default, "veryfast") does not guarantee.
@@ -59,7 +60,7 @@ def ffmpeg_executable():
 
 class VideoSink:
 	"""Streaming browser-playable H.264, with bounded memory."""
-	def __init__(self, path, fps):
+	def __init__(self, path, fps, *, size=FRAME_SIZE):
 		self.path = Path(path)
 		self.temporary = self.path.with_name(self.path.stem + ".partial" + self.path.suffix)
 		encoder = ffmpeg_executable()
@@ -67,7 +68,7 @@ class VideoSink:
 		try:
 			self.process = subprocess.Popen([
 				encoder, "-hide_banner", "-loglevel", "error", "-y", "-f", "rawvideo", "-pix_fmt", "bgr24",
-				"-s", "%dx%d" % FRAME_SIZE, "-r", str(fps), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast",
+				"-s", "%dx%d" % size, "-r", str(fps), "-i", "-", "-an", "-c:v", "libx264", "-preset", "veryfast",
 				"-pix_fmt", "yuv420p", "-movflags", "+faststart", str(self.temporary)],
 				stdin=subprocess.PIPE, stdout=subprocess.DEVNULL, stderr=self.log)
 		except BaseException:
@@ -137,13 +138,14 @@ class EpisodeRecorder:
 	re-made afterwards by replaying it with its recorded LLM answers.
 	"""
 	def __init__(self, root, policy, fps=6, writer_factory=VideoSink, selected_episode_ids=None, display_floor_counts=None,
-	             save_frames=False, video=True):
+	             save_frames=False, video=True, frontier_clusters=False):
 		self.root, self.policy = Path(root), policy
 		self.fps, self.writer_factory = fps, writer_factory
 		self.selected_episode_ids = None if selected_episode_ids is None else set(selected_episode_ids)
 		self.display_floor_counts = dict(display_floor_counts or {})
 		self.save_frames = bool(save_frames)
 		self.render = bool(video)
+		self.frontier_clusters = frontier_clusters
 		if self.save_frames and not self.render:
 			raise ValueError("save_frames keeps the dashboard frames the video receives; a log-only recording renders none")
 		self.frames_dir = None
@@ -217,6 +219,8 @@ class EpisodeRecorder:
 			detail = {"action": decision.action.name, "info": dict(decision.info)}
 			row = {"step": int(observation.step), "pose": asdict(observation.pose), "decision": detail, "method": snapshot,
 				"command": asdict(command) if command is not None else None}
+			if self.frontier_clusters:
+				row["frontier_geometry"] = frontier_cluster_geometry(self.policy)
 			if self.panels is not None:
 				self.panels.capture(self.policy, observation)
 				row["display_floor_panels"] = self.panels.metadata()

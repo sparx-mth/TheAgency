@@ -121,6 +121,7 @@ class FrontierNode:
         goal_cells: The constituent clusters' goal cells, so the geometric fallback can also withhold a blocked node.
         anchor_xy: World position of the original boundary member nearest the seed centroid; never updated.
         frame_floor: Earliest capture step admissible as evidence for this generation.
+        part_sizes: Lengths of the constituent live cell lists in concatenation order.
     """
 
     node_id: int
@@ -133,6 +134,7 @@ class FrontierNode:
     goal_cells: Tuple[Tuple[int, int], ...] = ()
     anchor_xy: Optional[Tuple[float, float]] = None
     frame_floor: int = 0
+    part_sizes: Tuple[int, ...] = ()
 
     @property
     def size_cells(self) -> int:
@@ -176,4 +178,4 @@ def group_node(world, group, number, floor, **kwargs):
     return FrontierNode(int(number), int(floor), tuple(map(float, world.grid_to_world(*cell))), cell,
                         np.concatenate([c.rows for c in group]).astype(np.int64, copy=False),
                         np.concatenate([c.cols for c in group]).astype(np.int64, copy=False),
-                        len(group), tuple(c.cell for c in group), **kwargs)
+                        len(group), tuple(c.cell for c in group), part_sizes=tuple(int(c.size) for c in group), **kwargs)

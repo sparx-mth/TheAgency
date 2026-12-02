@@ -97,6 +97,10 @@ The three new arms share Ollama **0.40.18**. The archived `runs/mp3d_v1_val_4090
 
 ## Paired visual-frontier lifecycle study
 
+An ordinary `--agent rpt` run scores each anchored frontier ID once. To test re-scoring, pass
+`--policy-config` with `frontier_lifecycle.mode` set to `three_view` for cumulative views, or `upgrade`
+for better geometric evidence. Recording cluster diagnostics alone does not enable re-scoring.
+
 [Completed study: five arms × 64 starts, metrics and episode pairs](results/mp3d_anchor_paired64_20261130/summary.md).
 The opt-in [gain-.08](sets/policy_frontier_gain_008.json) and [routing floor .10](sets/policy_frontier_route_floor_010.json)
 profiles each change just one setting from ordinary A+B; neither is an established improvement over the pristine baseline.
@@ -142,6 +146,50 @@ On an Ollama build that returns empty HTTP-200 image answers with `Unexpected em
 runner log, isolate a study-only loopback endpoint with `LLAMA_ARG_CACHE_RAM=0` and one request slot. Verify
 repeated image requests (not just one cold probe) before starting fresh. A scene containing an episode where
 every VLM request failed is rejected, including on resume; isolated failures are counted in the report.
+
+**Two-view cap arm (laptop).** Run `bash sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run_two_view_hard64.sh`
+from the repository root to start **or resume** `runs/mp3d_two_view_hard64_3b_gpu/`. It reads the completed
+`runs/mp3d_three_view_hard64_3b_gpu_nocache/` study without executing either reference arm. Optional arguments
+are the output and reference directories, respectively. The launcher checks the 64 IDs, pins the reference
+results and model digest, and freezes one candidate checkout. A separate cache-disabled endpoint inside
+`ollama-scene-graph-gpu-np2` must pass repeated image probes, full GPU offload and CUDA vision checks.
+The Habitat container has no GPU. Before every scene, its entire effective configuration must match the measured
+three-view worker except the view cap (2 instead of 3) and the frozen source fingerprint.
+
+Each completed episode is flushed and fsynced to `two_view/<scene>/episodes.jsonl`. After interruption, the
+same command validates and skips the committed prefix, backs up only a torn final write and retries the
+unfinished episode. Follow `study.log` and the per-scene `progress.json`. Once all 64 new results exist,
+`comparison.md`, `comparison.json` and `paired_episodes.csv` compare the three arms on exactly the same starts;
+calls/100 actions is the ratio of total calls to total actions, not the mean of per-episode ratios.
+
+**Single-episode frontier diagnostic.** With the benchmark stopped, run
+`bash sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run_two_view_hard64.sh --debug-frontier-episode 8194nk5LbLH/000042`.
+This mode runs **one** hard-64 ID with the two-view policy and never schedules a benchmark arm. It uses the same
+GPU admission and CPU-only Habitat renderer, then releases the GPU before exporting the visualization. Supply an
+empty output directory as the next argument for subsequent runs; the default is `runs/debug_frontier_clusters/`.
+Set `IMAGEIO_FFMPEG_EXE` to a working local FFmpeg with libx264 if the Habitat environment has no such encoder.
+
+`--record-frontier-clusters` on `mp3d.run` saves the live cell indices, constituent part sizes/goals and birth steps
+in the decision log alongside the existing anchor, goal and VLM score. Ordinary recordings are unchanged.
+`frontier_cluster_video RECORDING --output OUT` (module under `objnav_benchmark_runtime`) needs only that recording:
+it writes one north-up PNG per decision, one explicitly labeled terminal pose, H.264 `frontier_clusters.mp4`,
+and lossless `cell_masks/` (uint16, grid row/column coordinates, value = ID + 1, zero = no frontier).
+Anchor rings and goal crosses have separate leader labels, including `pending` scores and `NEW` only on the birth step.
+`frame_index.jsonl` and `merge_steps.csv` retain per-part cell counts and observed unknown-facing directions;
+several raw parts belonging to one active node does **not** mean multiple historical IDs were fused.
+The decision overlay reads the solver's actual returned order and solve step, distinguishes a fresh solve from a
+held/pruned order or fallback pick, and highlights **only** the ID in the issued frontier command. A cached ID is
+not the motion target during warmup or object approach. A green diamond marks the commanded frontier; the green
+line is its issued waypoint path. `planner_decisions.csv` and `vlm_scores.csv` separate decisions from model
+responses (a score shown on ten frames is one answer, not ten). Use `--refresh` to regenerate the same recording's
+media without re-running inference; the recorded trajectory and lossless ID masks are not recomputed from a planner.
+
+On the machine holding the hard-400 **raw journals**, the offline `frontier_score_distribution` module
+(under `sparx_agency.tasks.planning.objnav_benchmark_runtime`) accepts an arm directory such as
+`runs/mp3d_hard400_gain008_20261130/arms/gemma4_12b-it-qat/gain008` and `--model gemma4:12b-it-qat`.
+It prints exact response counts, the percentage at 0.05 and quantiles for the fixed 64 matched IDs by default;
+use `--ids` for another explicit cohort. It needs no GPU. The portable `metrics.json` and `episodes.csv`
+retain score ties and update magnitudes, **not** the individual probabilities necessary for a histogram.
 
 ## Ground-truth perception (the upper bound)
 

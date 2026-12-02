@@ -10,7 +10,7 @@ Python 3.8 syntax, standard library only.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 import math
 from typing import Tuple
 
@@ -20,9 +20,9 @@ VIEW_TARGET = 3
 
 @dataclass(frozen=True)
 class LifecycleSettings:
-    """Visual frontier identity and scoring. Gain and attempt limits apply only to historical ``upgrade``."""
+    """Score each anchored ID once unless cumulative views or gain-based upgrades are explicitly selected."""
 
-    mode: str = "three_view"
+    mode: str = "anchor"
     strip_m: float = 0.30
     discovered_share: float = 0.75
     weak_score: float = 0.35
@@ -32,10 +32,15 @@ class LifecycleSettings:
     max_scores: int = 2
     max_upgrade_attempts: int = 2
     route_probability_floor: float = 0.0
+    view_cap: int = VIEW_TARGET
 
     def __post_init__(self):
         if self.mode not in ("legacy", "anchor", "upgrade", "three_view"):
             raise ValueError("unknown visual frontier lifecycle: %r" % self.mode)
+        if type(self.view_cap) is not int or not 1 <= self.view_cap <= VIEW_TARGET:
+            raise ValueError("view_cap must be an integer from 1 to %d" % VIEW_TARGET)
+        if self.mode != "three_view" and self.view_cap != VIEW_TARGET:
+            raise ValueError("view_cap is only configurable for cumulative three_view scoring")
         if not math.isfinite(self.strip_m) or self.strip_m <= 0:
             raise ValueError("strip_m must be positive and finite")
         for key in ("discovered_share", "weak_score", "weak_through", "score_gain", "through_gain"):
@@ -53,6 +58,12 @@ class LifecycleSettings:
         """Only for a scored candidate; never create a prior for a pending or retired opening."""
         f = self.route_probability_floor
         return f + (1.0 - f) * raw if f else raw
+
+    def limit_views(self, settings):
+        """Bound initial and later submissions without changing ranking or geometric thresholds."""
+        if self.mode == "three_view" and settings.max_frames > self.view_cap:
+            return replace(settings, max_frames=self.view_cap)
+        return settings
 
 
 @dataclass(frozen=True)

@@ -20,7 +20,7 @@ def probe(root):
         rows[i] = {}
         for gain in (.15, .08):
             run = replay(rec, camera='mp3d', variants=[Variant(SELECTED, ViewSettings())],
-                         lifecycle=LifecycleSettings(score_gain=gain))
+                         lifecycle=LifecycleSettings(mode='upgrade', score_gain=gain))
             ledger = run.ledgers[SELECTED]
             counts = Counter(steps=len(run.steps), first=sum(bool(r.history) for r in ledger.nodes.values()),
                              weak=sum(bool(r.history) and (r.history[0]['quality'] < .35 or r.history[0]['through'] < .10)

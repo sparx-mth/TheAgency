@@ -9,16 +9,16 @@ import csv
 import hashlib
 import json
 import math
-import os
 from pathlib import Path
 import random
 import re
 import shutil
 import subprocess
-import sys
 
 from sparx_agency.tasks.planning.objnav_benchmark.results_io import write_atomically
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import vlm_sequence_runtime as rt
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_hard64_runtime import (
+    admit_service, check_frontier_responses, run_scene)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.single_storey_set import DEFAULT_LEVELS, qualifies, read_levels
 
 BASELINE = '3b3e315adae2b70e5da31060d8bf180b8b8dfb40'
@@ -54,12 +54,21 @@ def hard_selection(path=HARD_SURVEY):
     return [r['episode'] for r in choose(pool, size=64, scene_min=8, scene_max=8)]
 
 
-def freeze(root, repo, *, three_view=False):
+def freeze(root, repo, *, three_view=False, reference=None):
     manifest = root/'experiment.json'
+    reuse = None
+    if reference is not None:
+        from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import frontier_cap_comparison as cap
+        if not three_view:
+            raise ValueError('reused arms require the hard-64 cohort')
+        reuse = cap.pin_reference(reference, root, hard_selection(), THREE_VIEW_ARMS, THREE_VIEW_TAG)
     if manifest.exists():
         existing = json.loads(manifest.read_text())
-        if ('arm_sources' in existing) != three_view:
+        if ('arm_sources' in existing) != three_view or existing.get('reused_reference') != reuse:
             raise ValueError('run directory belongs to another study')
+        if reuse and (existing['arm_sources'] != {cap.ARM: 'candidate'}
+                      or existing['profiles'] != {cap.ARM: {'mode': 'three_view', 'view_cap': cap.CAP}}):
+            raise ValueError('wrong two-view treatment or source')
         return existing
     baseline, tag = BASELINE, TAG
     profiles = {a: {'mode': a} for a in ARMS[1:]}
@@ -68,12 +77,14 @@ def freeze(root, repo, *, three_view=False):
         baseline, tag = CANDIDATE, THREE_VIEW_TAG
         ids = hard_selection()
         profiles = {'gain008': {'mode': 'upgrade', 'score_gain': .08}, 'three_view': {'mode': 'three_view'}}
+        if reuse:
+            profiles = {cap.ARM: {'mode': 'three_view', 'view_cap': cap.CAP}}
     else:
         ids = selection(read_levels(DEFAULT_LEVELS))
     candidate = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=repo, text=True).strip()
     subprocess.run(['git', 'merge-base', '--is-ancestor', baseline, candidate], cwd=repo, check=True)
     changed = {}
-    for name in ('baseline', 'candidate'):
+    for name in (('candidate',) if reuse else ('baseline', 'candidate')):
         src = root/('src-' + name)
         subprocess.run(['git', 'clone', '--local', '--no-checkout', '-q', str(repo), str(src)], check=True)
         subprocess.run(['git', 'sparse-checkout', 'set', 'sparx_agency'], cwd=src, check=True)
@@ -81,6 +92,8 @@ def freeze(root, repo, *, three_view=False):
         if name == 'candidate':
             runtime = [str(rt.MP3D.parent)] if three_view else [
                 str(rt.MP3D.parent/f) for f in ('visualization.py', 'floor_panels.py', 'policy_factory.py')]
+            if reuse:
+                runtime.append('sparx_agency/tasks/planning/objnav_benchmark')
             paths = subprocess.check_output(['git', 'ls-files', '-mo', '--exclude-standard', '--',
                                              'sparx_agency/core', *runtime], cwd=repo, text=True)
             for path in sorted(set(paths.splitlines())):
@@ -99,7 +112,11 @@ def freeze(root, repo, *, three_view=False):
                       selection='hard400_v1.csv: any historical failure or median SPL <= .35; eight per scene '
                                 'ordered by failure votes, difficulty, then ID',
                       survey_sha256=hashlib.sha256(HARD_SURVEY.read_bytes()).hexdigest())
-    manifest.write_text(json.dumps(result, indent=2))
+    if reuse:
+        from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import source_fingerprint
+        result.update(arm_sources={cap.ARM: 'candidate'}, reused_reference=reuse,
+                      candidate_sha256=source_fingerprint(root/'src-candidate'/'sparx_agency'))
+    write_atomically(manifest, json.dumps(result, indent=2))
     return result
 
 
@@ -115,14 +132,20 @@ def completed(root, arm, ids):
 
 
 def check_sources(root, config):
-    for name in ('baseline', 'candidate'):
+    sources = set(config['arm_sources'].values()) if 'arm_sources' in config else {'baseline', 'candidate'}
+    for name in sources:
         head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=root/('src-'+name), text=True).strip()
         if head != (config['baseline'] if name == 'baseline' else config.get('candidate_head', config['baseline'])):
             raise ValueError('frozen checkout changed: ' + name)
-    subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'sparx_agency'], cwd=root/'src-baseline', check=True)
+    if 'baseline' in sources:
+        subprocess.run(['git', 'diff', '--quiet', 'HEAD', '--', 'sparx_agency'], cwd=root/'src-baseline', check=True)
     for path, digest in config['candidate_files'].items():
         if hashlib.sha256((root/'src-candidate'/path).read_bytes()).hexdigest() != digest:
             raise ValueError('frozen implementation changed: ' + path)
+    if 'candidate_sha256' in config:
+        from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import source_fingerprint
+        if source_fingerprint(root/'src-candidate'/'sparx_agency') != config['candidate_sha256']:
+            raise ValueError('two-view source fingerprint changed')
 
 
 def run(root, jobs, refinement=None, overrides=None):
@@ -174,74 +197,43 @@ def run(root, jobs, refinement=None, overrides=None):
                 raise ValueError('incomplete arm: ' + arm)
 
 
-def check_frontier_responses(journal):
-    """Do not compare a fallback-only episode as though a functioning VLM scored its frontiers."""
-    with journal.open() as stream:
-        for line in stream:
-            row = json.loads(line)
-            policy = row['agent_info']['policy']
-            calls = policy['frontier_search']['calls']
-            failures = policy['exploration_fallback']['stats'].get('frontier_vlm_failures', 0)
-            if failures and failures == calls:
-                raise RuntimeError(f"{row['episode_id']}: all {calls} VLM requests failed in {journal}")
-
-
-def run_three_view(root, *, gpu_ollama_port=None):
+def run_three_view(root, *, gpu_ollama_port=None, reference=None):
     """Pair the two policies with one real loopback 3B model, verifying GPU residency when requested."""
-    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.campaign import scene_command
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired_report import report
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import frontier_cap_comparison as cap
     root.mkdir(exist_ok=True, parents=True)
-    config = freeze(root, Path(__file__).resolve().parents[5], three_view=True)
+    config = freeze(root, Path(__file__).resolve().parents[5], three_view=True, reference=reference)
     check_sources(root, config)
     ids, tag = config['episode_ids'], config['tag']
     if ids != hard_selection() or json.loads((root/'ids.json').read_text()) != ids or tag != THREE_VIEW_TAG:
         raise ValueError('changed hard-64 cohort or model')
-    port = rt.PORT if gpu_ollama_port is None else gpu_ollama_port
-    if not 1 <= port <= 65535:
-        raise ValueError('invalid loopback Ollama port')
-    digest = rt.tag_digest(tag, port=port)
-    identity = dict(model=dict(name=tag, digest=digest), server=rt.api('/api/version', port=port))
-    service = dict(LLM_BASE_URL=f'http://127.0.0.1:{port}', LLM_MODEL=tag, LLM_BACKEND='ollama',
-                   LLM_SEED='17', LLM_TEMPERATURE='0', LLM_NUM_CTX='4096', LLM_MAX_TOKENS='32')
-    if gpu_ollama_port is not None:
-        if any(m['name'] != tag for m in rt.api('/api/ps', port=port)['models']):
-            raise RuntimeError('another model is resident; refusing to evict it')
-        service['LLM_NUM_GPU'] = '-1'
-        src = root/'src-candidate'
-        probe_env = dict(os.environ, PYTHONPATH=str(src), OLLAMA_NUM_PARALLEL='1', **service)
-        subprocess.run([sys.executable, '-m', rt.__name__, '--image-probe'], cwd=src, env=probe_env, check=True)
-        model = rt.resident_gpu_model(tag, digest, port=port)
-        identity['placement'] = dict(backend='gpu', port=port, bytes=model['size'], vram_bytes=model['size_vram'])
-    receipt = root/'admission.json'
-    if receipt.exists() and json.loads(receipt.read_text()) != identity:
-        raise ValueError('private model or server changed on resume')
-    write_atomically(receipt, json.dumps(identity, indent=2))
-    data = Path.home()/'datasets'
-    for scene in sorted({i.split('/')[0] for i in ids}):
-        selected = [i for i in ids if i.split('/')[0] == scene]
-        for arm in THREE_VIEW_ARMS:
-            profile = root/(arm+'.json')
-            if json.loads(profile.read_text()) != {'frontier_lifecycle': config['profiles'][arm]} or rt.tag_digest(tag, port=port) != digest:
-                raise ValueError('changed treatment or VLM')
-            dest = root/arm/scene
-            if (dest/'summary.json').exists():
-                check_frontier_responses(dest/'episodes.jsonl')
-                continue
-            src = root/('src-'+config['arm_sources'][arm])
-            env = dict(os.environ, PYTHONPATH=str(src), OBJNAV_REPO=str(src), **service)
-            for name in ('LLM_ANSWERS_REPLAY', 'LLM_ANSWERS_RECORD'):
-                env.pop(name, None)
-            extra = ['--seed', '17', '--agent', 'rpt', '--perception', 'ground-truth', '--validate-starts',
-                     '--software-render', '--record-log-only', '--policy-config', str(profile)]
-            if (dest/'run.json').is_file():
-                extra.append('--resume')
-            cmd = scene_command(scene, dest, version='v1', episodes_dir=data/'objectnav/mp3d/v1/val',
-                                scenes_dir=data/'scene_datasets', episode_ids=selected, extra=extra)
-            print(f'{scene}: {arm}, {len(selected)} starts', flush=True)
-            subprocess.run(cmd, cwd=src, env=env, check=True)
-            check_frontier_responses(dest/'episodes.jsonl')
-            if gpu_ollama_port is not None:
-                rt.resident_gpu_model(tag, digest, port=port)
+    scenes = {s: [i for i in ids if i.split('/')[0] == s] for s in sorted({i.split('/')[0] for i in ids})}
+    new_rows, locks = {}, {}
+    expected_service = None
+    if reference is not None:
+        if gpu_ollama_port is None:
+            raise ValueError('the two-view comparison requires verified GPU inference')
+        targets = {i: r['target'] for i, r in cap.read(reference/cap.REFERENCE_RESULTS)['episodes']['three_view'].items()}
+        expected_service = cap.read(reference/'admission.json')
+        for scene, selected in scenes.items():
+            locks[scene] = cap.scene_lock(root, reference, scene, config['candidate_sha256'])
+            new_rows.update(cap.checkpoint_rows(root/cap.ARM/scene, selected, locks[scene], targets))
+        if new_rows and cap.read(root/'admission.json') != expected_service:
+            raise ValueError('completed rows do not belong to the pinned GPU study')
+        if len(new_rows) == len(ids) and all((root/cap.ARM/s/'summary.json').is_file() for s in scenes):
+            cap.publish(root, reference, ids, new_rows)
+            return
+    admission = admit_service(root, tag, gpu_ollama_port, panels=cap.CAP if reference is not None else 3,
+                              expected=expected_service)
+    for scene, selected in scenes.items():
+        for arm in ((cap.ARM,) if reference is not None else THREE_VIEW_ARMS):
+            worker = (cap.__name__, str(locks[scene])) if reference is not None else None
+            run_scene(root, config, arm, scene, selected, admission, locked_worker=worker)
+            if reference is not None:
+                new_rows.update(cap.checkpoint_rows(root/arm/scene, selected, locks[scene], targets))
+    if reference is not None:
+        cap.publish(root, reference, ids, new_rows)
+        return
     result = report(root, THREE_VIEW_ARMS)
     effect = result['paired']['three_view minus gain008']
     lines = ['# MP3D hard-64: cumulative three-view scoring', '', f'{tag}; 64 matched hard starts; ground-truth perception.',
@@ -265,8 +257,23 @@ if __name__ == '__main__':
     parser.add_argument('--three-view-hard64', action='store_true',
                         help='64 hard starts, previous gain-.08 vs cumulative views; real 3B on private port 11461, software renderer')
     parser.add_argument('--gpu-ollama-port', type=int, help='Hard-64 only: use this explicitly selected loopback Ollama and require full GPU offload')
+    parser.add_argument('--two-view-from', type=Path, help='Run only the two-view arm, reusing this completed hard-64 GPU study')
+    parser.add_argument('--prepare-only', action='store_true', help='Freeze and verify the two-view inputs without starting workers')
     args = parser.parse_args()
-    if args.three_view_hard64:
+    if args.two_view_from:
+        if args.three_view_hard64 or args.refinement or args.policy_config:
+            parser.error('--two-view-from cannot run or override either reference arm')
+        root, reference = args.output.resolve(), args.two_view_from.resolve()
+        if reference == root or root in reference.parents or reference in root.parents:
+            parser.error('reference and output must be separate, non-nested directories')
+        root.mkdir(exist_ok=True, parents=True)
+        if args.prepare_only:
+            check_sources(root, freeze(root, Path(__file__).resolve().parents[5], three_view=True, reference=reference))
+        else:
+            run_three_view(root, gpu_ollama_port=args.gpu_ollama_port, reference=reference)
+    elif args.prepare_only:
+        parser.error('--prepare-only requires --two-view-from')
+    elif args.three_view_hard64:
         if args.refinement or args.policy_config:
             parser.error('the two hard-64 profiles are fixed')
         run_three_view(args.output.resolve(), gpu_ollama_port=args.gpu_ollama_port)

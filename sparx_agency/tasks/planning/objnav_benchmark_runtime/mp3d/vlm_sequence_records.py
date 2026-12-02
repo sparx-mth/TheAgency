@@ -68,9 +68,9 @@ def check_config(cfg, ref, tag, digest, answers):
         raise ValueError(f"{tag}: unsafe device placement; see gpu_plan.json")
 
 
-def repair_tails(out):
+def repair_tails(out, *, pattern="*/shard_*/episodes.jsonl"):
     """Only under the supervisor lock with no workers. Never drop a committed line or hide interior corruption."""
-    for path in out.glob("*/shard_*/episodes.jsonl"):
+    for path in out.glob(pattern):
         with path.open("rb+") as f:
             if not f.seek(0, os.SEEK_END):
                 continue

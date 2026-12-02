@@ -253,6 +253,7 @@ def replay(directory, frames_root=None, camera=None, view_settings: Optional[Vie
         visit_m = config.get('converter', {}).get('goal_tolerance_m', ActionConverterParams().goal_tolerance_m) + maps.resolution
     node_settings = node_settings or NodeSettings()
     variants = tuple(variants) if variants is not None else variants_for(view_settings or ViewSettings())
+    variants = tuple(replace(v, settings=lifecycle.limit_views(v.settings)) for v in variants)
     replayed = EpisodeReplay(directory, episode, maps, load_frames(directory, rows, episode, frames_root, camera),
                              variants, node_settings,
                              events={variant.name: [] for variant in variants},

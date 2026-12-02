@@ -479,3 +479,19 @@ def test_the_instance_charges_the_preferred_route_where_one_exists():
     assert out[0, 1] > 4.0 and out[0, 2] == 1.5 and out[1, 2] == 0.5
     with pytest.raises(ValueError):
         prefer_cost_matrix(world, full[:2, :2], preferred_blocked, cells)
+
+    # A third terminal inside the squeeze makes two body-clear legs cheaper than the direct preferred leg.
+    # Both another frontier and the robot itself can be the middle vertex of this triangle.
+    via_xy = world.grid_to_world(5, 1)
+    for middle_is_depot in (False, True):
+        goals = dict(centroids)
+        if not middle_is_depot:
+            goals[2] = via_xy
+        inst, missing = build_instance(world, body, goals, {k: .05 for k in goals},
+                                       depot_xy=via_xy if middle_is_depot else centroids[0],
+                                       cruise_speed_mps=.25, preferred_cost=preferred)
+        i, j, k = (inst.index_to_pid.index(pid) for pid in (0, 1, -1 if middle_is_depot else 2))
+        assert not missing and inst.C[i,j] == pytest.approx(inst.C[i,k] + inst.C[k,j])
+        assert inst.C[i,j] == pytest.approx(2.0/.25)
+        if not middle_is_depot:
+            assert inst.C[inst.depot,i] == 0  # coincident snapped cells are a real zero-length edge

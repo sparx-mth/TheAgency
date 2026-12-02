@@ -308,16 +308,18 @@ def test_anchored_replay_upgrades_weak_strip_without_reusing_pre_reveal_door_pho
     assert 0 < summary['scored_share'] <= 1
 
 
-def test_three_view_replay_retains_each_submitted_photo_until_the_third(run):
+@pytest.mark.parametrize('cap', [2, 3])
+def test_three_view_replay_retains_each_submitted_photo_until_the_cap(run, cap):
     rec, frames, _ = run
-    result = replay_tool.replay(rec, frames, lifecycle=LifecycleSettings(mode='three_view'),
+    result = replay_tool.replay(rec, frames, lifecycle=LifecycleSettings(mode='three_view', view_cap=cap),
                                 variants=[replay_tool.Variant('test', ViewSettings())])
     histories = [n.history for n in result.ledgers['test'].nodes.values() if n.history]
-    assert any([len(h['frames']) for h in history] == [1, 2, 3] for history in histories)
+    assert any([len(h['frames']) for h in history] == list(range(1, cap+1)) for history in histories)
+    assert all(len(h['frames']) <= cap for history in histories for h in history)
     for history in histories:
         for old, new in zip(history, history[1:]):
             assert new['frames'][:len(old['frames'])] == old['frames']
-            assert len(old['frames']) < len(new['frames']) <= 3
+            assert len(old['frames']) < len(new['frames']) <= cap
 
 
 def test_the_rebuilt_inventory_is_compared_with_the_recordings_own_where_that_is_of_the_same_action(run, tmp_path):

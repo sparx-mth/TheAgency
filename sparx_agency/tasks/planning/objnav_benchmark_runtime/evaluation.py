@@ -114,7 +114,8 @@ def run_evaluation(env, policy, label_mapper, *, output, config, settings=None,
                     write_live_page(output)
                 recorder = EpisodeRecorder(output, policy, fps=video_fps,
                                            writer_factory=writer_factory or VideoSink,
-                                           save_frames=save_frames, video=record_video)
+                                           save_frames=save_frames, video=record_video,
+                                           frontier_clusters=(prepared.get("recording") or {}).get("frontier_clusters", False))
                 probe = PolicyProbe(policy)
                 agent = RecordingAgent(agent_class(probe, label_mapper, params, name=policy.name),
                                        probe, recorder)

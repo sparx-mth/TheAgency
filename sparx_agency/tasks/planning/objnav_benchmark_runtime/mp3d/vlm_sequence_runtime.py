@@ -161,7 +161,7 @@ def private_server(src, tag, env, log):
         yield server
 
 
-def image_probe():
+def image_probe(view_count=3):
     """Executed by Habitat Python with the snapshot on PYTHONPATH, outside the scored episodes."""
     import numpy as np
     from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
@@ -170,10 +170,10 @@ def image_probe():
     def ask(i):
         cfg = LLMConfig.from_env(vision=True)
         view = marked_view(np.full((480, 640, 3), 64 * i, dtype=np.uint8), (160, 120, 400, 320))
-        return ask_frontier(LLMClient(cfg), "chair", [view] * 3)
+        return ask_frontier(LLMClient(cfg), "chair", [view] * view_count)
 
     with ThreadPoolExecutor(max_workers=int(os.environ["OLLAMA_NUM_PARALLEL"])) as pool:
-        print("full-size three-view GPU probe:", list(pool.map(ask, range(int(os.environ["OLLAMA_NUM_PARALLEL"])))), flush=True)
+        print(f"full-size {view_count}-view GPU probe:", list(pool.map(ask, range(int(os.environ["OLLAMA_NUM_PARALLEL"])))), flush=True)
 
 
 def resident_gpu_model(tag, digest, *, port=PORT):
@@ -209,5 +209,5 @@ def warm_admission(src, tag, digest, env):
             "available_ram_mib": int(total_ram - used_ram), "admitted_jobs": jobs}
 
 
-if __name__ == "__main__" and sys.argv[1:] == ["--image-probe"]:
-    image_probe()
+if __name__ == "__main__" and sys.argv[1:2] == ["--image-probe"]:
+    image_probe(int(sys.argv[2]) if len(sys.argv) == 3 else 3)

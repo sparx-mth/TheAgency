@@ -832,7 +832,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
                 "detector_scope": "episode target aliases + stairs",
                 "floor_change_decision": "recover a provisional stair spawn; avoid subsequent flights",
                 "perception_fusion": "target-only depth in TargetClosing; RGB-only bearing until depth is valid",
-                "frontier_search": {"nodes": asdict(NodeSettings()), "views": asdict(ViewSettings()),
+                "frontier_search": {"nodes": asdict(NodeSettings()),
+                                    "views": asdict(self.settings.frontier_lifecycle.limit_views(ViewSettings())),
                                     "lifecycle": asdict(self.settings.frontier_lifecycle),
                                     "prompt": PROMPT_VERSION, "valuation": "one independent probability per node"}}
 

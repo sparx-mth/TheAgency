@@ -96,6 +96,9 @@ def parser():
     p.add_argument("--shards", type=int, default=1)
     p.add_argument("--shard-index", type=int, default=0)
     p.add_argument("--record", action="store_true")
+    p.add_argument("--record-frontier-clusters", action="store_true",
+                   help="Capture the exact anchored RPT frontier cells/parts per decision; implies recording. "
+                        "Render the top-down PNGs and MP4 afterwards with frontier_cluster_video.")
     p.add_argument("--record-log-only", action="store_true",
                    help="Record every episode's log -- steps.jsonl (pose, action, the method's snapshot and the "
                         "command of every decision), trajectory.csv, the map journal, metrics.json -- under "
@@ -201,6 +204,11 @@ def prepare(args):
         even when ``issues`` is non-empty so the caller can close it.
     """
     issues = []
+    if args.record_frontier_clusters:
+        if args.agent != 'rpt':
+            raise ValueError('--record-frontier-clusters requires the visual rpt agent')
+        if not args.record:
+            args.record_log_only = True
     if args.record_log_only:
         args.record = True          # the log-only recording is a recording without its video
     protocol = protocol_for(args.version).with_split(args.split)
@@ -364,6 +372,10 @@ def prepare(args):
             if env.navmesh_by_scene:
                 config["navmesh_by_scene"] = dict(sorted(env.navmesh_by_scene.items()))
     config["selected_episode_ids"] = list(ids)
+    if args.record_frontier_clusters:
+        config["recording"]["frontier_clusters"] = True
+        if policy is not None and policy.settings.frontier_lifecycle.mode == 'legacy':
+            issues.append('--record-frontier-clusters requires anchored frontier identities')
     if standard_inputs:
         from sparx_agency.core.planning.objnav.relative_height import RelativeHeight
         config["policy_inputs"] = STANDARD_INPUTS

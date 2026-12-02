@@ -8,8 +8,6 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
 
-from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET
-
 #: A node's states. PENDING: seen, not scored -- no usable view yet. SCORED: asked about, answer kept.
 #: BLOCKED: still there well after it was visited; not asked about (again).
 PENDING, SCORED, BLOCKED = "pending", "scored", "blocked"
@@ -137,7 +135,7 @@ class ScoreLedger:
             if r.state != SCORED or r.visited_step is not None or not r.history:
                 continue
             if self.accumulating:
-                if len(r.frames) < VIEW_TARGET:
+                if len(r.frames) < s.view_cap:
                     out.append(i)
                 continue
             if len(r.history) >= s.max_scores or r.upgrade_attempts >= s.max_upgrade_attempts:
@@ -158,9 +156,8 @@ class ScoreLedger:
         dt = views.through_fraction - max(incumbent[1], last['through'])
         return dq >= -1e-8 and dt >= -1e-8 and (dq + 1e-8 >= s.score_gain or dt + 1e-8 >= s.through_gain)
 
-    @staticmethod
-    def _extends(previous, names):
-        return (len(previous) < len(names) <= VIEW_TARGET and names[:len(previous)] == previous
+    def _extends(self, previous, names):
+        return (len(previous) < len(names) <= self.lifecycle.view_cap and names[:len(previous)] == previous
                 and len(set(names)) == len(names))
 
     def mark_scored(self, node_id: int, step: int, frames: Iterable[str], *, evidence=None, upgrade=False) -> None:

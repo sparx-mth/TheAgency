@@ -48,7 +48,7 @@ import numpy as np
 from scipy.ndimage import find_objects
 from scipy.ndimage import label as cc_label
 from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import csgraph_from_dense, dijkstra, floyd_warshall
 
 from sparx_agency.core.mapping.topology.frontier_split import (
     frontier_sides, side_min_cells, side_window_cells, split_by_side)
@@ -397,8 +397,11 @@ def build_instance(world: OccupancyGrid2D,
             must, so with this given every arc between two nodes both
             reachable at the preferred standoff is measured there; the
             body-radius distance stands only where the preferred graph
-            does not connect them. Reachability (which nodes are kept) is
-            the body radius's, as before.
+            does not connect them. These are direct leg estimates: mixing two
+            graphs need not itself be metric. For ordering, use the shortest
+            chain of those feasible legs through the retained vertices (depot
+            included), before adding leaf or service costs. This does not
+            change reachability, the commanded goal, or A*'s clearance rule.
 
     Returns:
         ``(instance, dropped_pids)``. Dropped covers both rooms with no
@@ -460,6 +463,12 @@ def build_instance(world: OccupancyGrid2D,
 
     units = "metres"
     C = np.array(sub, dtype=np.float64, copy=True)
+    if preferred_cost is not None and len(kept_nodes) > 2:
+        # A preferred-clearance detour can cost more than two body-clear legs via a third node.
+        # Zero is a real edge between coincident goals, not SciPy's usual dense no-edge marker.
+        paths = floyd_warshall(csgraph_from_dense(C, null_value=np.inf), directed=False)
+        paths = (paths + paths.T) * 0.5
+        C = np.where(np.isclose(C, paths, rtol=1e-12, atol=0.0), C, paths)
     if leaves:
         leaf = np.array([max(0.0, float(leaves.get(nd.pid, 0.0))) if nd.pid >= 0 else 0.0
                          for nd in kept_nodes], dtype=np.float64)

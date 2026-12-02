@@ -157,9 +157,10 @@ def test_stair_handoff_keeps_calls_but_cannot_score_from_pre_landing_frames(monk
     assert min(p.frontiers.nodes) >= 2
 
 
-@pytest.mark.parametrize('mode', ['legacy', 'anchor', 'upgrade'])
+@pytest.mark.parametrize('mode', [pytest.param(None, id='default'), 'legacy', 'anchor', 'upgrade'])
 def test_better_view_of_same_edge_changes_probability_and_reorders_only_in_upgrade_arm(monkeypatch, mode):
-    p, ep, model = two_gaps(monkeypatch, [.97, .01, .001, .99], frontier_lifecycle={'mode': mode})
+    settings = {} if mode is None else {'frontier_lifecycle': {'mode': mode}}
+    p, ep, model = two_gaps(monkeypatch, [.97, .01, .001, .99], **settings)
     def decide(t, x):
         return p.plan(frame(ep, t, depth=np.nan, pose=pose(x, 0)))
     winner = decide(0, -.75).info['frontier_id']
@@ -196,9 +197,11 @@ def test_failed_upgrade_keeps_probability_and_does_not_repeat_during_backoff(mon
     assert r.upgrade_attempts == 2 and p.frontiers.scores[winner] == .001 and len(r.history) == 2
 
 
-def test_three_views_accumulate_even_without_gain_and_reprice_every_goal_from_current_pose(monkeypatch):
+@pytest.mark.parametrize('cap', [2, 3])
+def test_three_views_accumulate_even_without_gain_and_reprice_every_goal_from_current_pose(monkeypatch, cap):
     from sparx_agency.core.planning.object_search.frontier_views import search
-    p, ep, model = two_gaps(monkeypatch, [.9, .1, .1, .9, .1, .9])
+    p, ep, model = two_gaps(monkeypatch, [.9, .1, .1, .9, .1, .9],
+                            frontier_lifecycle={'mode': 'three_view', 'view_cap': cap})
     depots = []
     build = search.build_instance
 
@@ -213,17 +216,18 @@ def test_three_views_accumulate_even_without_gain_and_reprice_every_goal_from_cu
     assert second != initial
     p.plan(frame(ep, 3, depth=np.nan, pose=pose(0, 0)))  # equal VLM answers, but the depot moved
     p.plan(frame(ep, 4, depth=np.nan, pose=pose(-.25, 0)))
-    assert depots == [(.5, 0), (.25, 0), (0, 0)]
-    assert [image.shape[1] for _, image in model.questions] == [640, 640, 1280, 1280, 1920, 1920]
+    assert depots == [(.5, 0), (.25, 0), (0, 0)][:cap]
+    assert [image.shape[1] for _, image in model.questions] == [640, 640, 1280, 1280, 1920, 1920][:2*cap]
     for r in p.frontiers.ledger.nodes.values():
         assert [h['frames'] for h in r.history] == [
             ('step_000000.jpg',), ('step_000000.jpg', 'step_000002.jpg'),
-            ('step_000000.jpg', 'step_000002.jpg', 'step_000003.jpg')]
+            ('step_000000.jpg', 'step_000002.jpg', 'step_000003.jpg')][:cap]
         assert r.history[-1]['quality'] == pytest.approx(r.history[0]['quality'])
 
 
 def test_three_views_retries_without_consuming_a_slot_or_changing_the_previous_bid(monkeypatch):
-    p, ep, model = two_gaps(monkeypatch, [.9, .1, OSError('offline'), .3, .7, .4, .6])
+    p, ep, model = two_gaps(monkeypatch, [.9, .1, OSError('offline'), .3, .7, .4, .6],
+                            frontier_lifecycle={'mode': 'three_view'})
     winner = p.plan(frame(ep, 0, depth=np.nan)).info['frontier_id']
     p.plan(frame(ep, 1, depth=np.nan, pose=pose(.1, 0)))
     assert p.frontiers.scores[winner] == .9
@@ -233,6 +237,18 @@ def test_three_views_retries_without_consuming_a_slot_or_changing_the_previous_b
     p.plan(frame(ep, retry + 1, depth=np.nan, pose=pose(.2, 0)))
     assert len(model.questions) == 7
     assert all(len(r.frames) == 3 for r in p.frontiers.ledger.nodes.values())
+
+
+def test_two_view_cap_applies_to_the_first_submission_with_three_visible_poses(monkeypatch):
+    p, ep, model = two_gaps(monkeypatch, [.9, .1], frontier_lifecycle={'mode': 'three_view', 'view_cap': 2})
+    observe = p.frontiers.observe
+    monkeypatch.setattr(p.frontiers, 'observe', lambda obs, world, clusters:
+                        observe(obs, world, () if obs.step < 2 else clusters))
+    for step, x in enumerate((0, .1, .2, .3)):
+        p.plan(frame(ep, step, depth=np.nan, pose=pose(x, 0)))
+    assert [image.shape[1] for _, image in model.questions] == [1280, 1280]
+    assert not p.frontiers.ledger.upgradable() and not p.frontiers.partial_views
+    assert all(len(r.history) == 1 and len(r.frames) == 2 for r in p.frontiers.ledger.nodes.values())
 
 
 def test_optional_route_calibration_does_not_change_raw_evidence_or_assign_pending_priors(monkeypatch):

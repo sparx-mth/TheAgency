@@ -13,7 +13,7 @@ from sparx_agency.core.planning.object_search.frontier_views.registry import Anc
 from sparx_agency.core.planning.object_search.frontier_views.score_ledger import BLOCKED, SCORED, ScoreLedger
 from sparx_agency.core.planning.object_search.frontier_views.scoring import ask_frontier, marked_view
 from sparx_agency.core.planning.object_search.frontier_views.selection import challenger, initial_views, pose_key
-from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET, ViewSettings
+from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 
 VLM = "frontier_vlm"
@@ -29,7 +29,7 @@ class FrontierSearch:
         self.anchored = lifecycle.mode != 'legacy'
         self.registry = AnchoredRegistry(lifecycle, first_id) if self.anchored else NodeSettings().registry()
         self.ledger = ScoreLedger(lifecycle=lifecycle)
-        self.view_settings = ViewSettings()
+        self.view_settings = lifecycle.limit_views(ViewSettings())
         self.checked_step = {}
         self.partial_views = {}
         self.order_dirty = False
@@ -134,7 +134,7 @@ class FrontierSearch:
                         xy=self.nodes[i].xy, poses=[pose_key(records[v.name]) for v in chosen.views])
         self.ledger.mark_scored(i, obs.step, chosen.names, evidence=evidence, upgrade=upgrade)
         if self.ledger.accumulating:
-            if len(chosen.views) < VIEW_TARGET:
+            if len(chosen.views) < self.view_settings.max_frames:
                 self.partial_views[i] = chosen.views
             else:
                 self.partial_views.pop(i, None)
