@@ -372,8 +372,7 @@ def test_no_module_of_hand_written_room_priors_exists():
         importlib.import_module("sparx_agency.core.mapping.topology.room_priors")
     from sparx_agency.core.planning.object_search.rooms import discovery, floor_context, room_search_loop
     from sparx_agency.core.planning.object_search.exploration import path_glances
-    from sparx_agency.core.planning.object_search.perception import target_context
-    for module in (discovery, floor_context, room_search_loop, path_glances, target_context):
+    for module in (discovery, floor_context, room_search_loop, path_glances):
         for name in ("home_object", "implausible_room", "ruled_out", "target_home_line", "signature_type",
                      "generic_object"):
             assert not hasattr(module, name), (module.__name__, name)

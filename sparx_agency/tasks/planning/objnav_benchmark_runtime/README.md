@@ -280,25 +280,7 @@ rejection around the toilet followed. Three rules of `TargetClosing` answer it:
   is off whenever the action spec has the tilt pair -- there the dynamic pitch
   controller (below) is its counterpart (`blind_cone_stops`).
 
-**The context check** (`core/planning/object_search/perception/target_context.py`, `context_check`, since
-2026-10-07). A detector's confidence is a score over the crop; it knows nothing
-about the room the crop was taken in or how high the surface it fired on is.
-Allensville/2 and Newfields/2 of the 5x3 benchmark STOPped on a kitchen counter
-front read as `bed` from 0.55 m -- its supported points 0.67-0.70 m above the
-agent's base where every real bed of the recording measured 0.11-0.52 m, inside
-a room the map had made a STRONG kitchen from its refrigerator and oven -- after
-two frames from one spot. A candidate is **suspect** when its measured centroid
-height contradicts its class (`CLASS_HEIGHT_BANDS`, a hand-written per-class table
-calibrated on the Allensville recordings: a bed's or a toilet's surface under
-0.60 m above the base, `height:0.69`). Until 2026-11-15 a candidate standing in a
-room whose strong type a second hand-written table excluded for the target
-(`room:kitchen`) was suspect too; that table went with `room_priors.py`. A suspect box counts `context_penalty` (0.70) of its confidence
-toward the start threshold (0.60 x 0.70 is no takeover; 0.75 is), and its lock
-needs `context_confirmation_frames` (4) consecutive frames from at least two
-viewpoints `context_baseline_m` (0.30 m) apart -- a turn in place is not a
-second viewpoint (`suspect`, `context_rejections`, `suspect_locks_held` in the
-diagnostics and the HUD). It is a penalty, not a refusal: a bed in a room the
-partition merged with a kitchen is still locked, from two places.
+**The context check** (`perception/target_context.py`, `context_check`) was removed on 2026-12-02: its only remaining test was a hand-written per-class height band (`CLASS_HEIGHT_BANDS`), a prior about object position that the project does not allow. A candidate now locks after `confirmation_frames` consecutive frames, with no penalty and no second-viewpoint requirement.
 
 **Before the lock, ownership is provisional.** A fresh candidate within one
 turn of the image centre is *stepped toward*, not centred (since 2026-10-05):
@@ -1034,7 +1016,6 @@ and a pose, and answers in world coordinates.
 | `closing/target_backoff.py` | The backing manoeuvre for a target seen suddenly at arm's length: a verified clear spot two or three steps back (trail, grid, floor guard, A*, NavMesh) that the observed grid shows the target from (`_sees`), the turn back, the hand-off to re-verification |
 | `perception/cycle.py`, `perception/projection.py` | Fresh raw predictions, coherent pixel projection with a footprint radius, floor-qualified fusion, plan-view association within a class with a height check |
 | `perception/doors.py` | Confirmed doorway landmarks from the detector's door boxes |
-| `perception/target_context.py` | The semantic sanity check on a candidate: a STRONG room type the target is not searched for in, or a measured height its class is never seen at (a counter top read as a bed) -- a penalty and a multi-viewpoint lock, not a refusal |
 | `rooms/room_search_loop.py` | The seven-step room-search loop: one scan visit per room (vantage point, full rotation, finished for the episode) or the bounded room-confined sweep; re-classify → re-estimate → re-order at each loop point over the rooms that are still nodes; transit to the chosen room's vantage point / nearest frontier or to the foot of the chosen stairs; a room re-identified by a new kind of object ends its turn for a fresh solve |
 | `rooms/scene_graph.py` | Observed rooms and doors, the room label image, the nodes handed to the oracle |
 | `rooms/room_scans.py` | The scan ledger: where every completed look-around stood, on every floor; a room is finished when a scan stood in it or saw more than half of it through observed free space, or -- with no live frontier left -- when the camera looked into it or walked it through (`seen_through`), or when it is a doorless fragment under 3 m2 -- sticky, id-independent |
