@@ -214,6 +214,7 @@ def test_closed_open_allows_independent_dfine_conf_and_preset_validates_v3(monke
     monkeypatch.setattr(LLMClient, "__init__", bind_transport)
     monkeypatch.setenv("LLM_BACKEND", "ollama")
     monkeypatch.setenv("LLM_MODEL", "vision")
+    monkeypatch.setenv("LLM_MAX_TOKENS", "96")
     for name in ("LLM_ANSWERS_RECORD", "LLM_ANSWERS_REPLAY", "LLM_EXCLUSIVE", "OBJNAV_FRAME_LOG_DIR"):
         monkeypatch.delenv(name, raising=False)
 
@@ -234,6 +235,16 @@ def test_closed_open_allows_independent_dfine_conf_and_preset_validates_v3(monke
         assert validator({"space": "hallway", "cues": "open door", "score": 72}) == pytest.approx(0.72)
         with pytest.raises(ValueError):
             validator({"probability": 0.55})
+
+        # Default 32-token cap truncates v3 structured JSON replies and must fail fast.
+        monkeypatch.setenv("LLM_MAX_TOKENS", "32")
+        with pytest.raises(ValueError, match="LLM_MAX_TOKENS >= 64"):
+            build_policy(
+                arguments(agent="rpt", detector_url=url, perception="service", standard_inputs=False,
+                          detector_backend="closed_open", policy_config=preset),
+                mapper, defaults={"map_size_m": 20.0},
+            )
+        monkeypatch.setenv("LLM_MAX_TOKENS", "96")
 
     # Open-vocab branch above policy floor is still rejected even when closed branch is lower.
     bad_cfg = {"conf_thresh": 0.10, "closed": {"conf_thresh": 0.10}, "open_vocab_config": {"conf_thresh": 0.40}}

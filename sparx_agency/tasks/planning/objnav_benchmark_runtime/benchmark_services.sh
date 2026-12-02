@@ -35,6 +35,13 @@ objnav_services_defaults() {
   DATA="${DATA:-$HOME/datasets}"
   MODELS="${MODELS:-$HOME/models/objnav}"
   YOLO_WEIGHTS="${YOLO_WEIGHTS:-$MODELS/yolov8x-worldv2.pt}"
+  DETECTOR_BACKEND="${DETECTOR_BACKEND:-yolo_world}"
+  DETECTOR_CONF="${DETECTOR_CONF:-0.05}"
+  DETECTOR_MODEL="${DETECTOR_MODEL:-}"
+  DFINE_MODEL="${DFINE_MODEL:-}"
+  DFINE_CONF="${DFINE_CONF:-}"
+  OPEN_BACKEND="${OPEN_BACKEND:-grounding_dino}"
+  OPEN_MODEL="${OPEN_MODEL:-}"
   DETECTOR_HOST="${DETECTOR_HOST:-127.0.0.1}"
   DETECTOR_PORT="${DETECTOR_PORT:-18095}"
   DETECTOR_THREADS="${DETECTOR_THREADS:-4}"
@@ -98,6 +105,36 @@ objnav_model_defaults() {
     export OLLAMA_FLASH_ATTENTION="${OLLAMA_FLASH_ATTENTION:-1}" OLLAMA_KV_CACHE_TYPE="${OLLAMA_KV_CACHE_TYPE:-q8_0}"
     export OLLAMA_CONTEXT_LENGTH="${OLLAMA_CONTEXT_LENGTH:-${LLM_NUM_CTX:-4096}}"
     export LLM_NUM_CTX="${LLM_NUM_CTX:-$OLLAMA_CONTEXT_LENGTH}" LLM_NUM_BATCH="${LLM_NUM_BATCH:-256}"
+  fi
+}
+
+objnav_detector_args() {
+  DETECTOR_ARGS=(--backend "$DETECTOR_BACKEND" --device "$DETECTOR_DEVICE" --host "$DETECTOR_HOST"
+                 --port "$DETECTOR_PORT" --conf "$DETECTOR_CONF" --torch-threads "$DETECTOR_THREADS" --classes "$VOCAB")
+  case "$DETECTOR_BACKEND" in
+    yolo_world)
+      DETECTOR_ARGS+=(--model "$YOLO_WEIGHTS")
+      if [[ -f "$CLIP_WEIGHTS" ]]; then DETECTOR_ARGS+=(--clip-model "$CLIP_WEIGHTS"); fi ;;
+    closed_open)
+      [[ -n "$DFINE_MODEL" ]] || die "DETECTOR_BACKEND=closed_open requires DFINE_MODEL"
+      DETECTOR_ARGS+=(--dfine-model "$DFINE_MODEL" --open-backend "$OPEN_BACKEND")
+      if [[ -n "$DFINE_CONF" ]]; then DETECTOR_ARGS+=(--dfine-conf "$DFINE_CONF"); fi
+      if [[ -n "$OPEN_MODEL" ]]; then
+        DETECTOR_ARGS+=(--model "$OPEN_MODEL")
+      elif [[ "$OPEN_BACKEND" == yolo_world ]]; then
+        DETECTOR_ARGS+=(--model "$YOLO_WEIGHTS")
+      else
+        die "DETECTOR_BACKEND=closed_open with OPEN_BACKEND=$OPEN_BACKEND requires OPEN_MODEL"
+      fi
+      if [[ "$OPEN_BACKEND" == yolo_world && -f "$CLIP_WEIGHTS" ]]; then DETECTOR_ARGS+=(--clip-model "$CLIP_WEIGHTS"); fi ;;
+    grounding_dino|llmdet)
+      [[ -n "$DETECTOR_MODEL" ]] || die "DETECTOR_BACKEND=$DETECTOR_BACKEND requires DETECTOR_MODEL"
+      DETECTOR_ARGS+=(--model "$DETECTOR_MODEL") ;;
+    *) die "unsupported DETECTOR_BACKEND=$DETECTOR_BACKEND (expected yolo_world, closed_open, grounding_dino, or llmdet)" ;;
+  esac
+  # The service keeps the same >512 MiB occupancy gate as the run; the plan has already accounted for who holds the card.
+  if [[ "$DETECTOR_DEVICE" == cuda* && "$ALLOW_SHARED_GPU" == 1 ]]; then
+    DETECTOR_ARGS+=(--allow-shared-gpu)
   fi
 }
 
@@ -270,12 +307,8 @@ PY
     [[ "$SERVED" == "$VOCAB" ]] || die "the detector at $DETECTOR_URL serves another vocabulary ($SERVED); set DETECTOR_PORT to start one with this benchmark's table, or stop it"
     say "detector already up at $DETECTOR_URL with this benchmark's vocabulary (left running)" | tee -a "$LOG"
   else
-    DETECTOR_ARGS=(--backend yolo_world --model "$YOLO_WEIGHTS" --device "$DETECTOR_DEVICE" --host "$DETECTOR_HOST" --port "$DETECTOR_PORT"
-                   --conf 0.05 --torch-threads "$DETECTOR_THREADS" --classes "$VOCAB")
-    [[ -f "$CLIP_WEIGHTS" ]] && DETECTOR_ARGS+=(--clip-model "$CLIP_WEIGHTS")     # the local text encoder: no download on the card
-    # The service keeps the same >512 MiB occupancy gate as the run; the plan has already accounted for who holds the card.
-    [[ "$DETECTOR_DEVICE" == cuda* && "$ALLOW_SHARED_GPU" == 1 ]] && DETECTOR_ARGS+=(--allow-shared-gpu)
-    say "starting the YOLO-World detector on $DETECTOR_DEVICE at $DETECTOR_URL" | tee -a "$LOG"
+    objnav_detector_args
+    say "starting the $DETECTOR_BACKEND detector on $DETECTOR_DEVICE at $DETECTOR_URL" | tee -a "$LOG"
     CUDA_VISIBLE_DEVICES="$DETECTOR_CUDA_VISIBLE_DEVICES" "$DETECT_PY" -u -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \
       "${DETECTOR_ARGS[@]}" > "$SERVICE_DIR/detector.log" 2>&1 &
     DETECTOR_PID=$!

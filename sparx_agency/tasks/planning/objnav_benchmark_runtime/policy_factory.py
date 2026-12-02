@@ -170,13 +170,18 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
         from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
         from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
-        from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
+        from sparx_agency.core.planning.object_search.frontier_views.scoring import (
+            CONTEXT_PROMPT_VERSION, frontier_probability)
         from sparx_agency.core.planning.object_search.perception.vlm_confirm import validate_confirm_reply_schema
         config = LLMConfig.from_env(vision=visual)
         config.seed = args.seed
+        prompt_ver = settings.frontier_lifecycle.prompt_version
+        if visual and prompt_ver == CONTEXT_PROMPT_VERSION and config.max_tokens < 64:
+            raise ValueError(
+                "%s returns structured JSON (space, cues, score) and requires LLM_MAX_TOKENS >= 64, got %d"
+                % (CONTEXT_PROMPT_VERSION, config.max_tokens))
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
-        prompt_ver = settings.frontier_lifecycle.prompt_version
         if not visual:
             validate_answer = None
         elif settings.target_closing.vlm_confirm_stop:
