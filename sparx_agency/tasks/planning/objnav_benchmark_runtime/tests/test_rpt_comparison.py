@@ -44,9 +44,10 @@ class PromptedDetector:
 
 
 @contextmanager
-def detector_server(vocabulary, backend="yolo_world"):
+def detector_server(vocabulary, backend="yolo_world", detector_config=None):
     detector = PromptedDetector(vocabulary)
-    metadata = {"backend": backend, "checkpoint_sha256": "fixture", "detector_config": {"conf_thresh": 0.05}}
+    cfg = {"conf_thresh": 0.05} if detector_config is None else dict(detector_config)
+    metadata = {"backend": backend, "checkpoint_sha256": "fixture", "detector_config": cfg}
     server = _make_server(_ServerContext(detector, "fixture", "cpu", vocabulary, metadata), "127.0.0.1", 0)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -198,4 +199,49 @@ def test_rpt_accepts_closed_open_and_validates_confirm_answers_when_enabled(monk
         with pytest.raises(ValueError, match="episode-specific service prompts"):
             build_policy(arguments(agent="rpt", detector_url=url, perception="service",
                                    standard_inputs=False, detector_backend="dfine"), mapper)
+
+
+def test_closed_open_allows_independent_dfine_conf_and_preset_validates_v3(monkeypatch):
+    from pathlib import Path
+
+    session = ModelSession(visual=True)
+    init = LLMClient.__init__
+
+    def bind_transport(client, *args, **kwargs):
+        init(client, *args, **kwargs)
+        client.sess = session
+
+    monkeypatch.setattr(LLMClient, "__init__", bind_transport)
+    monkeypatch.setenv("LLM_BACKEND", "ollama")
+    monkeypatch.setenv("LLM_MODEL", "vision")
+    for name in ("LLM_ANSWERS_RECORD", "LLM_ANSWERS_REPLAY", "LLM_EXCLUSIVE", "OBJNAV_FRAME_LOG_DIR"):
+        monkeypatch.delenv(name, raising=False)
+
+    mapper = gibson_label_mapper()
+    vocab = detector_vocabulary("rpt", mapper)
+    preset = Path(__file__).resolve().parents[1] / "mp3d" / "sets" / "policy_frontier_v3.json"
+
+    ok_cfg = {"conf_thresh": 0.05, "closed": {"conf_thresh": 0.50}, "open_vocab_config": {"conf_thresh": 0.05}}
+    with detector_server(vocab, backend="closed_open", detector_config=ok_cfg) as (_engine, url):
+        policy, _method = build_policy(
+            arguments(agent="rpt", detector_url=url, perception="service", standard_inputs=False,
+                      detector_backend="closed_open", policy_config=preset),
+            mapper, defaults={"map_size_m": 20.0},
+        )
+        assert policy.settings.frontier_lifecycle.prompt_version == "boxed-frontier-context-v3"
+        assert policy.settings.target_closing.vlm_confirm_stop is False
+        validator = policy.vlm_client.client.validate_answer
+        assert validator({"space": "hallway", "cues": "open door", "score": 72}) == pytest.approx(0.72)
+        with pytest.raises(ValueError):
+            validator({"probability": 0.55})
+
+    # Open-vocab branch above policy floor is still rejected even when closed branch is lower.
+    bad_cfg = {"conf_thresh": 0.10, "closed": {"conf_thresh": 0.10}, "open_vocab_config": {"conf_thresh": 0.40}}
+    with detector_server(vocab, backend="closed_open", detector_config=bad_cfg) as (_engine, url):
+        with pytest.raises(RuntimeError, match="Detector emission threshold"):
+            build_policy(
+                arguments(agent="rpt", detector_url=url, perception="service", standard_inputs=False,
+                          detector_backend="closed_open", policy_config=preset),
+                mapper, defaults={"map_size_m": 20.0},
+            )
 

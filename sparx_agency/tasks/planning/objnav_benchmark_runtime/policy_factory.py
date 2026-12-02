@@ -43,6 +43,16 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options impor
 
 #: The ``--agent`` choices every adapter CLI offers, and what each is.
 AGENT_CHOICES = ("rpt", "rpt_room_llm", "falcon-yolo", "stop")
+
+
+def _detector_emission_floor(metadata: dict) -> float:
+    """Return the detector threshold that must stay at or below the policy floor."""
+    cfg = metadata["detector_config"]
+    if metadata.get("backend") == "closed_open":
+        open_cfg = cfg.get("open_vocab_config")
+        if isinstance(open_cfg, dict) and open_cfg.get("conf_thresh") is not None:
+            return float(open_cfg["conf_thresh"])
+    return float(cfg["conf_thresh"])
 AGENT_HELP = ("rpt: target/stair detector and VLM-scored geometric frontiers. "
               "rpt_room_llm: full detector vocabulary, watershed rooms and text LLM + RPT*. falcon-yolo: the "
               "exploration baseline -- goal-free planar FALCON, the same YOLO perception and the same "
@@ -166,15 +176,17 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
+        prompt_ver = settings.frontier_lifecycle.prompt_version
         if not visual:
             validate_answer = None
         elif settings.target_closing.vlm_confirm_stop:
             def validate_answer(reply):
                 if isinstance(reply, dict) and "choice" in reply:
                     return validate_confirm_reply_schema(reply)
-                return frontier_probability(reply)
+                return frontier_probability(reply, prompt_version=prompt_ver)
         else:
-            validate_answer = frontier_probability
+            def validate_answer(reply):
+                return frontier_probability(reply, prompt_version=prompt_ver)
         llm = LLMClient(config, answers=answers, validate_answer=validate_answer)
         llm.exclusive = exclusive
         client = VerifiedLLMClient(llm) if visual else VerifiedRoomClient(llm)
@@ -240,7 +252,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy
         policy = LegacyRoomSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
         floor = min(settings.detection_confidence, policy.door_settings.confidence)
-    emitted = float(identities["detector"]["metadata"]["detector_config"]["conf_thresh"])
+    emitted = _detector_emission_floor(identities["detector"]["metadata"])
     if emitted > floor:
         raise RuntimeError("Detector emission threshold hides required detections; use --conf <= %.2f" % floor)
     info = policy.configuration()

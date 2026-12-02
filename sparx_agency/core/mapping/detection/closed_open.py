@@ -56,8 +56,22 @@ class ClosedOpenConfig:
         return self.closed.device
 
     @property
-    def conf_thresh(self) -> float:
+    def closed_conf_thresh(self) -> float:
         return self.closed.conf_thresh
+
+    @property
+    def open_conf_thresh(self) -> Optional[float]:
+        if self.open_vocab_config is None:
+            return None
+        thresh = getattr(self.open_vocab_config, "conf_thresh", None)
+        return None if thresh is None else float(thresh)
+
+    @property
+    def conf_thresh(self) -> float:
+        open_thresh = self.open_conf_thresh
+        if open_thresh is None:
+            return self.closed.conf_thresh
+        return min(self.closed.conf_thresh, open_thresh)
 
 
 class ClosedOpenDetector(DetectionModel):

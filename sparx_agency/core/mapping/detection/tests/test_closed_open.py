@@ -128,3 +128,22 @@ def test_registry_and_cli_support_dfine_and_closed_open():
 
     with pytest.raises(SystemExit):
         parse_args(["--backend", "closed_open", "--grounding-model", "/tmp/gdino", "--conf", "0.35"])
+
+
+def test_closed_open_config_exposes_independent_closed_and_open_thresholds():
+    """Closed-set D-FINE and open-vocab thresholds remain independent per detector."""
+    from types import SimpleNamespace
+
+    cfg = ClosedOpenConfig(
+        closed=DFineConfig(conf_thresh=0.50),
+        open_vocab_backend="grounding_dino",
+        open_vocab_config=SimpleNamespace(conf_thresh=0.05),
+    )
+    assert cfg.closed_conf_thresh == pytest.approx(0.50)
+    assert cfg.open_conf_thresh == pytest.approx(0.05)
+    assert cfg.conf_thresh == pytest.approx(0.05)
+
+    default_cfg = ClosedOpenConfig(closed=DFineConfig(conf_thresh=0.45))
+    assert default_cfg.closed_conf_thresh == pytest.approx(0.45)
+    assert default_cfg.open_conf_thresh is None
+    assert default_cfg.conf_thresh == pytest.approx(0.45)
