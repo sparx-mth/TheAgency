@@ -104,6 +104,21 @@ def test_under_the_strict_rule_only_a_frame_that_sees_past_the_boundary_is_a_vie
     assert strict[1].score == 0.0 and strict[1].best_score == 0.0
 
 
+def test_fill_initially_uses_all_available_visible_poses_but_not_duplicates_or_wrong_floor():
+    plan = room_with_doorway()
+    node = corridor_end(plan)
+    frames = [record(1, pose(2.05, .05)), record(2, pose(1.95, .05)),
+              record(3, pose(2.05, .05)), record(4, pose(2.05, .05, yaw_deg=180)),
+              record(5, pose(2.05, .05, z=3))]
+
+    def selected(photos):
+        return select_views(plan.world(), [node], photos, CAMERA, reference_z=0, fill=True)[node.node_id]
+
+    assert set(selected(frames).names) == {'step_000002.jpg', 'step_000003.jpg'}
+    crowd = selected(frames + [record(6, pose(1.85, .05)), record(7, pose(1.75, .05))])
+    assert len(set(crowd.names)) == 3 and crowd.views[-1].gain == 0
+
+
 def test_a_node_without_a_view_says_which_gate_every_frame_failed():
     plan = room_with_doorway()
     end = corridor_end(plan)

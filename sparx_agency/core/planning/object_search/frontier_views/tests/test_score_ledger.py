@@ -91,7 +91,7 @@ def test_the_ledger_refuses_time_running_backwards_and_settings_that_mean_nothin
 
 
 def test_geometry_and_evidence_gates_do_not_confuse_quality_with_probability():
-    ledger = ScoreLedger(lifecycle=LifecycleSettings())
+    ledger = ScoreLedger(lifecycle=LifecycleSettings(mode="upgrade"))
     ledger.observe(0, [1, 2])
     old = dict(quality=.22, through=.02, probability=.99, poses=[])
     ledger.mark_scored(1, 0, ['a'], evidence=old)

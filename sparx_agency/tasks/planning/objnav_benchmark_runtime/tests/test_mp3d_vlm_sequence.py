@@ -49,6 +49,20 @@ class TestVLMSequence(TestCase):
         with self.assertRaisesRegex(ValueError, "no safe"):
             rt.admission(24564, 21000, 3000, 49000, 24, 1)
 
+    def test_explicit_gpu_service_rejects_cpu_partial_offload_and_a_different_model(self):
+        tag = 'qwen2.5vl:3b'
+        model = dict(name=tag, digest='pinned', size=1000, size_vram=1000, context_length=4096)
+        with mock.patch.object(rt, 'api', return_value={'models': [model]}) as api:
+            self.assertEqual(rt.resident_gpu_model(tag, 'pinned', port=11434), model)
+            api.assert_called_with('/api/ps', port=11434)
+            for vram in (0, 900):
+                api.return_value = {'models': [dict(model, size_vram=vram)]}
+                with self.assertRaisesRegex(ValueError, 'not fully GPU-resident'):
+                    rt.resident_gpu_model(tag, 'pinned', port=11434)
+            api.return_value = {'models': [dict(model, digest='different')]}
+            with self.assertRaisesRegex(ValueError, 'wrong model'):
+                rt.resident_gpu_model(tag, 'pinned', port=11434)
+
     def test_resume_refuses_foreign_or_retagged_stage(self):
         tag = rt.TAGS[0]
         out, answers = rec.stage_dir(self.root, tag), self.root / "answers"

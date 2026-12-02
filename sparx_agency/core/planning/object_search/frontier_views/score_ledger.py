@@ -1,4 +1,4 @@
-"""Episode scoring history. First scores, bounded evidence upgrades and terminal retirements.
+"""Episode scoring history. First scores, cumulative views, historical gain upgrades and terminal retirements.
 
 The legacy score-once ablation keeps its original delayed BLOCKED rule. In the anchored modes the
 registry, not absence, age or the VLM, decides retirement. Only successful requests enter history.
@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from typing import Dict, Iterable, List, Mapping, Optional, Tuple
+
+from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET
 
 #: A node's states. PENDING: seen, not scored -- no usable view yet. SCORED: asked about, answer kept.
 #: BLOCKED: still there well after it was visited; not asked about (again).
@@ -80,6 +82,7 @@ class ScoreLedger:
         self._present: Tuple[int, ...] = ()
         self._step = 0
         self.lifecycle = lifecycle
+        self.accumulating = lifecycle is not None and lifecycle.mode == "three_view"
 
     def observe(self, step: int, node_ids: Iterable[int]) -> List[int]:
         """Note the nodes present at ``step``; returns the ids that became blocked on it.
@@ -126,13 +129,18 @@ class ScoreLedger:
 
     def upgradable(self):
         s = self.lifecycle
-        if s is None or s.mode != "upgrade":
+        if s is None or s.mode not in ("upgrade", "three_view"):
             return []
         out = []
         for i in self._present:
             r = self.nodes[i]
-            if (r.state != SCORED or r.visited_step is not None or not r.history or len(r.history) >= s.max_scores
-                    or r.upgrade_attempts >= s.max_upgrade_attempts):
+            if r.state != SCORED or r.visited_step is not None or not r.history:
+                continue
+            if self.accumulating:
+                if len(r.frames) < VIEW_TARGET:
+                    out.append(i)
+                continue
+            if len(r.history) >= s.max_scores or r.upgrade_attempts >= s.max_upgrade_attempts:
                 continue
             last = r.history[-1]
             if last['quality'] < s.weak_score or last['through'] < s.weak_through:
@@ -140,13 +148,20 @@ class ScoreLedger:
         return out
 
     def improved(self, i, views, incumbent):
-        """Both sets measured on the same map/cells. The new evidence must beat the recorded baseline too."""
+        """Cumulative mode requires more views; the gain ablation requires better evidence on the same cells."""
         if i not in self.upgradable() or not views.usable:
             return False
+        if self.accumulating:
+            return self._extends(self.nodes[i].frames, views.names)
         last, s = self.nodes[i].history[-1], self.lifecycle
         dq = views.score - max(incumbent[0], last['quality'])
         dt = views.through_fraction - max(incumbent[1], last['through'])
         return dq >= -1e-8 and dt >= -1e-8 and (dq + 1e-8 >= s.score_gain or dt + 1e-8 >= s.through_gain)
+
+    @staticmethod
+    def _extends(previous, names):
+        return (len(previous) < len(names) <= VIEW_TARGET and names[:len(previous)] == previous
+                and len(set(names)) == len(names))
 
     def mark_scored(self, node_id: int, step: int, frames: Iterable[str], *, evidence=None, upgrade=False) -> None:
         """Record that ``node_id`` was asked about at ``step`` on ``frames``.
@@ -156,17 +171,23 @@ class ScoreLedger:
             ValueError: For a node already scored or blocked -- the rule is once.
         """
         record = self.nodes[int(node_id)]
+        names = tuple(str(name) for name in frames)
+        if self.accumulating and not self._extends(record.frames, names):
+            raise ValueError("a three-view submission must append distinct frames up to the target")
         if upgrade:
             if (record.state != SCORED or record.visited_step is not None or not record.history or evidence is None
-                    or self.lifecycle is None or self.lifecycle.mode != 'upgrade' or len(record.history) >= self.lifecycle.max_scores
                     or record.node_id not in self._present or step <= record.history[-1]['step']
-                    or not 1 <= record.upgrade_attempts <= self.lifecycle.max_upgrade_attempts):
+                    or record.upgrade_attempts < 1):
+                raise ValueError('ineligible frontier upgrade')
+            if not self.accumulating and (self.lifecycle is None or self.lifecycle.mode != 'upgrade'
+                                          or len(record.history) >= self.lifecycle.max_scores
+                                          or record.upgrade_attempts > self.lifecycle.max_upgrade_attempts):
                 raise ValueError('ineligible frontier upgrade')
         elif record.state != PENDING:
             raise ValueError("node %d is %s (step %s); a node is scored once"
                              % (record.node_id, record.state, record.scored_step if record.state == SCORED
                                 else record.blocked_step))
-        record.state, record.frames = SCORED, tuple(str(name) for name in frames)
+        record.state, record.frames = SCORED, names
         if record.scored_step is None:
             record.scored_step = int(step)  # first score; wait_steps must not change on upgrade
         if evidence is not None:

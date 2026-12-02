@@ -15,11 +15,14 @@ import math
 from typing import Tuple
 
 
+VIEW_TARGET = 3
+
+
 @dataclass(frozen=True)
 class LifecycleSettings:
-    """Visual search only. ``legacy`` reproduces moving IDs and score-once; ``anchor`` disables upgrades."""
+    """Visual frontier identity and scoring. Gain and attempt limits apply only to historical ``upgrade``."""
 
-    mode: str = "upgrade"
+    mode: str = "three_view"
     strip_m: float = 0.30
     discovered_share: float = 0.75
     weak_score: float = 0.35
@@ -31,7 +34,7 @@ class LifecycleSettings:
     route_probability_floor: float = 0.0
 
     def __post_init__(self):
-        if self.mode not in ("legacy", "anchor", "upgrade"):
+        if self.mode not in ("legacy", "anchor", "upgrade", "three_view"):
             raise ValueError("unknown visual frontier lifecycle: %r" % self.mode)
         if not math.isfinite(self.strip_m) or self.strip_m <= 0:
             raise ValueError("strip_m must be positive and finite")
@@ -131,7 +134,7 @@ class ViewSettings:
     through_run_m: float = 0.3
     at_weight: float = 0.5
     storey_tolerance_m: float = 0.6
-    max_frames: int = 3
+    max_frames: int = VIEW_TARGET
     min_gain_ratio: float = 0.2
     min_gain: float = 0.02
     min_seen_fraction: float = 0.15

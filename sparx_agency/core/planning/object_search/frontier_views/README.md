@@ -34,10 +34,22 @@ live VLM accuracy or speed measurements.
 
 ## Live visual lifecycle (2026-11-30)
 
-`RPTSettings.frontier_lifecycle.mode` selects `upgrade` (default), `anchor` (identical ID lifecycle without upgrades),
-or `legacy` (last-location `SpatialIds` and score once). The room agent's `OpeningRegistry` is not involved.
+`RPTSettings.frontier_lifecycle.mode` selects `three_view` (default), `upgrade` (historical geometric-gain re-scoring),
+`anchor` (anchored IDs without re-scoring), or `legacy` (last-location `SpatialIds` and score once).
+The room agent's `OpeningRegistry` is not involved.
 The diagram above and the score-once measurements below describe the historical `legacy` ablation.
 
+* In `three_view`, each currently present, unvisited ID is scored as soon as a same-storey camera pose sees
+  any of its birth cells. Use up to three distinct poses immediately; don't wait, pad, or count a repeated
+  exposure from the same pose. Add newly captured views to the **previously submitted full RGB frames with
+  their original boxes**. Visibility and the post-discovery frame cutoff still apply, but neither a weak
+  first score nor a marginal geometric gain is required. Each larger set is sent as one JPEG (one to three
+  panels) for one new probability. After three, stop. A service failure preserves the last successful set
+  and bid; normal service backoff applies. Retirement ends the question, even with fewer than three views.
+* Every successful `three_view` submission invalidates the RPT* order, including a first bid arriving during
+  a committed route or a returned probability equal to its predecessor. Before the next frontier command,
+  one solve uses **all** current bids and distances from the robot's **current** pose. Bid updates in the
+  same observation are batched; scoring never preempts target closing or other motion owners.
 * `registry.py` freezes the birth member nearest the seed centroid, its oriented free/unknown faces, the nearby
   unsettled unknown strip (0.30 m deep around the anchored threshold), and the birth goal separately. Each merged
   part keeps its own fixed member representative for association. Matching uses birth-face overlap on the same
@@ -48,7 +60,7 @@ The diagram above and the score-once measurements below describe the historical 
   or a temporarily absent cluster isn't evidence of physical discovery. Residual faces are filtered before merging
   neighboring clusters. A replacement has a new ID, a new frame cutoff and no probability. The logged frame from
   the revealing observation itself can be used; older exterior pictures cannot. IDs do not repeat at spawn handoff.
-* `score_ledger.py` keeps distinct attempts and successful score revisions. A weak score (quality <0.35 **or**
+* In historical `upgrade` mode, `score_ledger.py` keeps distinct attempts and successful score revisions. A weak score (quality <0.35 **or**
   through-fraction <0.10) may be replaced if quality improves by 0.15 **or** through-fraction by 0.20 without
   losing the other metric. A distinct post-score camera pose must contribute. Incumbent and challenger are
   evaluated on the same birth cells and current map, and must also improve on the quality originally submitted.
@@ -58,7 +70,7 @@ The diagram above and the score-once measurements below describe the historical 
   command the agent. Each `frontier_search.nodes[id].history` event preserves the evidence and raw VLM answer.
   The opt-in `route_probability_floor=f` supplies `f + (1-f) p` to the solver for already-scored candidates only.
   It changes the trade-off with travel cost without changing raw ranks, scoring, or identity; zero is the default.
-* `frontier_view_replay --lifecycle legacy|anchor|upgrade` can override the recorded profile. A journal without
+* `frontier_view_replay --lifecycle legacy|anchor|upgrade|three_view` can override the recorded profile. A journal without
   the physical occupancy layer can approximate geometry only from the planning grid; its report labels this.
   Replay measures questions and evidence on a fixed trajectory; it cannot measure counterfactual SR/SPL.
 

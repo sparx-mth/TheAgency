@@ -298,13 +298,26 @@ def test_the_summary_counts_calls_coverage_and_reasons_and_is_json(run):
 
 def test_anchored_replay_upgrades_weak_strip_without_reusing_pre_reveal_door_photos(run):
     rec, frames, _ = run
-    result = replay_tool.replay(rec, frames, lifecycle=LifecycleSettings(), variants=[replay_tool.Variant('test', ViewSettings())])
+    result = replay_tool.replay(rec, frames, lifecycle=LifecycleSettings(mode='upgrade'),
+                                variants=[replay_tool.Variant('test', ViewSettings())])
     events = result.events['test']
     assert all(v.step >= e.node.frame_floor for e in events for v in e.views.views)
     assert all(len(r.history) <= 2 for r in result.ledgers['test'].nodes.values())
     summary = metrics.summarise(result)['variants']['test']
     assert summary['upgrades'] >= 1 and summary['calls'] == summary['scored_ids'] + summary['upgrades']
     assert 0 < summary['scored_share'] <= 1
+
+
+def test_three_view_replay_retains_each_submitted_photo_until_the_third(run):
+    rec, frames, _ = run
+    result = replay_tool.replay(rec, frames, lifecycle=LifecycleSettings(mode='three_view'),
+                                variants=[replay_tool.Variant('test', ViewSettings())])
+    histories = [n.history for n in result.ledgers['test'].nodes.values() if n.history]
+    assert any([len(h['frames']) for h in history] == [1, 2, 3] for history in histories)
+    for history in histories:
+        for old, new in zip(history, history[1:]):
+            assert new['frames'][:len(old['frames'])] == old['frames']
+            assert len(old['frames']) < len(new['frames']) <= 3
 
 
 def test_the_rebuilt_inventory_is_compared_with_the_recordings_own_where_that_is_of_the_same_action(run, tmp_path):
@@ -353,9 +366,9 @@ def test_the_selector_is_handed_the_map_the_settled_unknown_and_the_storey_of_th
     calls = []
     real = replay_tool.select_views
 
-    def spy(world, nodes, records, camera, settings=None, settled=None, reference_z=None):
+    def spy(world, nodes, records, camera, settings=None, settled=None, reference_z=None, *, fill=False):
         calls.append((world, [record.step for record in records], camera, settled, reference_z))
-        return real(world, nodes, records, camera, settings, settled, reference_z=reference_z)
+        return real(world, nodes, records, camera, settings, settled, reference_z=reference_z, fill=fill)
 
     monkeypatch.setattr(replay_tool, "select_views", spy)
     replay_tool.replay(recording, frames, variants=[replay_tool.Variant("only", ViewSettings())])
