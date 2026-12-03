@@ -1,0 +1,184 @@
+{
+  "arms": {
+    "baseline": {
+      "SPL": 0.15800180481132878,
+      "SR": 0.375,
+      "actions": 343.640625,
+      "by_views": null,
+      "calls": 3864,
+      "errors": 0,
+      "failed_stops": 11,
+      "mid": 648,
+      "successes": 24,
+      "timeouts": 29,
+      "vlm_failures": 0
+    },
+    "rigid": {
+      "SPL": 0.17780878254802612,
+      "SR": 0.40625,
+      "actions": 338.859375,
+      "by_views": null,
+      "calls": 2462,
+      "errors": 1,
+      "failed_stops": 10,
+      "mid": 69,
+      "successes": 26,
+      "timeouts": 27,
+      "vlm_failures": 0
+    },
+    "top1": {
+      "SPL": 0.15449681892448883,
+      "SR": 0.375,
+      "actions": 343.265625,
+      "by_views": [
+        4809,
+        0,
+        0
+      ],
+      "calls": 4809,
+      "errors": 0,
+      "failed_stops": 12,
+      "mid": 65,
+      "successes": 24,
+      "timeouts": 28,
+      "vlm_failures": 0
+    },
+    "top3": {
+      "SPL": 0.17618479839556195,
+      "SR": 0.421875,
+      "actions": 334.390625,
+      "by_views": [
+        2290,
+        1842,
+        3942
+      ],
+      "calls": 8074,
+      "errors": 0,
+      "failed_stops": 13,
+      "mid": 372,
+      "successes": 27,
+      "timeouts": 24,
+      "vlm_failures": 0
+    }
+  },
+  "controls": {
+    "archive_commit": "87e3cf0687f6f6eec2bb920a2ebfdccd3fab926e",
+    "archive_folder": "sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_soft_commitment_hard64_qwen3vl8b_ideal_gt",
+    "lifecycle": "anchor",
+    "ollama": "0.40.18",
+    "revisions": {
+      "baseline": "5f4ffa3d032d3c4638c9d380f64097ec84f9c011",
+      "rigid": "f8535f2b62344ebfcf0ffd908285a0f4326ad2ae"
+    }
+  },
+  "digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+  "episode_count": 64,
+  "live": {
+    "admission": {
+      "admitted_jobs": 5,
+      "available_ram_mib": 50152,
+      "min_free_mib": 16092,
+      "model": {
+        "context_length": 4096,
+        "details": {
+          "families": [
+            "qwen3vl",
+            "clip"
+          ],
+          "family": "qwen3vl",
+          "format": "gguf",
+          "parameter_size": "8.2B",
+          "parent_model": "",
+          "quantization_level": "Q4_K_M"
+        },
+        "digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+        "expires_at": "2026-12-03T11:10:59.497589268+02:00",
+        "model": "qwen3-vl:8b-instruct",
+        "name": "qwen3-vl:8b-instruct",
+        "runner": "llamacpp",
+        "size": 5821945608,
+        "size_vram": 5821945608
+      },
+      "peak_used_mib": 7968,
+      "slots": 2,
+      "workers": 5
+    },
+    "git": "2b50b4096503427e5e0d185ec941466d4607dfd9",
+    "profiles": {
+      "top1": {
+        "mode": "live_top_k",
+        "view_cap": 1
+      },
+      "top3": {
+        "mode": "live_top_k",
+        "view_cap": 3
+      }
+    },
+    "python_source_sha256": "587992da9a337416c0e3236f3c0e155aaed296881f98e4cda6978fc921824880",
+    "service": {
+      "context": 4096,
+      "digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+      "seed": 17,
+      "server": {
+        "version": "0.40.16"
+      },
+      "slots": 2,
+      "tag": "qwen3-vl:8b-instruct",
+      "vision_think": false
+    }
+  },
+  "model": "qwen3-vl:8b-instruct",
+  "progressive_minus": {
+    "baseline": {
+      "CI95_SPL": [
+        -0.03370773642044178,
+        0.0710511031742491
+      ],
+      "CI95_SR": [
+        -0.0625,
+        0.15625
+      ],
+      "delta_SPL": 0.018182993584233163,
+      "delta_SR": 0.046875,
+      "losses": 5,
+      "wins": 8
+    },
+    "rigid": {
+      "CI95_SPL": [
+        -0.048065715051169265,
+        0.044829570731869293
+      ],
+      "CI95_SR": [
+        -0.078125,
+        0.109375
+      ],
+      "delta_SPL": -0.0016239841524641838,
+      "delta_SR": 0.015625,
+      "losses": 5,
+      "wins": 6
+    },
+    "top1": {
+      "CI95_SPL": [
+        -0.011015893340882514,
+        0.056730448213469106
+      ],
+      "CI95_SR": [
+        -0.03125,
+        0.125
+      ],
+      "delta_SPL": 0.021687979471073107,
+      "delta_SR": 0.046875,
+      "losses": 2,
+      "wins": 5
+    }
+  },
+  "progressive_submissions": {
+    "0->1": 2290,
+    "0->2": 555,
+    "0->3": 2539,
+    "1->2": 1287,
+    "1->3": 56,
+    "2->3": 1347
+  },
+  "seed": 17
+}
