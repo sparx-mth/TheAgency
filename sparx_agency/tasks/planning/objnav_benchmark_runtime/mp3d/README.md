@@ -121,6 +121,8 @@ paired run (`runs/mp3d_route_commitment_hard64_3b_gpu_ideal_gt/`), not a resume 
 study. Both arms use the benchmark RGB-D and agent pose, the same visible-instance boxes and target masks,
 and the same GPU VLM. Neither receives the pathfinder, hidden goal viewpoints or ground-truth floor geometry.
 Navmesh start validation and success/SPL scoring stay on the evaluator side.
+See the [as-run comparison and episode pairs](results/mp3d_route_commitment_hard64_3b_gpu_ideal_gt/comparison_as_run.md):
+the full 64-start result includes one candidate agent error scored as a failure.
 
 The passive observer returns the original command unchanged.
 It counts a mid-route solve when RPT* runs again on an unfinished frontier leg, excluding arrival,
