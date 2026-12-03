@@ -152,6 +152,35 @@ matched arms, keeping failed STOPs, timeouts, and agent exceptions separate.
 [episode triples](results/mp3d_soft_commitment_hard64_qwen3vl8b_ideal_gt/episodes.csv): baseline 24/64,
 rigid 26/64, soft 22/64. Rigid also had the highest mean SPL; the softened behavior is not a measured improvement.
 
+**Disjoint replication (hard-128).** The `mp3d.soft_commitment_replication` module, in the same
+package and Habitat environment, freezes a second 64 (or resumes it); `--prepare-only` stops before
+inference. It keeps eight starts per original scene and excludes the first 64 and older tuning IDs.
+The hard-400 cap leaves too few in one scene, so selection reuses the underlying hashed historical
+validation survey and its agent-navmesh/branching/hardness gates rather than relaxing a threshold.
+The softened source is pinned at `87e3cf06` and must match the first run's actual Python fingerprint.
+After completion, `mp3d.soft_commitment_replication_report` checks like-for-like per-shard configs
+across both cohorts and emits `combined/{comparison.md,episodes.csv,statistics.json}` in the second
+run root. It never schedules a rollout. All three pairwise SR and SPL contrasts share a six-test Holm family.
+[New 64 and combined 128 tables with paired tests](results/mp3d_soft_commitment_hard128_qwen3vl8b_ideal_gt/comparison.md):
+soft leads on the extension alone, but no pooled SR or SPL contrast is significant. The archive includes the
+[independent selection](results/mp3d_soft_commitment_hard128_qwen3vl8b_ideal_gt/new64/selection.csv) and
+[all episode triples](results/mp3d_soft_commitment_hard128_qwen3vl8b_ideal_gt/episodes.csv).
+
+**Disjoint easy-128.** In the same Habitat environment, run `mp3d.soft_commitment_easy128` (or
+`--prepare-only` to freeze without inference) and then `mp3d.soft_commitment_easy128_report` to verify
+the worker controls and calculate the easy-only paired tests. The default root is
+`runs/mp3d_soft_commitment_easy128_qwen3vl8b_ideal_gt/`; workers, their journals and the private server
+log are separate from all hard runs. The 16 shortest eligible same-storey starts per house are ranked
+by agent-navmesh distance to a published goal viewpoint, not by whether any policy succeeded. Ties use
+episode ID. Exclude all hard-128 IDs and any native spawn within 1 cm of a hard or previously selected
+easy spawn in the same scene. Only the evaluator sees this geometry. The success radius stays 0.10 m.
+As on hard-128, the three pairwise SR and SPL contrasts share a Holm family. When primary results are
+statistically unresolved, prefer the contender minimizing both VLM calls and mid-route replans.
+[Completed easy-128 report](results/mp3d_soft_commitment_easy128_qwen3vl8b_ideal_gt/comparison.md) ·
+[episode triples](results/mp3d_soft_commitment_easy128_qwen3vl8b_ideal_gt/episodes.csv) ·
+[overlap audit](results/mp3d_soft_commitment_easy128_qwen3vl8b_ideal_gt/overlap.json). Rigid won the
+efficiency tie-break; its numerical SR and SPL leads were not statistically significant.
+
 From the repository root on the MP3D workstation, run `.venv/bin/python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired runs/mp3d_anchor_paired64_final_20261130`.
 It uses the scene survey, eight eligible scenes, eight distance strata per scene, seed 17, and minimum start distance 3 m.
 The immutable reference is `3b3e315a` (not the older four-model study); `ids.json` and `experiment.json` freeze the

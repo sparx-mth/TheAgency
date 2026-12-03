@@ -1,0 +1,247 @@
+{
+  "agent_errors": [
+    {
+      "arm": "rigid",
+      "cohort": "hard-original",
+      "episode_id": "2azQ1b91cZZ/000131",
+      "error": "ValueError: Observed map exhausted; increase method map_size_m"
+    },
+    {
+      "arm": "soft",
+      "cohort": "hard-original",
+      "episode_id": "2azQ1b91cZZ/000131",
+      "error": "ValueError: Observed map exhausted; increase method map_size_m"
+    }
+  ],
+  "arm_summary": {
+    "baseline": {
+      "SR": 0.7109375,
+      "agent_errors": 0,
+      "failed_stops": 24,
+      "mean_SPL": 0.29538359704764466,
+      "mean_actions": 203.703125,
+      "mid_route_replans": 1419,
+      "n": 256,
+      "successes": 182,
+      "timeouts": 50,
+      "total_actions": 52148,
+      "vlm_calls": 9727,
+      "vlm_failures": 0
+    },
+    "rigid": {
+      "SR": 0.71484375,
+      "agent_errors": 1,
+      "failed_stops": 21,
+      "mean_SPL": 0.3069791238600058,
+      "mean_actions": 198.03515625,
+      "mid_route_replans": 122,
+      "n": 256,
+      "successes": 183,
+      "timeouts": 51,
+      "total_actions": 50697,
+      "vlm_calls": 5197,
+      "vlm_failures": 0
+    },
+    "soft": {
+      "SR": 0.70703125,
+      "agent_errors": 1,
+      "failed_stops": 23,
+      "mean_SPL": 0.3011320306264351,
+      "mean_actions": 198.58984375,
+      "mid_route_replans": 1680,
+      "n": 256,
+      "successes": 181,
+      "timeouts": 51,
+      "total_actions": 50839,
+      "vlm_calls": 6124,
+      "vlm_failures": 0
+    }
+  },
+  "config": {
+    "arm_python_fingerprints": {
+      "baseline": "b217275e236e469f924992ba61d073f7b38b16c6854c19e3b2aef192a5ec6722",
+      "rigid": "81dcb34219a46a27ce7119c99acac53d50ec9349e608fdb94dc342b2a7c80956",
+      "soft": "a296e924fa73ee936893854a5864cdf4919c0bd1405fcc1d8fa968cf5cfda12f"
+    },
+    "gpu": "RTX 4090",
+    "habitat_sim": "0.2.4",
+    "inference": {
+      "base_url": "http://127.0.0.1:11461",
+      "max_tokens": 32,
+      "model": "qwen3-vl:8b-instruct",
+      "num_batch": 256,
+      "num_ctx": 4096,
+      "reasoning_model": "qwen3-vl:8b-instruct",
+      "seed": 17,
+      "temperature": 0.0
+    },
+    "inference_slots": 2,
+    "max_steps": 500,
+    "model_digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "model_manifest": "367f8577c5bed4ca5fd016207ce7b069010734f599fd717d8833444373a9a318",
+    "ollama_version": "0.40.18",
+    "perception": "Ideal GT visible-instance boxes and masks",
+    "policy_mode": "anchor",
+    "protocol": "mp3d-objectnav-v1-val/2",
+    "quantization": "Q4_K_M",
+    "recorded_git": {
+      "easy": {
+        "baseline": [
+          "5f4ffa3d"
+        ],
+        "rigid": [
+          "f8535f2b"
+        ],
+        "soft": [
+          "87e3cf06"
+        ]
+      },
+      "hard-original": {
+        "baseline": [
+          "5f4ffa3d"
+        ],
+        "rigid": [
+          "f8535f2b"
+        ],
+        "soft": [
+          "3fa81dab-dirty"
+        ]
+      },
+      "hard-replication": {
+        "baseline": [
+          "5f4ffa3d"
+        ],
+        "rigid": [
+          "f8535f2b"
+        ],
+        "soft": [
+          "87e3cf06"
+        ]
+      }
+    },
+    "run_seed": 17,
+    "soft_version_note": "Original hard-64 softened checkout was 3fa81dab-dirty; its evaluated Python fingerprint matches the later committed 87e3cf06 (a296e924fa73\u2026).",
+    "stop_required": true,
+    "success_distance_m": 0.1,
+    "vlm": "qwen3-vl:8b-instruct",
+    "worker_admission": {
+      "easy": 5,
+      "hard-original": 6,
+      "hard-replication": 5
+    }
+  },
+  "decision": {
+    "contenders": [
+      "baseline",
+      "rigid",
+      "soft"
+    ],
+    "costs": {
+      "baseline": {
+        "mid_route": 1419,
+        "vlm_calls": 9727
+      },
+      "rigid": {
+        "mid_route": 122,
+        "vlm_calls": 5197
+      },
+      "soft": {
+        "mid_route": 1680,
+        "vlm_calls": 6124
+      }
+    },
+    "reason": "fewest VLM calls and mid-route replans",
+    "winners": [
+      "rigid"
+    ]
+  },
+  "distinct_scene_spawn_positions": 256,
+  "duplicate_episode_ids": 0,
+  "episodes": 256,
+  "inputs": {
+    "sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_soft_commitment_easy128_qwen3vl8b_ideal_gt/episodes.csv": "9833522b29f9c85c5af96bc1a59227900aa3db4b18dc0921e0f7805510c158b3",
+    "sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_soft_commitment_hard128_qwen3vl8b_ideal_gt/episodes.csv": "703d4db651d068011ce10adcc55d79ce939929f1081b1fd767494c0c8e2909c8"
+  },
+  "nearest_hard_easy_spawn_m": 0.27470694148492114,
+  "paired_statistics": [
+    {
+      "CI95_SPL": [
+        -0.007157718323771506,
+        0.03062895789670464
+      ],
+      "CI95_SR": [
+        -0.03515625,
+        0.04296875
+      ],
+      "delta_SPL": 0.011595526812361161,
+      "delta_SR": 0.00390625,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "baseline",
+      "losses": 13,
+      "p_SPL": 0.24175758242417575,
+      "p_SR": 1.0,
+      "pairs": 256,
+      "right": "rigid",
+      "wins": 14
+    },
+    {
+      "CI95_SPL": [
+        -0.01123765239024995,
+        0.02242076213993921
+      ],
+      "CI95_SR": [
+        -0.04296875,
+        0.03125
+      ],
+      "delta_SPL": 0.005748433578790476,
+      "delta_SR": -0.00390625,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "baseline",
+      "losses": 14,
+      "p_SPL": 0.5531744682553175,
+      "p_SR": 1.0,
+      "pairs": 256,
+      "right": "soft",
+      "wins": 13
+    },
+    {
+      "CI95_SPL": [
+        -0.02237732723195567,
+        0.010677313219593783
+      ],
+      "CI95_SR": [
+        -0.046875,
+        0.03125
+      ],
+      "delta_SPL": -0.005847093233570681,
+      "delta_SR": -0.0078125,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "rigid",
+      "losses": 15,
+      "p_SPL": 0.5354046459535404,
+      "p_SR": 0.8505540192127228,
+      "pairs": 256,
+      "right": "soft",
+      "wins": 13
+    }
+  ],
+  "rollouts": 768,
+  "sample_counts": {
+    "easy": 128,
+    "hard-original": 64,
+    "hard-replication": 64
+  },
+  "scenes": 8,
+  "statistical_methods": {
+    "SPL": "two-sided paired mean-difference sign flips; 100000 draws; pooled256/17/{left}/{right}",
+    "SR": "two-sided exact McNemar",
+    "alpha": 0.05,
+    "intervals": "pointwise 95% paired percentile bootstrap, 10000 draws within source cohort \u00d7 scene, seed 17",
+    "multiplicity": "Holm across 6 primary tests"
+  },
+  "verified_worker_shards": 192,
+  "weighting": "one observation per unique episode per arm; 128 hard and 128 easy"
+}

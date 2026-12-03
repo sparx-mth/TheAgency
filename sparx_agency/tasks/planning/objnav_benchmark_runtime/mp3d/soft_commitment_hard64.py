@@ -104,6 +104,10 @@ def comparable(cfg, arm, fingerprint):
 
 
 def report(root, spec):
+    n = spec.get('episode_count', 64)
+    if (len(spec['ids']) != n or len(set(spec['ids'])) != n or
+            [i for shard in spec['shards'] for i in shard] != spec['ids']):
+        raise ValueError('incomplete or duplicate frozen cohort')
     admission = read(root/'admission.json')
     data = {a: {} for a in ARMS}
     for j, ids in enumerate(spec['shards']):
@@ -127,13 +131,13 @@ def report(root, spec):
                     data[arm][i] = measurements(row); got.append(i)
             if got != ids:
                 raise ValueError(f'missing or reordered starts: {dest}')
-    table = ['# MP3D hard-64: controlled frontier commitment', '',
+    table = [f"# MP3D {spec.get('cohort_name', 'hard-64')}: controlled frontier commitment", '',
              f'Ideal GT boxes and masks, seed 17, `{TAG}`, RTX 4090. All rows as run; agent errors count as failures.', '',
              '| Arm | SR | Mean SPL | Mean actions | VLM calls | Mid-route RPT* replans | Timeouts | Failed STOPs | Errors | VLM failures |',
              '|---|---:|---:|---:|---:|---:|---:|---:|---:|---:|']
     for arm in ARMS:
         rows = list(data[arm].values())
-        if len(rows) != 64 or not sum(r['vlm_calls'] for r in rows):
+        if len(rows) != n or not sum(r['vlm_calls'] for r in rows):
             raise ValueError('incomplete or no measured VLM requests: '+arm)
         table.append('| '+' | '.join(map(str, [arm, *totals(rows)]))+' |')
     pairs = [dict(episode_id=i, target=spec['targets'][i], **{a+'_'+k: v for a in ARMS for k,v in data[a][i].items()})
@@ -166,6 +170,8 @@ def evaluate(root, spec):
     if jobs:
         with (root/'ollama.log').open('ab', buffering=0) as log, rt.private_server(src, TAG, environment(src), log) as server:
             digest = rt.tag_digest(TAG)
+            if digest != spec.get('served_digest', digest):
+                raise ValueError('served model differs from the original cohort')
             previous = root/'admission.json'
             if previous.exists() and read(previous)['model']['digest'] != digest:
                 raise ValueError('different served model on resume')

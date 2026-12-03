@@ -9,6 +9,8 @@ future-you, not for a commit log.
 - Visual ObjectNav follows only live frontier IDs, re-aims a shifted standing cell, and can retire a measured, visible far-side strip from up to 2 m away.
 - Frontier legs again check progress and cross-track error. Nearby new bids can trigger a hysteretic RPT* switch, and an exhausted geometric fallback no longer issues a false search STOP.
 - [MP3D hard-64 8B comparison](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_soft_commitment_hard64_qwen3vl8b_ideal_gt/comparison.md): on matched GT inputs, baseline/rigid/soft solved 24/26/22 of 64 at mean SPL 0.1580/0.1778/0.1385. Soft used fewer VLM calls than baseline but regressed on both primary metrics.
+- [Disjoint hard-64 replication and pooled hard-128](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_soft_commitment_hard128_qwen3vl8b_ideal_gt/comparison.md): baseline/rigid/soft solved 37/34/38 new starts and 61/60/60 overall. No pooled pairwise SR or SPL difference was statistically significant.
+- [MP3D easy-128](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_soft_commitment_easy128_qwen3vl8b_ideal_gt/comparison.md): on fresh short-geodesic starts disjoint from hard-128, rigid won the cost tie-break (773 VLM calls, 6 mid-route replans), with no significant pairwise SR or SPL difference.
 
 ### Changed (2026-11-30, visual ObjectNav frontier lifecycle)
 - Visual `rpt` tracks the original free/unknown edge, retires it on physical discovery or arrival, and can replace a weak probability on better evidence before reordering. `frontier_lifecycle.mode` exposes the anchor-only and legacy ablations; `rpt_room_llm` keeps its own opening registry.
