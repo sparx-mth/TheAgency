@@ -51,11 +51,15 @@ The diagram above and the score-once measurements below describe the historical 
   Set `frontier_lifecycle.view_cap` to `2` for the two-view ablation: the cap applies even to the first
   submission, a one-view bid can still grow to two, and no subsequent third-view request is made. The
   cap within `three_view` defaults to three.
-* A leg follows a **live ID**. Loss of that ID releases the path and tour immediately, not the score;
+* `frontier_lifecycle.commitment` defaults to **`rigid`** (`f8535f2b`), independently of the scoring
+  mode. Keep the chosen standing point while its path is safe, even if its cluster disappears from
+  the current extraction. Defer new scores and tour solves until handoff; repair an obstruction before
+  switching targets. Object closing can preempt the leg. An exhausted geometric fallback issues STOP.
+* With **`softened`** (`87e3cf06`), a leg follows a **live ID**. Loss of that ID releases the path and tour immediately, not the score;
   a shift of the standing cell on the same ID re-aims A*. Keep collision, cross-track and progress
   checks active, and back off a stalled ID temporarily rather than declaring it discovered.
   Reaching or revealing the frontier ends the leg. Object closing takes over without scoring frontiers.
-* The scan and handoffs may score. During transit, check for previously unpriced nearby alternatives
+* The scan and handoffs may score. Only in `softened`, check during transit for previously unpriced nearby alternatives
   at most every four actions. Measure nearness on the observed traversable map (default 3 m). A bid
   must beat the incumbent's probability per remaining metre by more than 20% to request a fresh tour;
   switch only if RPT* itself ranks a qualifying challenger first and A* can reach it. A geometric
@@ -74,7 +78,7 @@ The diagram above and the score-once measurements below describe the historical 
   part keeps its own fixed member representative for association. Matching uses birth-face overlap on the same
   side of an edge. A shallow advance within the still-unknown strip may match; a chain of last-goal matches cannot.
 * Arrival at the fixed anchor across clear floor, or direct mapping of all its adjacent unknown and ≥75% of the
-  local strip, retires the ID **before** matching. Within 2 m, isolated depth holes are tolerated when
+  local strip, retires the ID **before** matching. Only in `softened`, within 2 m, isolated depth holes are tolerated when
   ≥75% of both adjacent cells and strip are measured **free** and there are clear observed-floor rays
   to the anchor and into the strip. Proximity alone never widens the arrival radius. Unknown left along a distant flank does not keep a discovered
   threshold alive. A wall seals an edge. A guard mask, settled unknown, loss of a route,

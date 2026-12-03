@@ -37,7 +37,7 @@ class LifecycleSettings:
     challenge_range_m: float = 3.0
     challenge_interval_steps: int = 4
     challenge_margin: float = 0.20  # relative improvement in probability per metre before asking RPT*
-    commitment: str = "softened"
+    commitment: str = "rigid"
 
     def __post_init__(self):
         if self.commitment not in ("rigid", "softened"):
