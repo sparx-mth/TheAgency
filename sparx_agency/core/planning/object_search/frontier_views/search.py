@@ -8,6 +8,7 @@ import time
 from sparx_agency.core.planning.exploration.room_costs import build_instance
 from sparx_agency.core.planning.exploration.frontier_ranking import accessible_frontiers
 from sparx_agency.core.planning.exploration.room_search_policy import RoomCandidate
+from sparx_agency.core.planning.exploration.rpt_room_solver import RPT_STAR
 from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings, frontier_nodes
 from sparx_agency.core.planning.object_search.frontier_views.registry import AnchoredRegistry
 from sparx_agency.core.planning.object_search.frontier_views.score_ledger import BLOCKED, SCORED, ScoreLedger
@@ -38,6 +39,10 @@ class FrontierSearch:
         self.target = None
         self.order = []
         self.order_bids = {}
+        self.reviewed = set()        # scored alternatives already compared for this leg
+        self.review_after = 0
+        self.retry_after = {}       # temporary ID-specific stall backoff, not a discovery
+        self.challenge_stats = dict(solves=0, switches=0)
         self.calls = prior_calls
         self.inventory = None
         self.inventory_step = -1
@@ -92,12 +97,14 @@ class FrontierSearch:
                 self.partial_views.pop(i, None)
                 self._remove_from_order(i)
                 if self.current == i:
-                    self.release('frontier_' + t.reason, keep_order=True)
+                    self.release('frontier_' + t.reason, keep_order=t.reason == 'reached')
                 # Do not blacklist a disk: a successor inside it may already be visible.
             self.blocked_cells = self.registry.blocked_cells
         else:
             nodes = frontier_nodes(world, clusters, self.registry, p.mapping.floor_id)
         self.nodes = {n.node_id: n for n in nodes}
+        if self.current is not None and self.current not in self.nodes:
+            self.release('frontier_missing')  # keep its evidence: absence alone is not retirement
         self.ledger.observe(obs.step, self.nodes)
         if not self.anchored:
             self.blocked_cells = {c for n in nodes if self.ledger.nodes[n.node_id].state == BLOCKED for c in n.goal_cells}
@@ -191,13 +198,65 @@ class FrontierSearch:
                                   for k, v in record.items()})
         return list(order)
 
+    def _candidates(self, obs, world):
+        return {n.node_id: n for n in self.policy.sweep.admissible(obs, world, self.nodes.values())
+                if self.ledger.nodes[n.node_id].visited_step is None and self.ledger.nodes[n.node_id].state != BLOCKED
+                and obs.step >= self.retry_after.get(n.node_id, 0)}
+
+    def _challenge(self, obs, world, live):
+        """A new nearby bid can request a solve, not order a turn. Require RPT* to agree."""
+        if self.inventory is None or obs.step < self.review_after:
+            return None
+        settings = self.policy.settings.frontier_lifecycle
+        self.review_after = obs.step + settings.challenge_interval_steps
+        distance = self.inventory.distance_m
+        candidates = self._candidates(obs, world)
+        nearby = {i for i, n in candidates.items() if i != live.node_id and i not in self.reviewed
+                  and distance[n.cell[1], n.cell[0]] <= settings.challenge_range_m}
+        if not nearby:
+            return None
+        pending = nearby - self.scores.keys()
+        if pending:
+            self.score(obs, world, pending)
+        answered = nearby & self.scores.keys()
+        self.reviewed.update(answered)
+
+        def value(n):
+            metres = max(self.policy.episode.action_spec.forward_step_m, distance[n.cell[1], n.cell[0]])
+            return settings.routing_probability(self.scores[n.node_id]) / metres
+
+        threshold = value(live) * (1 + settings.challenge_margin)
+        better = {i for i in answered if value(candidates[i]) > threshold}
+        if better:
+            candidates[live.node_id] = live
+            bids = {i: self.scores.get(i) for i in candidates}
+            order = self._order(obs, world, {i: n for i, n in candidates.items() if i in self.scores})
+            # A vetoed solve must not leave the previous solver's suffix in the diagnostics/cache.
+            self.order = []
+            if order:
+                self.challenge_stats['solves'] += 1
+            if order and self.policy.solver.last.source == RPT_STAR and order[0] in better:
+                self.order, self.order_bids = order, bids
+                command = self._drive(obs, world, candidates[order[0]])
+                if command is not None:
+                    self.challenge_stats['switches'] += 1
+                    return command
+                self.order = []
+        return None
+
     def _continue_leg(self, obs, world):
-        """Return the committed command or the ID that A* could no longer reach."""
+        """Return the live committed command or an ID not to retry on this decision."""
         p = self.policy
         i = self.current
         if i is None:
             return None, None
-        if p.route_memory.kind == 'frontier/%d' % i and p.route_memory.arrived(obs):
+        live = self.nodes.get(i)
+        if live is None:  # includes a failed frontier observation
+            self.release('frontier_missing')
+            return None, i
+        if live.cell != self.target.cell and p.route_memory.kind == 'frontier/%d' % i:
+            p.route_memory.clear('frontier_goal_shifted')  # re-aim A*, not the tour; never declare arrival at the old goal
+        elif p.route_memory.kind == 'frontier/%d' % i and p.route_memory.arrived(obs):
             self.ledger.mark_visited(i, obs.step)
         if self.ledger.nodes[i].visited_step is not None:
             self.release('frontier_reached', keep_order=True)
@@ -206,14 +265,13 @@ class FrontierSearch:
         if p.route_memory.cleared == 'forward_blocked' and self.target.xy in p._visited_frontiers:
             self.release('frontier_repeatedly_blocked')
             return None, i
-        # A transiently absent cluster is not a revealed cluster. Try its pinned stance first;
-        # only if blocked, try a still-reachable stance belonging to that same tracked ID.
-        command = self._drive(obs, world, self.target)
-        live = self.nodes.get(i)
-        if command is None and live is not None and live.xy != self.target.xy:
+        command = self._challenge(obs, world, live)
+        if command is None:
             command = self._drive(obs, world, live)
         if command is not None:
             return command, None
+        if p.route_memory.cleared == 'no_progress':
+            self.retry_after[i] = obs.step + p.route_settings.progress_timeout_steps
         self.release('frontier_unreachable')
         return None, i
 
@@ -222,9 +280,8 @@ class FrontierSearch:
         command, failed = self._continue_leg(obs, world)
         if command is not None:
             return command
-        candidates = {n.node_id: n for n in self.policy.sweep.admissible(obs, world, self.nodes.values())
-                      if n.node_id != failed and self.ledger.nodes[n.node_id].visited_step is None
-                      and self.ledger.nodes[n.node_id].state != BLOCKED}
+        candidates = self._candidates(obs, world)
+        candidates.pop(failed, None)
         bids = {i: self.scores.get(i) for i in candidates}
         if not self.order or bids != self.order_bids:
             self.score(obs, world, candidates)
@@ -247,9 +304,12 @@ class FrontierSearch:
     def _drive(self, obs, world, node):
         p, i = self.policy, node.node_id
         kind = "frontier/%d" % i
-        command = p._navigate(obs, world, node.xy, kind, exact_goal=True, retire=False, keep_safe_path=True)
+        command = p._navigate(obs, world, node.xy, kind, exact_goal=True, retire=False)
         if command is None:
             return None
+        if self.current != i:
+            self.reviewed = {j for j, bid in self.order_bids.items() if bid is not None}
+            self.review_after = obs.step + p.settings.frontier_lifecycle.challenge_interval_steps
         self.target = node
         info = dict(command.info, frontier_id=i, frontier_goal=node.xy, probability=self.scores[i])
         if p.settings.frontier_lifecycle.route_probability_floor:
@@ -259,4 +319,5 @@ class FrontierSearch:
     def diagnostics(self):
         """No pixels in the recording: the exact input frames are named in the ledger."""
         return {"calls": self.calls, "counts": self.ledger.counts(), "current": self.current,
+                "transit_challenges": dict(self.challenge_stats),
                 "nodes": {i: dict(asdict(r), probability=self.scores.get(i)) for i, r in self.ledger.nodes.items()}}

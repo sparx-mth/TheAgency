@@ -131,6 +131,27 @@ nonterminal search command with neither a frontier ID nor waypoints, outside the
 target closing. Both are counts, not percentages of steps. VLM calls are attempts, and SR, SPL and
 steps are averaged per episode. No world-frame action recording or answer replay is required.
 
+**Soft commitment (RTX 4090, Qwen3-VL 8B).** From the repository root, use the Habitat interpreter:
+
+```bash
+~/miniconda3/envs/objnav-habitat/bin/python -u -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.soft_commitment_hard64
+```
+
+This is a new, three-arm closed-loop trial. Both historical policies (`5f4ffa3d`, `f8535f2b`) are
+executed again, not imported from the 3B table. It freezes the tested working Python sources, fixes
+the ordered IDs and targets against the published pairs, uses exact visible-instance boxes/masks and
+seed 17, and shares one private `qwen3-vl:8b-instruct` server across concurrent scene-local shards.
+Worker admission uses concurrent image probes and the workstation's RAM/VRAM headroom. It neither
+downloads weights nor uses answer replay. Repeat the command to resume the same frozen experiment;
+use `--root` with a **new empty directory** to evaluate a different policy. Under
+`runs/mp3d_soft_commitment_hard64_qwen3vl8b_ideal_gt/`, `experiment.json` pins the inputs and
+`admission.json` records actual GPU admission. The per-shard `progress.json` and `episodes.jsonl`
+survive interruption. `--report` publishes `episodes.csv` and `comparison.md` only for complete,
+matched arms, keeping failed STOPs, timeouts, and agent exceptions separate.
+[Completed 8B comparison](results/mp3d_soft_commitment_hard64_qwen3vl8b_ideal_gt/comparison.md) and
+[episode triples](results/mp3d_soft_commitment_hard64_qwen3vl8b_ideal_gt/episodes.csv): baseline 24/64,
+rigid 26/64, soft 22/64. Rigid also had the highest mean SPL; the softened behavior is not a measured improvement.
+
 From the repository root on the MP3D workstation, run `.venv/bin/python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.frontier_paired runs/mp3d_anchor_paired64_final_20261130`.
 It uses the scene survey, eight eligible scenes, eight distance strata per scene, seed 17, and minimum start distance 3 m.
 The immutable reference is `3b3e315a` (not the older four-model study); `ids.json` and `experiment.json` freeze the

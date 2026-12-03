@@ -66,6 +66,26 @@ class MotionAudit(PolicyProbe):
         return dict(super().episode_info(), route_audit=dict(mid_route=self.mid_route, no_target=self.no_target))
 
 
+def freeze_working_python(repo, after, head):
+    checkout(repo, after, head)
+    changed = subprocess.check_output(['git', 'ls-files', '-mo', '-z', '--exclude-standard', '--', 'sparx_agency'],
+                                      cwd=repo).split(b'\0')
+    for path in {Path(os.fsdecode(f)) for f in changed if f.endswith(b'.py')}:
+        if (repo/path).is_file():
+            (after/path).parent.mkdir(parents=True, exist_ok=True)
+            shutil.copyfile(repo/path, after/path)
+        else:
+            (after/path).unlink()
+    # Match the same input set the overlay uses. This workstation has an ignored, unrelated
+    # 4,000+ file venv nested under localization; it is not part of any policy checkout.
+    listed = subprocess.check_output(['git', 'ls-files', '-co', '-z', '--exclude-standard', '--', 'sparx_agency'],
+                                     cwd=repo).split(b'\0')
+    expected = {Path(os.fsdecode(f)) for f in listed if f.endswith(b'.py') and (repo/os.fsdecode(f)).is_file()}
+    actual = {p.relative_to(after) for p in (after/'sparx_agency').rglob('*.py')}
+    if expected != actual or any((repo/p).read_bytes() != (after/p).read_bytes() for p in expected):
+        raise ValueError('candidate snapshot differs from the working policy')
+
+
 def prepare(root, reference, *, ideal_gt=False):
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.hard400_plan import REPO
     reference = reference.resolve()
@@ -95,17 +115,7 @@ def prepare(root, reference, *, ideal_gt=False):
         head = subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip()
         checkout(REPO, root/'src-before', BEFORE)
         after = root/'src-candidate'
-        checkout(REPO, after, head)
-        changed = subprocess.check_output(['git', 'ls-files', '-mo', '-z', '--exclude-standard', '--', 'sparx_agency'],
-                                          cwd=REPO).split(b'\0')
-        for path in {Path(os.fsdecode(f)) for f in changed if f.endswith(b'.py')}:
-            if (REPO/path).is_file():
-                (after/path).parent.mkdir(parents=True, exist_ok=True)
-                shutil.copyfile(REPO/path, after/path)
-            else:
-                (after/path).unlink()
-        if source_fingerprint(after/'sparx_agency') != source_fingerprint(REPO/'sparx_agency'):
-            raise ValueError('candidate snapshot differs from the working policy')
+        freeze_working_python(REPO, after, head)
         save(root/'anchor.json', {'frontier_lifecycle': {'mode': 'anchor'}})
         save(manifest, dict(ids=ids, admission=adm, llm=llm, ideal_gt=gt, before=BEFORE, after_head=head,
                             sources={a: source_fingerprint(root/('src-'+a)/'sparx_agency') for a in ARMS}))
@@ -126,12 +136,13 @@ def detector_check():
     return identity
 
 
-def check_arm(cfg, spec):
+def check_arm(cfg, spec, *, llm_fields=None):
     method = cfg['method']
+    llm = method['llm'] if llm_fields is None else {k: method['llm'].get(k) for k in llm_fields}
     if (cfg['selected_episode_ids'] != spec['ids'] or cfg['seed'] != 17 or not cfg['starts_validated']
             or cfg['excluded_unreachable_episode_ids']
             or method['pipeline_variant'] != 'rpt' or method['frontier_search']['lifecycle']['mode'] != 'anchor'
-            or method['llm_identity']['digest'] != spec['admission']['model']['digest'] or method['llm'] != spec['llm']
+            or method['llm_identity']['digest'] != spec['admission']['model']['digest'] or llm != spec['llm']
             or method.get('llm_answers') or cfg['recording']['enabled']):
         raise ValueError('not a matched live, score-once VLM run')
     gt = spec.get('ideal_gt')
@@ -149,33 +160,48 @@ def check_arm(cfg, spec):
 
 
 def measured_worker(root, arm):
-    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.report import write_report
     spec = read(root/'commitment_study.json')
-    ids = spec['ids']
-    if source_fingerprint() != spec['sources'][arm]:
+    sensors = (['--perception', run.PERCEPTION_GROUND_TRUTH, '--segmentation'] if spec.get('ideal_gt') is not None else
+               ['--standard-inputs', '--perception', 'service', '--detector-backend', run.STANDARD_DETECTOR])
+    return audited_run(root/arm, spec['ids'], spec['sources'][arm], root/'anchor.json', sensors + ['--software-render'],
+                       lambda cfg: check_arm(cfg, spec))
+
+
+def audited_run(dest, ids, fingerprint, profile, options, validate):
+    """One measured worker. Import the policy from its own frozen tree, not the observer's tree."""
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.report import write_report
+    if source_fingerprint() != fingerprint:
         raise ValueError('worker did not import the frozen arm')
 
     def observed(args):
         env, policy, mapper, cfg, issues = run.prepare(args)
         if not issues:
             try:
-                check_arm(cfg, spec)
+                validate(cfg)
             except ValueError as exc:
                 issues.append(str(exc))
         return env, MotionAudit(policy) if not issues else policy, mapper, cfg, issues
 
     data = Path.home()/'datasets'
-    sensors = (['--perception', run.PERCEPTION_GROUND_TRUTH, '--segmentation'] if spec.get('ideal_gt') is not None else
-               ['--standard-inputs', '--perception', 'service', '--detector-backend', run.STANDARD_DETECTOR])
-    args = [*sensors, '--agent', 'rpt', '--seed', '17', '--software-render', '--validate-starts',
+    args = [*options, '--agent', 'rpt', '--seed', '17', '--validate-starts',
             '--episodes-dir', str(data/'objectnav/mp3d/v1/val'), '--scenes-dir', str(data/'scene_datasets'),
-            '--policy-config', str(root/'anchor.json'), '--output', str(root/arm),
+            '--policy-config', str(profile), '--output', str(dest),
             '--scenes', *sorted({i.split('/')[0] for i in ids}), '--episode-ids', *ids]
-    if (root/arm/'run.json').is_file():
+    if (dest/'run.json').is_file():
         args.append('--resume')
     return run.run_main(args, benchmark='mp3d', parser=run.parser, label_mapper=run.mp3d_label_mapper,
                         protocol_for=run.protocol_for, prepare=observed, write_report=write_report,
                         expected_episode_ids=ids)
+
+
+def gpu_shard(root, arm, index):
+    spec = read(root/'experiment.json')
+    ids = spec['shards'][int(index)]
+    controls = dict(spec, ids=ids, admission=read(root/'admission.json'), ideal_gt={})
+    dest = root/arm/ids[0].split('/')[0]/f'shard_{int(index):02d}'
+    return audited_run(dest, ids, spec['sources'][arm], root/'anchor.json',
+                       ['--allow-shared-gpu', '--perception', run.PERCEPTION_GROUND_TRUTH, '--segmentation'],
+                       lambda cfg: check_arm(cfg, controls, llm_fields=spec['llm']))
 
 
 def summarize(rows, ids):
@@ -242,6 +268,7 @@ if __name__ == '__main__':
     group.add_argument('--prepare-from', type=Path)
     group.add_argument('--check-detector', action='store_true')
     group.add_argument('--worker', choices=ARMS)
+    group.add_argument('--gpu-shard', nargs=2, metavar=('ARM', 'INDEX'))
     opts = parser.parse_args()
     if opts.prepare_from:
         prepare(opts.output.resolve(), opts.prepare_from, ideal_gt=opts.ideal_gt)
@@ -251,5 +278,7 @@ if __name__ == '__main__':
         detector_check()
     elif opts.worker:
         raise SystemExit(measured_worker(opts.output.resolve(), opts.worker))
+    elif opts.gpu_shard:
+        raise SystemExit(gpu_shard(opts.output.resolve(), *opts.gpu_shard))
     else:
         run_pair(opts.output.resolve())

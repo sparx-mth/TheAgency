@@ -33,6 +33,10 @@ class LifecycleSettings:
     max_upgrade_attempts: int = 2
     route_probability_floor: float = 0.0
     view_cap: int = VIEW_TARGET
+    discovery_range_m: float = 2.0
+    challenge_range_m: float = 3.0
+    challenge_interval_steps: int = 4
+    challenge_margin: float = 0.20  # relative improvement in probability per metre before asking RPT*
 
     def __post_init__(self):
         if self.mode not in ("legacy", "anchor", "upgrade", "three_view"):
@@ -43,6 +47,12 @@ class LifecycleSettings:
             raise ValueError("view_cap is only configurable for cumulative three_view scoring")
         if not math.isfinite(self.strip_m) or self.strip_m <= 0:
             raise ValueError("strip_m must be positive and finite")
+        for key in ('discovery_range_m', 'challenge_range_m', 'challenge_margin'):
+            value = getattr(self, key)
+            if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
+                raise ValueError(f'{key} must be positive and finite')
+        if type(self.challenge_interval_steps) is not int or self.challenge_interval_steps < 1:
+            raise ValueError('challenge_interval_steps must be a positive integer')
         for key in ("discovered_share", "weak_score", "weak_through", "score_gain", "through_gain"):
             if not 0 < getattr(self, key) <= 1:
                 raise ValueError("%s must be in (0, 1]" % key)

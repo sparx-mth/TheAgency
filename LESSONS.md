@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-12-03 — An ignored virtual environment can look like thousands of missing policy sources
+
+**Symptom:** the 4090 hard-64 preflight refused the softened snapshot before the first episode. **Cause:** the working package contained an ignored venv below localization; the checkout correctly did not. **Fix:** compare the names and bytes of all tracked and nonignored untracked Python sources against the snapshot, then fingerprint the entire frozen package and verify it again in the worker. Don't copy workstation environments into a policy or waive the runtime hash check.
+
 ## 2026-11-30 — A fixed centroid alone does not give a visual frontier a stable lifetime
 
 **Symptom:** an unchanged two-part frontier disappeared on the next action, while an opening whose centre had been mapped stayed alive. **Cause:** the 1.5 m merge can group parts outside a single 1 m association radius, and unknown beside a long flank can outlive discovery of the central threshold. **Fix:** retain immutable constituent representatives for matching; test direct observations in the unknown-side strip at the birth anchor, not a whole-arc unknown count. Keep the route goal separate from the extracted seed when measuring drift. See `frontier_views/tests/test_anchor_topology.py`. Don't pool runs across a tracker correction.

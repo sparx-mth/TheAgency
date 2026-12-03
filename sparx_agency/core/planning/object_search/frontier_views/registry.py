@@ -91,6 +91,27 @@ class AnchoredRegistry:
         b = world.world_to_grid(*track.birth.anchor_xy)
         return world.in_bounds(*a) and line_of_sight_clear(not_free, *a, *b)
 
+    def _seen_through(self, track, raw, here, not_free):
+        """Tolerate isolated unknown pixels, but require a free ray into the *birth* strip.
+
+        The strip was unknown when the ID was born. A clear RGB bearing, a visit near a wall,
+        an inflated planning cell, or a sight-overlay vote alone is not a depth observation.
+        """
+        if math.dist(here, track.birth.anchor_xy) > self.lifecycle.discovery_range_m:
+            return False
+        share = self.lifecycle.discovered_share
+        if (1 - not_free.flat[track.adjacent].mean() < share or
+                1 - not_free.flat[track.strip].mean() < share):
+            return False
+        origin = raw.world_to_grid(*here)
+        anchor = raw.world_to_grid(*track.birth.anchor_xy)
+        if not raw.in_bounds(*origin) or not line_of_sight_clear(not_free, *origin, *anchor):
+            return False
+        far = np.setdiff1d(track.strip, track.adjacent, assume_unique=True)
+        cells = far if far.size else track.adjacent
+        yy, xx = np.divmod(cells[~not_free.flat[cells]], raw.grid.shape[1])
+        return any(line_of_sight_clear(not_free, *origin, int(x), int(y)) for x, y in zip(xx, yy))
+
     def update(self, world, clusters, floor_id, step, here, arrival, *, settled=None, observed=None, distances=None):
         self.retirements, self.blocked_cells = [], set()
         if floor_id not in self.floors:
@@ -103,6 +124,7 @@ class AnchoredRegistry:
         if settled is not None:
             dark &= ~settled
         not_free = world.grid != world.values.free
+        raw_not_free = not_free if raw is world else ~free
         floor.free_since[~free] = -1
         floor.free_since[free & (floor.free_since < 0)] = step
 
@@ -114,6 +136,8 @@ class AnchoredRegistry:
             elif (not unknown.flat[track.adjacent].any() and
                   1.0 - unknown.flat[track.strip].mean() >= self.lifecycle.discovered_share):
                 self._retire(floor, track, step, "discovered" if free.flat[track.adjacent].any() else "sealed")
+            elif self._seen_through(track, raw, here, raw_not_free):
+                self._retire(floor, track, step, 'discovered')
 
         # Remove residual cells BEFORE the spatial merge; a successor 30 cm further on is not a banned place.
         parts, w = [], dark.shape[1]
