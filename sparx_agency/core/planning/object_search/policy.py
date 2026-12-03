@@ -623,7 +623,8 @@ class _ObservedSearchPolicy:
         grid[clear] = world.values.free
         return OccupancyGrid2D(grid, world.params, values=world.values)
 
-    def _navigate(self, observation, world, goal, kind, final_yaw=None, planner=None, retire=True, exact_goal=False):
+    def _navigate(self, observation, world, goal, kind, final_yaw=None, planner=None, retire=True, exact_goal=False,
+                  keep_safe_path=False):
         """A follow command along a committed route to ``goal``, or None when the planner has none.
 
         ``exact_goal`` asks the planner not to move the goal (``PlanRequest.options``): the route ends on the
@@ -645,7 +646,7 @@ class _ObservedSearchPolicy:
             self.route_memory.clear("goal off the spawn floor")
             self._route = self._goal = None
             return None
-        if not self.route_memory.reusable(observation, world, planner, goal, kind):
+        if not self.route_memory.reusable(observation, world, planner, goal, kind, keep_safe_path=keep_safe_path):
             if self.route_memory.reason == "no_progress":
                 if retiring:
                     self._visited_frontiers.append(tuple(goal))
@@ -822,9 +823,10 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         command = self.frontiers.plan(observation, world)
         if command is not None:
             return command
-        # A hold describes this observation, not the rest of the episode. A turn can expose a
-        # new edge or give a pending node its first usable photo. Only target closing claims STOP.
-        return self.fallback.plan(observation, world, reason="no reachable unvisited VLM-scored frontier")
+        command = self.fallback.plan(observation, world, reason="no reachable unvisited VLM-scored frontier")
+        if not self.settings.frontier_lifecycle.softened and command.info.get("kind") == "fallback_hold":
+            return NavigationCommand.stop_here(dict(command.info, kind="exploration_exhausted"))
+        return command
 
     def filter_action(self, observation, action):
         # Direct closing/inspection steps do not always have an A* path. The measured

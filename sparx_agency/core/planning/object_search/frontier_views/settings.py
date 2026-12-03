@@ -37,8 +37,11 @@ class LifecycleSettings:
     challenge_range_m: float = 3.0
     challenge_interval_steps: int = 4
     challenge_margin: float = 0.20  # relative improvement in probability per metre before asking RPT*
+    commitment: str = "softened"
 
     def __post_init__(self):
+        if self.commitment not in ("rigid", "softened"):
+            raise ValueError("unknown frontier commitment: %r" % self.commitment)
         if self.mode not in ("legacy", "anchor", "upgrade", "three_view"):
             raise ValueError("unknown visual frontier lifecycle: %r" % self.mode)
         if type(self.view_cap) is not int or not 1 <= self.view_cap <= VIEW_TARGET:
@@ -63,6 +66,10 @@ class LifecycleSettings:
         if (isinstance(self.route_probability_floor, bool) or not 0 <= self.route_probability_floor < 1
                 or (self.mode == 'legacy' and self.route_probability_floor != 0)):
             raise ValueError('route_probability_floor must be in [0, 1) and zero for the pristine legacy ablation')
+
+    @property
+    def softened(self) -> bool:
+        return self.commitment == "softened"
 
     def routing_probability(self, raw):
         """Only for a scored candidate; never create a prior for a pending or retired opening."""
