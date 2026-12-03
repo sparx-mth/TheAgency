@@ -27,6 +27,7 @@ class FrontierSearch:
         self.policy = policy
         self.first_frame = first_frame
         lifecycle = policy.settings.frontier_lifecycle
+        self.softened = lifecycle.softened
         self.anchored = lifecycle.mode != 'legacy'
         self.registry = AnchoredRegistry(lifecycle, first_id) if self.anchored else NodeSettings().registry()
         self.ledger = ScoreLedger(lifecycle=lifecycle)
@@ -97,13 +98,13 @@ class FrontierSearch:
                 self.partial_views.pop(i, None)
                 self._remove_from_order(i)
                 if self.current == i:
-                    self.release('frontier_' + t.reason, keep_order=t.reason == 'reached')
+                    self.release('frontier_' + t.reason, keep_order=not self.softened or t.reason == 'reached')
                 # Do not blacklist a disk: a successor inside it may already be visible.
             self.blocked_cells = self.registry.blocked_cells
         else:
             nodes = frontier_nodes(world, clusters, self.registry, p.mapping.floor_id)
         self.nodes = {n.node_id: n for n in nodes}
-        if self.current is not None and self.current not in self.nodes:
+        if self.softened and self.current is not None and self.current not in self.nodes:
             self.release('frontier_missing')  # keep its evidence: absence alone is not retirement
         self.ledger.observe(obs.step, self.nodes)
         if not self.anchored:
@@ -245,16 +246,16 @@ class FrontierSearch:
         return None
 
     def _continue_leg(self, obs, world):
-        """Return the live committed command or an ID not to retry on this decision."""
+        """Return the committed command or an ID not to retry on this decision."""
         p = self.policy
         i = self.current
         if i is None:
             return None, None
         live = self.nodes.get(i)
-        if live is None:  # includes a failed frontier observation
+        if self.softened and live is None:  # includes a failed frontier observation
             self.release('frontier_missing')
             return None, i
-        if live.cell != self.target.cell and p.route_memory.kind == 'frontier/%d' % i:
+        if self.softened and live.cell != self.target.cell and p.route_memory.kind == 'frontier/%d' % i:
             p.route_memory.clear('frontier_goal_shifted')  # re-aim A*, not the tour; never declare arrival at the old goal
         elif p.route_memory.kind == 'frontier/%d' % i and p.route_memory.arrived(obs):
             self.ledger.mark_visited(i, obs.step)
@@ -265,12 +266,17 @@ class FrontierSearch:
         if p.route_memory.cleared == 'forward_blocked' and self.target.xy in p._visited_frontiers:
             self.release('frontier_repeatedly_blocked')
             return None, i
-        command = self._challenge(obs, world, live)
-        if command is None:
-            command = self._drive(obs, world, live)
+        if self.softened:
+            command = self._challenge(obs, world, live)
+            if command is None:
+                command = self._drive(obs, world, live)
+        else:
+            command = self._drive(obs, world, self.target)
+            if command is None and live is not None and live.xy != self.target.xy:
+                command = self._drive(obs, world, live)
         if command is not None:
             return command, None
-        if p.route_memory.cleared == 'no_progress':
+        if self.softened and p.route_memory.cleared == 'no_progress':
             self.retry_after[i] = obs.step + p.route_settings.progress_timeout_steps
         self.release('frontier_unreachable')
         return None, i
@@ -304,10 +310,10 @@ class FrontierSearch:
     def _drive(self, obs, world, node):
         p, i = self.policy, node.node_id
         kind = "frontier/%d" % i
-        command = p._navigate(obs, world, node.xy, kind, exact_goal=True, retire=False)
+        command = p._navigate(obs, world, node.xy, kind, exact_goal=True, retire=False, keep_safe_path=not self.softened)
         if command is None:
             return None
-        if self.current != i:
+        if self.softened and self.current != i:
             self.reviewed = {j for j, bid in self.order_bids.items() if bid is not None}
             self.review_after = obs.step + p.settings.frontier_lifecycle.challenge_interval_steps
         self.target = node

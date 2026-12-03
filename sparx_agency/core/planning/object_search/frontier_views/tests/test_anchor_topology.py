@@ -82,15 +82,16 @@ def test_revealing_the_original_threshold_retires_it_even_if_its_long_flanks_sti
     assert now and all(n.node_id != old.node_id for n in now)
 
 
+@pytest.mark.parametrize('commitment', ['rigid', 'softened'])
 @pytest.mark.parametrize('distance,occluded,depth,retires', [
     (1., False, True, True), (2., False, True, True), (2.5, False, True, False),
     (1.5, True, True, False), (1.5, False, False, False),
 ])
-def test_early_discovery_needs_measured_strip_and_clear_ray(distance, occluded, depth, retires):
+def test_early_discovery_needs_measured_strip_and_clear_ray(commitment, distance, occluded, depth, retires):
     plan = Plan().free(0, -1.5, 4, 1.5)
     rows, cols = plan.cells(3.9, -1.5, 4, 1.5)
     c = FrontierCluster(len(rows), (int(cols[len(rows)//2]), int(rows[len(rows)//2])), rows, cols)
-    reg = AnchoredRegistry(LifecycleSettings())
+    reg = AnchoredRegistry(LifecycleSettings(commitment=commitment))
     old, = reg.update(plan.world(), [c], 0, 0, (1, 0), .35)
     track = reg.by_id[old.node_id]
     x, y = old.anchor_xy
@@ -104,6 +105,6 @@ def test_early_discovery_needs_measured_strip_and_clear_ray(distance, occluded, 
         gx, _ = observed.world_to_grid(x-distance/2, y)
         observed.grid[:, gx] = observed.values.occupied
     reg.update(planning, [], 0, 1, here, .35, observed=observed)
-    assert (track.reason == 'discovered') == retires
+    assert (track.reason == 'discovered') == (commitment == 'softened' and retires)
 
 

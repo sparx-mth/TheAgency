@@ -124,7 +124,7 @@ class AnchoredRegistry:
         if settled is not None:
             dark &= ~settled
         not_free = world.grid != world.values.free
-        raw_not_free = not_free if raw is world else ~free
+        raw_not_free = ~free if self.lifecycle.softened and raw is not world else not_free
         floor.free_since[~free] = -1
         floor.free_since[free & (floor.free_since < 0)] = step
 
@@ -136,7 +136,7 @@ class AnchoredRegistry:
             elif (not unknown.flat[track.adjacent].any() and
                   1.0 - unknown.flat[track.strip].mean() >= self.lifecycle.discovered_share):
                 self._retire(floor, track, step, "discovered" if free.flat[track.adjacent].any() else "sealed")
-            elif self._seen_through(track, raw, here, raw_not_free):
+            elif self.lifecycle.softened and self._seen_through(track, raw, here, raw_not_free):
                 self._retire(floor, track, step, 'discovered')
 
         # Remove residual cells BEFORE the spatial merge; a successor 30 cm further on is not a banned place.
