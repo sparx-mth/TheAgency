@@ -11,6 +11,12 @@ Format per entry:
 
 ---
 
+## 2026-12-06 — NVIDIA exit 18 is not an out-of-memory failure
+
+**Symptom:** the Gemma 26B MP3D arm stalled at 1,413 durable episodes. Every restart failed at the cold `nvidia-smi` probe, even with the ceiling reduced from three workers to one. **Cause:** Ubuntu updated the on-disk libraries to `580.196.07` while the live kernel module stayed at `580.178.04`; the exception contained `memory.total` in the *command*, not a memory allocation error.
+
+**Workaround:** verify the matching compute, GL and utilities packages against Ubuntu's signed snapshot index and extract them under the run root, without installing them. The external `full_val_driver.py` launcher propagates the matching libraries through the supervisor's clean child environments. Validate NVML, CUDA, real image inference and a newly committed Habitat episode before declaring recovery. Leave the normal host drivers and the frozen policy alone; a scheduled reboot to a coherent driver needs no library override. Don't delete journals, restart the desktop, or count the service's `active` state as evidence of simulation progress.
+
 ## 2026-12-03 — An ignored virtual environment can look like thousands of missing policy sources
 
 **Symptom:** the 4090 hard-64 preflight refused the softened snapshot before the first episode. **Cause:** the working package contained an ignored venv below localization; the checkout correctly did not. **Fix:** compare the names and bytes of all tracked and nonignored untracked Python sources against the snapshot, then fingerprint the entire frozen package and verify it again in the worker. Don't copy workstation environments into a policy or waive the runtime hash check.

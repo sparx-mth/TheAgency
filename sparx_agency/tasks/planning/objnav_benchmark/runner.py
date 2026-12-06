@@ -195,6 +195,7 @@ def run_benchmark(env: ObjNavEnv, agent: ObjNavAgent, *,
                   path_tolerance_m: Optional[float] = 1e-3,
                   kinematics: Optional[KinematicTolerance] = KinematicTolerance(),
                   progress: Optional[Callable[[int, int, EpisodeRecord], None]] = None,
+                  before_commit: Optional[Callable[[EpisodeRecord], None]] = None,
                   confidence: float = 0.95,
                   path_length_dimension: str = "3d",
                   path_length_epsilon_m: float = 0.0) -> BenchmarkSummary:
@@ -215,6 +216,8 @@ def run_benchmark(env: ObjNavEnv, agent: ObjNavAgent, *,
         path_tolerance_m: See run_episode.
         kinematics: See run_episode.
         progress: Called as (position, total, record) after a new episode.
+        before_commit: Finish required artifacts before committing a new score. An
+            exception leaves this ID unfinished. Not called for a reused record.
         confidence: Confidence-interval coverage, strictly between 0 and 1.
         path_length_dimension: See run_episode; defaults to 3-D travel.
         path_length_epsilon_m: See run_episode; defaults to zero.
@@ -238,6 +241,8 @@ def run_benchmark(env: ObjNavEnv, agent: ObjNavAgent, *,
         raise TypeError("logger must be a MetricsLogger or None, got %r" % type(logger).__name__)
     if progress is not None and not callable(progress):
         raise TypeError("progress must be callable or None, got %r" % (progress,))
+    if before_commit is not None and not callable(before_commit):
+        raise TypeError("before_commit must be callable or None")
     ids = requested_episode_ids(env, episode_ids)
     reusable = reusable_records(logger, ids, agent.name)
     expected = next(((r.benchmark, r.split) for r in reusable.values()), None)
@@ -251,6 +256,8 @@ def run_benchmark(env: ObjNavEnv, agent: ObjNavAgent, *,
                 path_tolerance_m=path_tolerance_m, kinematics=kinematics,
                 expected=expected, path_length_dimension=path_length_dimension,
                 path_length_epsilon_m=path_length_epsilon_m)
+            if before_commit is not None:
+                before_commit(record)
             if logger is not None:
                 logger.log(record)
             if progress is not None:

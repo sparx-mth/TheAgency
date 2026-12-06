@@ -98,13 +98,13 @@ def memory():
     return tuple(map(int, out.strip().split(",")))
 
 
-def admission(total, used, free, available_ram, cpus, requests):
+def admission(total, used, free, available_ram, cpus, requests, *, profile=PROFILE):
     """All limits apply simultaneously, including the shard pool's next-renderer gate."""
-    gpu = min(int(total * CAP) - used, free - RESERVE) // PROFILE.renderer_mib
-    host = int((available_ram - HOST_HEADROOM_MIB) // (PROFILE.worker_ram_gib * 1024))
+    gpu = min(int(total * CAP) - used, free - RESERVE) // profile.renderer_mib
+    host = int((available_ram - HOST_HEADROOM_MIB) // (profile.worker_ram_gib * 1024))
     jobs = min(gpu, host, cpus - 1, 4 * requests)  # no unbounded backlog behind one inference server
     if jobs < 1:
-        raise ValueError(f"no safe MP3D worker: GPU allows {gpu}, RAM allows {host}, {cpus} CPUs")
+        raise ValueError(f"no safe Habitat worker: GPU allows {gpu}, RAM allows {host}, {cpus} CPUs")
     return jobs
 
 
@@ -187,7 +187,7 @@ def resident_gpu_model(tag, digest, *, port=PORT):
     return model
 
 
-def warm_admission(src, tag, digest, env):
+def warm_admission(src, tag, digest, env, *, profile=PROFILE):
     """Prove full offload, sample through real image prefill and admit against peak, not idle VRAM."""
     peak, lowest = 0, float("inf")
     with managed([HAB, str(Path(__file__).resolve()), "--image-probe"], cwd=src, env=env) as probe:
@@ -204,7 +204,7 @@ def warm_admission(src, tag, digest, env):
             raise RuntimeError(f"{tag} failed the image probe (exit {probe.returncode})")
     model = resident_gpu_model(tag, digest)
     used_ram, total_ram = ram_sample()
-    jobs = admission(total, peak, lowest, total_ram - used_ram, len(os.sched_getaffinity(0)), slots(tag))
+    jobs = admission(total, peak, lowest, total_ram - used_ram, len(os.sched_getaffinity(0)), slots(tag), profile=profile)
     return {"model": model, "slots": slots(tag), "peak_used_mib": peak, "min_free_mib": lowest,
             "available_ram_mib": int(total_ram - used_ram), "admitted_jobs": jobs}
 

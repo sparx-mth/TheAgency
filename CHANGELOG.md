@@ -5,6 +5,9 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Added (2026-12-03, unattended ZSON validation)
+- [Eight-arm full validation](docs/progress/entries/054-zson-weekend-validation.md) runs each VLM on MP3D before the HM3D phase, verifying every official episode identity before advancing; opt-in durable log-only recording saves diagnostics before committing scores so an interrupted worker resumes at its first unfinished ID.
+
 ### Changed (2026-12-03, soft visual frontier commitment)
 - Visual ObjectNav follows only live frontier IDs, re-aims a shifted standing cell, and can retire a measured, visible far-side strip from up to 2 m away.
 - Frontier legs again check progress and cross-track error. Nearby new bids can trigger a hysteretic RPT* switch, and an exhausted geometric fallback no longer issues a false search STOP.

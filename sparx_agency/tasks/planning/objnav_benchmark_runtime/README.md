@@ -45,6 +45,17 @@ the agent has observed (`standing_points` in the run configuration; until
 `target_navmesh_projection`).
 This is an experimental multi-story algorithm, **not a claim of solved navigation**.
 
+## Active eight-arm ZSON validation (2026-12-03 workstation)
+
+`zson-weekend-20261203.service` is an enabled **user systemd service**, independent of the editor. It operates on a private checkout under `runs/zson_weekend_20261203/` (call this directory `ROOT`). The stable `681f3956` navigation core is unchanged. The four models run in the same order on MP3D v1 val and then HM3D v1 val; all eight arms are fresh. Ground-truth target/stair perception is a diagnostic upper bound. There are no videos, stills, historical score imports, external answer replay directories or remote inference calls.
+
+- **Monitor:** `systemctl --user status zson-weekend-20261203.service --no-pager` and `ROOT/status.json`. `ROOT/events.jsonl` and `ROOT/orchestrator.log` record transitions and failures. `ROOT/support/<arm>/jobs` is MP3D's live worker ceiling; `status.json`'s `workers_max` is the cold admission, and `<arm>/utilization.csv` records the actual worker count. A secondary, read-mostly admission service can add one worker after sustained headroom on a first attempt; it never loads a model or launches a simulator itself.
+- **Analyze:** `<arm>/<scene>/shard_*/episodes.jsonl` on MP3D, `<arm>/<scene>/episodes.jsonl` on HM3D. A row is the fsynced commit marker. Next to its journal, `recordings/<key>/` contains `episode.json`, `steps.jsonl`, `trajectory.csv`, map data, `metrics.json` and `evaluation.json`. `answers/<arm>/answers-*.jsonl` records episode-scoped VLM prompts, image digests, answers and inference timings. MP3D merged rows are **copies**; never add them to shard counts.
+- **Resume:** systemd restarts a failed service in the **same root** and cleans up its process tree. Lost in-flight episodes restart from their original spawn; committed IDs are not executed again. Torn final score appends are preserved separately and repaired before resuming. Normal policy failures stay in the denominator. Transport/allocator failures cannot commit a score in durable mode. Persistently unrepairable identity mismatches block rather than changing the experiment. After an intentional stop, `systemctl --user start zson-weekend-20261203.service` resumes it.
+- **Completion:** per-arm `verified_episodes.csv`, `verified.json` and `campaign_summary.json`; `ROOT/results.json` contains verified arms only. Only `ROOT/complete.json` signifies 8/8. The service definition and harness checksums are saved in `ROOT/control/`. See [progress entry 054](../../../../docs/progress/entries/054-zson-weekend-validation.md).
+
+If an unattended driver update leaves `nvidia-smi` reporting **driver/library version mismatch**, lowering worker counts cannot help. The service can invoke a copy of `full_val_driver.py` in `ROOT/control/` with `ROOT` and a directory of Ubuntu NVIDIA libraries verified against the signed package index for the **loaded** kernel module. It first probes the host normally, uses those libraries only on exit 18, and passes them to the private model server and renderer children. Once the host driver is coherent it uses the normal libraries automatically. Do not install the workaround into `ROOT/source/` during a run: even a new Python file there changes the frozen fingerprint.
+
 ## Full HM3D and MP3D validation on one RTX 4090
 
 By default these launchers run the visual `rpt` agent with YOLO-World, lean episode records and no video. They use
