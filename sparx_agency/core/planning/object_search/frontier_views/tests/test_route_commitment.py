@@ -21,6 +21,20 @@ def test_arrival_uses_the_order_suffix_without_new_questions_or_a_solve(monkeypa
     assert p.solver.calls == 1 and len(model.questions) == 2 and p._plan_calls == 2
 
 
+def test_call_at_arrival_invalidates_even_an_identical_bid_snapshot(monkeypatch):
+    p, ep, _ = two_gaps(monkeypatch, [.9, .1], map_size_m=30)
+    first = p.plan(frame(ep, 0, depth=np.nan))
+    head, tail = p.frontiers.order
+    assert first.info['frontier_id'] == head
+
+    def unchanged_reply(*args):
+        p.frontiers.calls += 1  # Same score (or a failed request): no bid changes.
+
+    monkeypatch.setattr(p.frontiers, 'score', unchanged_reply)
+    command = p.plan(frame(ep, 1, depth=np.nan, pose=pose(*first.info['frontier_goal'])))
+    assert command.info['frontier_id'] == tail and p.solver.calls == 2
+
+
 @pytest.mark.parametrize('commitment', [None, 'rigid', 'softened'])
 def test_missing_extraction_respects_commitment_and_target_takeover(monkeypatch, commitment):
     soft = commitment == 'softened'

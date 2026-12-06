@@ -96,9 +96,9 @@ class FrontierSearch:
                 self.ledger.retire(i, t.born, obs.step, t.reason)
                 self.scores.pop(i, None)
                 self.partial_views.pop(i, None)
-                self._remove_from_order(i)
                 if self.current == i:
-                    self.release('frontier_' + t.reason, keep_order=not self.softened or t.reason == 'reached')
+                    self._remove_from_order(i)
+                    self.release('frontier_' + t.reason, keep_order=t.reason == 'reached')
                 # Do not blacklist a disk: a successor inside it may already be visible.
             self.blocked_cells = self.registry.blocked_cells
         else:
@@ -288,13 +288,13 @@ class FrontierSearch:
             return command
         candidates = self._candidates(obs, world)
         candidates.pop(failed, None)
-        bids = {i: self.scores.get(i) for i in candidates}
-        if not self.order or bids != self.order_bids:
-            self.score(obs, world, candidates)
-            bids = {i: self.scores.get(i) for i in candidates}
+        calls_before = self.calls
+        self.score(obs, world, candidates)
+        remaining = {i: n for i, n in candidates.items() if i in self.scores}
+        bids = {i: self.scores[i] for i in remaining}
+        if self.calls != calls_before or bids != self.order_bids:
             self.order = []
         self.order_bids = bids
-        remaining = {i: n for i, n in candidates.items() if i in self.scores}
         while remaining:
             if not self.order:
                 self.order = self._order(obs, world, remaining)
@@ -304,7 +304,8 @@ class FrontierSearch:
             command = self._drive(obs, world, remaining.pop(i))
             if command is not None:
                 return command
-            self.order.pop(0)
+            self.order.clear()  # Unreachable head: solve again over the reduced set.
+            self.order_bids.pop(i, None)
         return None
 
     def _drive(self, obs, world, node):

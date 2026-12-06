@@ -12,7 +12,7 @@
 \Require target category $c^*$; RGB-D observations $(I_t, D_t)$ and pose $x_t$; step budget $T$
 \Ensure \textbf{Found} at the target, or \textbf{Fail} when the budget is spent
 \State \textbf{State:} frontier clusters $\mathcal F$; cluster scores $s(f)$; path $\tau$; remaining scan turns $n$
-\State $\tau \gets \emptyset$
+\State $\tau, \pi \gets \emptyset, \emptyset$ \Comment{$\pi$: remaining visit order with stored scores}
 \State $n \gets 10$
 \While{$t < T$}
     \If{the target $c^*$ is detected in $I_t$} \Comment{checked on every frame}
@@ -26,17 +26,23 @@
         \State $n \gets n - 1$
         \State \textbf{continue}
     \EndIf
-    \ForAll{unscored, unblocked clusters $f \in \mathcal F$}
-        \State $\mathcal J \gets \textsc{SelectViews}(f)$ \Comment{up to three views of $f$}
-        \State \textbf{if} $\mathcal J \ne \emptyset$ \textbf{then} $s(f) \gets \textsc{VLM}(c^*,\mathcal J)$
-    \EndFor
+    \State \textbf{if} $\tau$ is blocked \textbf{then} repair it to $\pi_1$; if unreachable, skip $\pi_1$ for now and clear $\tau,\pi$
     \If{$\tau = \emptyset$}
-        \State $d \gets \textsc{Dijkstra}(x_t,F)$ \Comment{$F$: eligible, scored, unvisited clusters in $\mathcal F$}
-        \State $\pi \gets \textsc{RPT}^*(F,s,d)$
-        \State $\tau \gets \textsc{A}^*(x_t,\pi_1)$
+        \ForAll{unscored, unblocked clusters $f \in \mathcal F$}
+            \State $\mathcal J \gets \textsc{SelectViews}(f)$ \Comment{up to three views of $f$}
+            \State \textbf{if} $\mathcal J \ne \emptyset$ \textbf{then} $s(f) \gets \textsc{VLM}(c^*,\mathcal J)$
+        \EndFor
+        \State $F \gets \{c \in \mathcal F : c \text{ eligible, scored, unvisited}\}$
+        \If{a VLM call was made this decision \textbf{or} $\pi=\emptyset$ \textbf{or} its stored IDs and scores differ from $(F,s|_F)$}
+            \State $d \gets \textsc{Dijkstra}(x_t, F)$
+            \State $\pi \gets \textsc{RPT}^*(F, s, d)$
+        \EndIf
+        \State $\tau \gets \textsc{A}^*(x_t, \pi_1)$
     \EndIf
     \State \textsc{Navigate}($\tau$)
-    \State \textbf{if} $\textsc{Arrived}(x_t,\tau)$ \textbf{then} $\tau \gets \emptyset$
+    \If{$\textsc{Arrived}(x_t,\tau)$}
+        \State Mark $\pi_1$ visited; $\pi \gets \pi_{2:\vert{}\pi\vert{}}$; $\tau \gets \emptyset$
+    \EndIf
 \EndWhile
 \State \Return \textbf{Fail}
 \end{algorithmic}
