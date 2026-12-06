@@ -177,7 +177,7 @@ if [[ "$PERCEPTION" == ground-truth ]]; then
   "$HAB_PY" -m "$ASSETS_MODULE" --version "$VERSION" --scenes-dir "$MP3D_SCENES_DIR" --fetch-semantic-config \
     || die "could not install mp3d.scene_dataset_config.json under $MP3D_SCENES_DIR/$SCENE_ROOT (mp3d/README.md, ground-truth perception)"
 fi
-if [[ "$SPLIT" == val ]]; then
+if [[ "$SPLIT" == val && -z "$SCENE" ]]; then
   "$HAB_PY" -m "$ASSETS_MODULE" --version "$VERSION" --episodes-dir "$MP3D_EPISODES_DIR" --scenes-dir "$MP3D_SCENES_DIR" --check > /tmp/mp3d_assets_check.$$ \
     || { "$HAB_PY" -c 'import json,sys; r=json.load(open(sys.argv[1])); [print("  " + p) for p in r["problems"]]' /tmp/mp3d_assets_check.$$; rm -f /tmp/mp3d_assets_check.$$; die "the MP3D $SPLIT installation is incomplete (above); $HAB_PY -m $ASSETS_MODULE --instructions"; }
   rm -f /tmp/mp3d_assets_check.$$
@@ -306,7 +306,7 @@ date -u +%FT%TZ > "$SERVICE_DIR/started_utc.txt"
 if [[ -n "$SCENE" ]]; then
   RUN_ARGS=("${DATA_ARGS[@]}" "${CHILD_ARGS[@]}" "${VALIDATE_ARGS[@]}" --scenes "$SCENE" --output "$OUTPUT")
   [[ -n "$LIMIT" ]] && RUN_ARGS+=(--limit "$LIMIT")
-  [[ -s "$OUTPUT/episodes.jsonl" ]] && { say "resuming: $OUTPUT already holds episodes" | tee -a "$LOG"; RUN_ARGS+=(--resume "${ACCEPT[@]}"); }
+  [[ -f "$OUTPUT/run.json" && -f "$OUTPUT/episodes.jsonl" ]] && { say "resuming the frozen run in $OUTPUT" | tee -a "$LOG"; RUN_ARGS+=(--resume "${ACCEPT[@]}"); }
   say "running $SCENE; progress: $OUTPUT/progress.json  (watch: $0 --status $OUTPUT)" | tee -a "$LOG"
   set +e
   "${RENDER_WRAP[@]}" "$HAB_PY" -u -m "$RUN_MODULE" "${RUN_ARGS[@]}" 2>&1 | tee -a "$LOG"
