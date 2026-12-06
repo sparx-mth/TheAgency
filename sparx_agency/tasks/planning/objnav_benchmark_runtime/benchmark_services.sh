@@ -48,7 +48,8 @@ objnav_services_defaults() {
   PERCEPTION="${PERCEPTION:-service}"
   GT_MIN_PIXELS="${GT_MIN_PIXELS:-}"
   # GT_ON_OBJECT_M forwards --ground-truth-on-object-m (the oracle's on-object filter: a rendered pixel is the instance's
-  # only where the depth puts it on the annotation's box, inflated by this many metres; empty: off).
+  # only where the depth puts it on the annotation's box, inflated by this many metres). Empty forwards nothing, so the
+  # children keep the module default, 0.25 -- the filter ON; 0 turns it off and reports the raw sensor.
   GT_ON_OBJECT_M="${GT_ON_OBJECT_M:-}"
   SAM_WEIGHTS="${SAM_WEIGHTS:-$MODELS/mobile_sam.pt}"
   SEGMENTER_PORT="${SEGMENTER_PORT:-18096}"

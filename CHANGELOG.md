@@ -5,6 +5,10 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Added (2026-12-06, the ground-truth on-object filter pinned in the VLM frontier policy)
+- `objnav_benchmark_runtime/tests/test_ground_truth_vlm_policy.py`: the `rpt` policy, built by the factory for HM3D and MP3D, drops a goal chair painted through a wall and keeps only a leaking chair's on-box pixels at the default 0.25 m, and gets both back at 0. A filter skipped only by the episode-scoped detector passed every existing ground-truth test; these fail on it.
+- `benchmark_services.sh`: the comment on `GT_ON_OBJECT_M` said an empty value turns the filter off; it forwards no flag, so the children keep 0.25 m, on.
+
 ### Added (2026-12-03, unattended ZSON validation)
 - [Eight-arm full validation](docs/progress/entries/054-zson-weekend-validation.md) runs each VLM on MP3D before the HM3D phase, verifying every official episode identity before advancing; opt-in durable log-only recording saves diagnostics before committing scores so an interrupted worker resumes at its first unfinished ID.
 
