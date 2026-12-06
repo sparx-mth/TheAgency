@@ -18,6 +18,9 @@ def parse_args(argv=None):
     parser.add_argument("--backend", choices=default_detection_registry().names(), default="yolo_world")
     parser.add_argument("--model", help="Legacy/main local checkpoint override")
     parser.add_argument("--grounding-model", help="Local Grounding DINO snapshot directory")
+    parser.add_argument("--dfine-model", help="Local D-FINE COCO snapshot directory")
+    parser.add_argument("--open-backend", choices=("grounding_dino", "llmdet", "yolo_world"),
+                        default="grounding_dino", help="Open-vocabulary branch for --backend closed_open")
     parser.add_argument("--blip2-model", help="Local BLIP-2 FLAN-T5 snapshot directory")
     parser.add_argument("--yolo-model", help="Local YOLO checkpoint, used only when selected")
     parser.add_argument("--clip-model", help="Local CLIP ViT-B/32 weights; required for offline hybrid mode")
@@ -27,6 +30,7 @@ def parse_args(argv=None):
     parser.add_argument("--host", default="0.0.0.0")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT)
     parser.add_argument("--conf", type=float, default=None, help="Explicit grounded emission floor, not STOP confidence")
+    parser.add_argument("--dfine-conf", type=float, help="Closed-set D-FINE emission floor; defaults to --conf")
     parser.add_argument("--yolo-conf", type=float, help="Hybrid YOLO emission floor; defaults to --conf")
     parser.add_argument("--imgsz", type=int, default=640)
     parser.add_argument("--iou", type=float, default=0.5)
@@ -74,7 +78,7 @@ def _config_arguments(parser, filename):
                 continue
             if isinstance(value, (dict, list, bool)):
                 raise ValueError("Setting %s must be a string or number" % name)
-            if name in ("model", "grounding_model", "blip2_model", "yolo_model", "clip_model"):
+            if name in ("model", "grounding_model", "dfine_model", "blip2_model", "yolo_model", "clip_model"):
                 if not str(value).strip():
                     raise ValueError("Setting %s must be a non-empty local path" % name)
                 model = Path(str(value)).expanduser()
@@ -86,16 +90,25 @@ def _config_arguments(parser, filename):
 
 
 def _complete_models(parser, args):
-    for name in ("model", "grounding_model", "blip2_model", "yolo_model", "clip_model"):
+    for name in ("model", "grounding_model", "dfine_model", "blip2_model", "yolo_model", "clip_model"):
         value = getattr(args, name)
         if value is not None and not value.strip():
             parser.error("--%s must be a non-empty local path" % name.replace("_", "-"))
     if args.backend == "yolo_world":
         args.model = args.model or args.yolo_model or YoloWorldConfig().model_path
+    elif args.backend == "dfine":
+        args.model = args.model or args.dfine_model
+    elif args.backend == "closed_open":
+        if args.open_backend == "yolo_world":
+            args.model = args.model or args.yolo_model or YoloWorldConfig().model_path
+        elif args.open_backend == "grounding_dino":
+            args.model = args.model or args.grounding_model
     elif args.backend in ("grounding_dino", "grounded_vlm", "hybrid"):
         args.model = args.model or args.grounding_model
     if not args.model and not args.selftest:
-        parser.error("--model (or --grounding-model) is required for %s" % args.backend)
+        parser.error("--model (or --grounding-model / --dfine-model) is required for %s" % args.backend)
+    if args.backend == "closed_open" and not args.dfine_model and not args.selftest:
+        parser.error("--dfine-model is required for closed_open")
     if args.conf is None:
         if args.backend != "yolo_world" and not args.selftest:
             parser.error("--conf is required for %s; do not inherit YOLO thresholds" % args.backend)
@@ -106,7 +119,7 @@ def _complete_models(parser, args):
         args.yolo_model = args.yolo_model or YoloWorldConfig().model_path
         if not args.clip_model and not args.selftest:
             parser.error("--clip-model is required for offline hybrid mode")
-    for name in ("model", "grounding_model", "blip2_model", "yolo_model", "clip_model"):
+    for name in ("model", "grounding_model", "dfine_model", "blip2_model", "yolo_model", "clip_model"):
         value = getattr(args, name)
         if value is not None:
             if not value.strip():

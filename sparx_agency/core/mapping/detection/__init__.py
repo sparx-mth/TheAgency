@@ -16,6 +16,12 @@ from sparx_agency.core.mapping.detection.yolo_world import (
     YoloWorldDetector,
 )
 from sparx_agency.core.mapping.detection.llmdet import LlmDetConfig, LlmDetDetector
+from sparx_agency.core.mapping.detection.dfine import DFineConfig, DFineDetector
+from sparx_agency.core.mapping.detection.closed_open import (
+    ClosedOpenConfig,
+    ClosedOpenDetector,
+    split_prompts_closed_open,
+)
 from sparx_agency.core.mapping.detection.registry import (
     DetectorFactory,
     DetectionRegistry,
@@ -28,6 +34,11 @@ __all__ = [
     "YoloWorldDetector",
     "LlmDetConfig",
     "LlmDetDetector",
+    "DFineConfig",
+    "DFineDetector",
+    "ClosedOpenConfig",
+    "ClosedOpenDetector",
+    "split_prompts_closed_open",
     "DetectorFactory",
     "DetectionRegistry",
     "default_detection_registry",

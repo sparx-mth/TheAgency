@@ -104,6 +104,7 @@ while [[ $# -gt 0 ]]; do
     --version) VERSION="$2"; shift 2 ;;
     --output) OUTPUT="$2"; shift 2 ;;
     --agent) AGENT="$2"; EXTRA+=(--agent "$2"); shift 2 ;;   # rpt (default) or falcon-yolo: the baseline needs no LLM
+    --detector-backend) DETECTOR_BACKEND="$2"; shift 2 ;;      # yolo_world (default), closed_open, grounding_dino, llmdet
     --perception) PERCEPTION="$2"; shift 2 ;;                  # service (default) or ground-truth: benchmark_services.sh PERCEPTION
     --standard-inputs) echo "This launcher provisions YOLO or ground truth. Use mp3d.run --standard-inputs --detector-backend grounding_dino with a separately served detector (mp3d/README.md)." >&2; exit 2 ;;
     --ground-truth-min-pixels) GT_MIN_PIXELS="$2"; shift 2 ;;  # the oracle's resolution floor (benchmark_services.sh GT_MIN_PIXELS)
@@ -242,7 +243,7 @@ objnav_services_up
 DATA_ARGS=(--version "$VERSION" --split "$SPLIT" --episodes-dir "$MP3D_EPISODES_DIR" --scenes-dir "$MP3D_SCENES_DIR")
 CHILD_ARGS=(--seed "$SEED" --gpu-device "$GPU_DEVICE")
 if [[ "$PERCEPTION" == ground-truth ]]; then CHILD_ARGS+=("${PERCEPTION_FLAGS[@]}")                      # no detector, no segmenter
-else CHILD_ARGS+=(--detector-url "$DETECTOR_URL" --detector-backend yolo_world); fi
+else CHILD_ARGS+=(--detector-url "$DETECTOR_URL" --detector-backend "$DETECTOR_BACKEND"); fi
 [[ "$AGENT" == rpt ]] && CHILD_ARGS+=(--explorer frontier)        # as gibson/ and hm3d/: the baseline explores with FALCON only
 [[ "$RECORD" == 1 ]] && CHILD_ARGS+=(--record)
 [[ "$RECORD_LOG" == 1 ]] && CHILD_ARGS+=(--record-log-only)

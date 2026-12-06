@@ -50,3 +50,44 @@ def test_the_python_entrypoints_and_shell_ask_the_same_single_model_with_the_sam
     assert cfg.models() == (shell["LLM_MODEL"],)
     assert (cfg.num_ctx, cfg.max_tokens, cfg.num_batch) == tuple(
         int(shell[k]) for k in ("LLM_NUM_CTX", "LLM_MAX_TOKENS", "LLM_NUM_BATCH"))
+
+
+def detector_args(**environment):
+    """Return the argv built by ``objnav_detector_args`` without starting a server."""
+    script = (
+        'die() { echo "$*" >&2; exit 2; }; '
+        'source "$1" && objnav_services_defaults && '
+        'DETECTOR_DEVICE=cpu VOCAB="chair,bed" ALLOW_SHARED_GPU=0 objnav_detector_args && '
+        'printf "%s\\n" "${DETECTOR_ARGS[@]}"'
+    )
+    env = dict({"HOME": os.environ.get("HOME", "/tmp"), "PATH": os.environ.get("PATH", "/usr/bin:/bin"), "AGENT": "rpt"},
+               **environment)
+    out = subprocess.run(["bash", "-c", script, "_", str(SERVICES)], env=env, capture_output=True, text=True)
+    return out.returncode, out.stdout.splitlines(), out.stderr
+
+
+def test_detector_args_default_to_yolo_world_and_support_closed_open():
+    rc, argv, err = detector_args()
+    assert rc == 0, err
+    assert argv[:2] == ["--backend", "yolo_world"]
+    assert "--conf" in argv and argv[argv.index("--conf") + 1] == "0.05"
+
+    rc, argv, err = detector_args(
+        DETECTOR_BACKEND="closed_open",
+        DETECTOR_CONF="0.10",
+        DFINE_MODEL="/models/dfine",
+        DFINE_CONF="0.50",
+        OPEN_BACKEND="grounding_dino",
+        OPEN_MODEL="/models/gdino",
+    )
+    assert rc == 0, err
+    assert argv[:2] == ["--backend", "closed_open"]
+    assert argv[argv.index("--conf") + 1] == "0.10"
+    assert argv[argv.index("--dfine-model") + 1] == "/models/dfine"
+    assert argv[argv.index("--dfine-conf") + 1] == "0.50"
+    assert argv[argv.index("--open-backend") + 1] == "grounding_dino"
+    assert argv[argv.index("--model") + 1] == "/models/gdino"
+
+    rc, _argv, err = detector_args(DETECTOR_BACKEND="closed_open")
+    assert rc != 0 and "DFINE_MODEL" in err
+

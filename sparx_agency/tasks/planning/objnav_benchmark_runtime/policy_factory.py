@@ -43,6 +43,16 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options impor
 
 #: The ``--agent`` choices every adapter CLI offers, and what each is.
 AGENT_CHOICES = ("rpt", "rpt_room_llm", "falcon-yolo", "stop")
+
+
+def _detector_emission_floor(metadata: dict) -> float:
+    """Return the detector threshold that must stay at or below the policy floor."""
+    cfg = metadata["detector_config"]
+    if metadata.get("backend") == "closed_open":
+        open_cfg = cfg.get("open_vocab_config")
+        if isinstance(open_cfg, dict) and open_cfg.get("conf_thresh") is not None:
+            return float(open_cfg["conf_thresh"])
+    return float(cfg["conf_thresh"])
 AGENT_HELP = ("rpt: target/stair detector and VLM-scored geometric frontiers. "
               "rpt_room_llm: full detector vocabulary, watershed rooms and text LLM + RPT*. falcon-yolo: the "
               "exploration baseline -- goal-free planar FALCON, the same YOLO perception and the same "
@@ -188,9 +198,11 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             raise ValueError("--ground-truth-min-pixels is the oracle's; --perception is %r" % (args.perception,))
         if getattr(args, "ground_truth_on_object_m", None) is not None:
             raise ValueError("--ground-truth-on-object-m is the oracle's; --perception is %r" % (args.perception,))
-        scoped_backend = STANDARD_DETECTOR if getattr(args, "standard_inputs", False) else "yolo_world"
-        if visual and args.detector_backend != scoped_backend:
-            raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode" % scoped_backend)
+        scoped_backends = ((STANDARD_DETECTOR,) if getattr(args, "standard_inputs", False)
+                           else ("yolo_world", "grounding_dino", "llmdet", "closed_open"))
+        if visual and args.detector_backend not in scoped_backends:
+            raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode"
+                             % (" or ".join(scoped_backends),))
         detector = HttpDetector(public_service_url(args.detector_url), detector_vocabulary(args.agent, label_mapper),
                                 expected_backend=args.detector_backend,
                                 timeout_s=getattr(args, "detector_timeout_s", 30.0), **({"episode_scoped": True} if visual else {}))
@@ -228,7 +240,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy
         policy = LegacyRoomSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
         floor = min(settings.detection_confidence, policy.door_settings.confidence)
-    emitted = float(identities["detector"]["metadata"]["detector_config"]["conf_thresh"])
+    emitted = _detector_emission_floor(identities["detector"]["metadata"])
     if emitted > floor:
         raise RuntimeError("Detector emission threshold hides required detections; use --conf <= %.2f" % floor)
     info = policy.configuration()
