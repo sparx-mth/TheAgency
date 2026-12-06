@@ -681,6 +681,8 @@ def test_the_factory_refuses_contradictions():
         build_policy(arguments(segmenter_url="http://127.0.0.1:2"), MAPPER, ground_truth=source)
     with pytest.raises(ValueError, match="--ground-truth-min-pixels is the oracle's"):
         build_policy(arguments(perception=PERCEPTION_SERVICE, ground_truth_min_pixels=8), MAPPER)
+    with pytest.raises(ValueError, match="--ground-truth-on-object-m is the oracle's"):
+        build_policy(arguments(perception=PERCEPTION_SERVICE, ground_truth_on_object_m=0.25), MAPPER)
 
 
 def test_a_service_runs_record_gains_no_key_so_runs_recorded_before_the_oracle_still_resume(monkeypatch):

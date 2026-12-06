@@ -40,6 +40,16 @@ What "ideal" means here, exactly:
   hand-off that is missing is visible in the record rather than inferred
   from a score.
 
+The on-object filter is the oracle's alone. It runs inside
+:meth:`GroundTruthDetector.detect`, on the semantic sensor's pixels and the
+annotations' boxes, and :class:`GroundTruthSegmenter` -- which refuses any
+other detector -- reuses the pixels it judged. A service run (YOLO-World or
+Grounding DINO boxes, Segment Anything masks, the strict standard inputs)
+builds neither class and has no source to read a box from, so its detections
+and masks reach the method exactly as the services returned them. The
+launcher, the policy factory and ``--standard-inputs`` refuse every mix of the
+two (``tests/test_ground_truth_filter_scope.py``).
+
 What stays the method's: the alias folding and duplicate suppression
 (``deduplicate_detections``), the confidence gates, the door finder, the
 projection, the landmark map and everything after. The oracle changes the
@@ -240,12 +250,21 @@ class GroundTruthSegmenter:
             today: the perception cycle prompts the detector's own boxes) is
             resolved to the reported instance with the most pixels inside it, or
             an empty mask when there is none.
+
+    Raises:
+        TypeError: ``detector`` is not a :class:`GroundTruthDetector`. The masks are the
+            oracle's own instances -- their on-box pixels when the on-object filter trimmed
+            them -- and exist for no other detector's boxes; a service detector (YOLO-World,
+            Grounding DINO) pairs with a service segmenter.
     """
 
     #: As the detector's: these masks are the simulator's annotations.
     ground_truth_semantics = True
 
     def __init__(self, detector: GroundTruthDetector):
+        if not isinstance(detector, GroundTruthDetector):
+            raise TypeError("GroundTruthSegmenter masks the ground-truth detector's own instances; it cannot follow %s "
+                            "(a service detector pairs with a service segmenter)" % type(detector).__name__)
         self.detector = detector
         self.timeout_s = math.inf
         self.last_masks: Sequence[np.ndarray] = ()

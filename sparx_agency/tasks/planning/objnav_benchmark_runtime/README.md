@@ -2671,6 +2671,18 @@ detector identity; the oracle stands in for a real detector, and a real
 detector does not see chairs through walls, so GT artefacts are not the
 method's failures.
 
+**The filter is the oracle's alone.** It runs inside `GroundTruthDetector.detect`
+and the oracle segmenter reuses the pixels it judged; real perception --
+YOLO-World or Grounding DINO boxes, Segment Anything masks, `--standard-inputs`
+-- builds neither class and has no ground-truth source, so its boxes and masks
+reach the method exactly as the services returned them. Every mix is refused
+rather than half-applied: the factory refuses `--ground-truth-on-object-m`,
+`--ground-truth-min-pixels` or a ground-truth source in a service run and
+`--segmenter-url` in a ground-truth run, the launcher refuses
+`PERCEPTION=ground-truth` with `SEGMENTATION=1`, `--standard-inputs` refuses
+`--perception ground-truth`, and `GroundTruthSegmenter` refuses any detector but
+the oracle's. Tests: `tests/test_ground_truth_filter_scope.py`.
+
 ## Models and vocabulary
 
 YOLO-World X-v2 remains the default; pretrained LLMDet Swin-L and explicit S/L
