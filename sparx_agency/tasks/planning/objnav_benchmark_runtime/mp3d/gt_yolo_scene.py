@@ -22,7 +22,7 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.dataset import MP
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_diagnostics import (
     POSE_FIELDS, ReferenceReplay, check_pose, episode, recording)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_maps import HouseGrid
-from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_report import ARMS, publish
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_report import DETECTOR_LABELS, publish
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import protocol_for
 
 HERE = Path(__file__).resolve().parent
@@ -31,6 +31,13 @@ POLICY = {'segmentation': False}
 MODULE = 'sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_scene'
 DEFAULT_SCENE, DEFAULT_SEED, DEFAULT_COUNT = '2azQ1b91cZZ', 17, 50
 OFFICE_COHORT = HERE/'sets'/'gt_yolo_val50.json'
+MODELS = Path.home()/'models'/'detector_eval'
+DETECTORS = {
+    'yolo': dict(backend='yolo_world', args=['--detector-backend', 'yolo_world'], env={}),
+    'dfine': dict(backend='closed_open', args=['--detector-backend', 'closed_open'],
+                  env=dict(OPEN_BACKEND='grounding_dino', DFINE_CONF='0.55', DETECTOR_CONF='0.05',
+                           DFINE_MODEL=str(MODELS/'dfine-large-obj2coco-e25'), OPEN_MODEL=str(MODELS/'grounding_dino'))),
+}
 
 
 def read(path):
@@ -103,7 +110,7 @@ def ids_of(manifest: dict) -> list:
 def checked_arm(root: Path, arm: str, manifest: dict):
     ids = ids_of(manifest); out = root/arm
     meta = read(out/'run.json'); c = meta['config']; m = c['method']; det = m['detector']['metadata']
-    backend = 'ground_truth' if arm == 'gt' else 'yolo_world'
+    backend = 'ground_truth' if arm == 'gt' else DETECTORS[arm]['backend']
     if not (meta.get('finished_utc') and meta['n_episodes'] == len(ids) and (out/'summary.json').is_file()
             and not c['lean_records'] and c.get('checkpoint_protocol') == 'artifacts-before-score/v1'
             and c['recording']['enabled'] and not c['recording']['video']):
@@ -121,6 +128,9 @@ def checked_arm(root: Path, arm: str, manifest: dict):
         raise ValueError('Unexpected GT reference configuration')
     if arm=='yolo' and (cfg['conf_thresh'] != .05 or not det.get('checkpoint_sha256')):
         raise ValueError('Unexpected YOLO emission threshold or missing checkpoint identity')
+    if arm=='dfine' and (cfg['closed']['conf_thresh'] != .55 or cfg['conf_thresh'] != .05 or cfg['open_vocab_backend'] != 'grounding_dino'
+                         or not det.get('checkpoint_sha256')):
+        raise ValueError('Unexpected D-FINE or Grounding DINO threshold, open backend, or missing checkpoint identity')
     if not np.isclose(c['navmesh_by_scene'][manifest['scene']]['navigable_area_m2'], manifest['navmesh_area_m2']):
         raise ValueError('Analysis navmesh differs from the one used for navigation')
     with (out/'episodes.jsonl').open() as f:
@@ -148,9 +158,11 @@ def checked_arm(root: Path, arm: str, manifest: dict):
     return c, rows, starts
 
 
-def paired_controls(gt, yolo):
+def paired_controls(gt, yolo, allow_source_diff=False):
     a, _, sa = gt; b, _, sb = yolo
     for k in ('protocol','kinematics','dataset','source_sha256','seed','renderer','navmesh_by_scene','agent_converter','evaluation'):
+        if k == 'source_sha256' and allow_source_diff:
+            continue
         if a[k] != b[k]:
             raise ValueError(f'Non-detector run setting differs: {k}')
     treatment = {'ground_truth','ground_truth_semantics','perception','publishable','detector','detector_url','detector_timeout_s'}
@@ -177,14 +189,15 @@ def launch(root: Path, arm: str, manifest: dict, ds: MP3DDataset):
     cmd = ['bash', str(HERE/'run_benchmark.sh'), '--scene', manifest['scene'], '--output', str(out), '--agent','rpt',
            '--full-records','--record-log-only','--policy-config',str(root/'policy.json'),
            '--perception','ground-truth' if arm=='gt' else 'service']
-    if arm == 'yolo':
-        cmd += ['--detector-backend','yolo_world']
+    if arm != 'gt':
+        cmd += DETECTORS[arm]['args']; env.update(DETECTORS[arm]['env'])
     cmd.append('--episode-ids'); cmd.extend(ids)
     subprocess.run(cmd, cwd=REPO, env=env, check=True)
 
 
-def analyze(root: Path, ds: MP3DDataset, manifest: dict, grid: HouseGrid, checked: dict):
-    paired_controls(*[checked[a] for a in ARMS]); cfg = checked['gt'][0]
+def analyze(root: Path, ds: MP3DDataset, manifest: dict, grid: HouseGrid, checked: dict, det: str, allow_source_diff=False):
+    arms = ('gt', det)
+    paired_controls(*[checked[a] for a in arms], allow_source_diff=allow_source_diff); cfg = checked['gt'][0]
     software = cfg['renderer'].startswith('software')
     if software and not os.environ.get('_GT_YOLO_MESA_REPLAY'):
         env = dict(os.environ, _GT_YOLO_MESA_REPLAY='1', __EGL_VENDOR_LIBRARY_FILENAMES=os.getenv(
@@ -195,13 +208,13 @@ def analyze(root: Path, ds: MP3DDataset, manifest: dict, grid: HouseGrid, checke
     replay = ReferenceReplay(ds, manifest['seed'], -1 if software else cfg['gpu_device'])
     by, totals = {}, {}
     with closing(replay.env):
-        for arm in ARMS:
+        for arm in arms:
             c, records, _ = checked[arm]; by[arm] = []; totals[arm] = np.zeros((2,*grid.mask.shape), dtype=np.int64)
             for i, row in enumerate(records, 1):
                 print(f'Semantic replay {arm} {i}/{len(records)}: {row["episode_id"]}', flush=True)
                 stats, entries, returns, _ = episode(root/arm, arm, row, c, grid, replay)
                 by[arm].append(stats); totals[arm][0] += entries; totals[arm][1] += returns
-    publish(root/'analysis', manifest, grid, totals, by)
+    publish(root/'analysis', manifest, grid, totals, by, det)
 
 
 def main(argv=None):
@@ -210,9 +223,11 @@ def main(argv=None):
     p.add_argument('--episodes', type=int, default=DEFAULT_COUNT, help='Number of matched starts (default 50; use 1 for a smoke)')
     p.add_argument('--seed', type=int, default=DEFAULT_SEED); p.add_argument('--cell-m', type=float, default=.25)
     p.add_argument('--model', default=os.getenv('LLM_MODEL','qwen2.5vl:3b')); p.add_argument('--output', type=Path)
+    p.add_argument('--detector', choices=sorted(DETECTORS), default='yolo', help='Detector arm compared with GT; the GT arm is shared')
     data = Path(os.getenv('DATA', Path.home()/'datasets'))
     p.add_argument('--episodes-dir', type=Path, default=os.getenv('MP3D_EPISODES_DIR',data/'objectnav/mp3d/v1/val'))
     p.add_argument('--scenes-dir', type=Path, default=os.getenv('MP3D_SCENES_DIR',data/'scene_datasets'))
+    p.add_argument('--allow-source-diff', action='store_true', help='Pair arms whose runs hashed different Python sources, e.g. after an analysis-only edit')
     mode = p.add_mutually_exclusive_group()
     mode.add_argument('--prepare-only', action='store_true', help='Validate assets and freeze starts; run no episodes')
     mode.add_argument('--analyze-only', action='store_true', help='Regenerate the report from completed recordings')
@@ -222,8 +237,9 @@ def main(argv=None):
         root = args.replay_worker; saved = read(root/'manifest.json'); paths = read(root/'input_paths.json')
         args.scene_id, args.model, args.seed, args.cell_m = (saved[k] for k in ('scene','model','seed','cell_m'))
         args.episodes, args.episodes_dir, args.scenes_dir = len(saved['episodes']), paths['episodes_dir'], paths['scenes_dir']
+        args.detector = next((d for d in DETECTORS if (root/d).exists()), 'yolo')
     else:
-        root = (args.output or REPO/'runs'/f'gt_yolo_{args.scene_id}_{args.seed}_{args.episodes}').expanduser().resolve()
+        root = (args.output or REPO/'runs'/f'gt_{args.detector}_{args.scene_id}_{args.seed}_{args.episodes}').expanduser().resolve()
     if not re.fullmatch('[A-Za-z0-9_-]+',args.scene_id) or args.episodes < 1 or args.seed < 0 or not .05 <= args.cell_m <= 1:
         p.error('Use a scene key, positive episode count, non-negative seed and a grid between 0.05 and 1 m')
     ds = MP3DDataset(args.episodes_dir, args.scenes_dir, protocol_for('v1'), full=False, scenes=[args.scene_id])
@@ -233,7 +249,7 @@ def main(argv=None):
     with (root/'.driver.lock').open('a') as lock:
         if not args.replay_worker:  # a software-render subprocess of the process that owns this lock
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        if not (root/'manifest.json').exists() and any((root/a).exists() for a in ARMS):
+        if not (root/'manifest.json').exists() and any((root/a).exists() for a in ('gt', *DETECTORS)):
             raise ValueError('Refusing to adopt existing arms without a frozen manifest')
         manifest, grid = prepare(args, ds, root)
         freeze(root/'input_paths.json', dict(episodes_dir=str(ds.episodes_dir), scenes_dir=str(ds.scenes_dir)))
@@ -241,12 +257,12 @@ def main(argv=None):
         if args.prepare_only:
             return
         checked = {}
-        for arm in ARMS:  # validate all GT rows/recordings before YOLO is allowed to start
+        for arm in ('gt', args.detector):  # validate all GT rows/recordings before the detector arm is allowed to start
             finished = (root/arm/'summary.json').is_file() and read(root/arm/'run.json').get('finished_utc')
             if not args.analyze_only and not args.replay_worker and not finished:
                 launch(root, arm, manifest, ds)
             checked[arm] = checked_arm(root, arm, manifest)
-        analyze(root, ds, manifest, grid, checked)
+        analyze(root, ds, manifest, grid, checked, args.detector, args.allow_source_diff)
         print(f'Report: {root}/analysis/report.md', flush=True)
 
 

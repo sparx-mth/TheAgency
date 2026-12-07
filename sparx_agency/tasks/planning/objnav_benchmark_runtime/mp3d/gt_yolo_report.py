@@ -8,7 +8,7 @@ import numpy as np
 
 from sparx_agency.tasks.planning.objnav_benchmark.results_io import write_atomically
 
-ARMS = ('gt', 'yolo')
+DETECTOR_LABELS = {'yolo': 'YOLO-World', 'dfine': 'D-FINE 0.55 + Grounding DINO'}
 METRICS = ('success', 'spl', 'dtg_m', 'steps', 'coverage_pct', 'end_coverage_pct', 'revisits', 'vlm_calls',
            'locks', 'false_locks', 'unjudged_locks', 'first_report_dtg_m', 'first_detection_dtg_m', 'first_detection_range_m')
 MODES = ('false_stop', 'step_limit_target_missed', 'step_limit_target_not_visible', 'step_limit_after_detection')
@@ -29,7 +29,8 @@ def write_csv(path, rows):
     write_atomically(path, out.getvalue().rstrip('\n'))
 
 
-def plots(root, grid, totals, by):
+def plots(root, grid, totals, by, det='yolo'):
+    ARMS, label = ('gt', det), DETECTOR_LABELS[det]
     import matplotlib
     matplotlib.use('Agg')
     import matplotlib.pyplot as plt
@@ -43,10 +44,10 @@ def plots(root, grid, totals, by):
         high = max(int(a.max()), int(b.max()), 1); diff = b-a; bound = max(int(np.abs(diff).max()), 1)
         for i, z in enumerate(grid.heights):
             fig, axes = plt.subplots(1, 3, figsize=(14, 5), constrained_layout=True)
-            for ax, panel, data in zip(axes, ('GT', 'YOLO', 'YOLO − GT'), (a, b, diff)):
+            for ax, panel, data in zip(axes, ('GT', label, f'{label} − GT'), (a, b, diff)):
                 ax.imshow(grid.mask[i], cmap=ListedColormap(['white', 'lightgray']), vmin=0, vmax=1,
                           origin='lower', extent=extent, interpolation='nearest')
-                delta = panel == 'YOLO − GT'
+                delta = panel == f'{label} − GT'
                 im = ax.imshow(np.ma.masked_equal(data[i], 0), cmap='RdBu_r' if delta else 'magma',
                                vmin=-bound if delta else 0, vmax=bound if delta else high, origin='lower',
                                extent=extent, interpolation='nearest')
@@ -67,15 +68,16 @@ def plots(root, grid, totals, by):
     return images+['distributions.png']
 
 
-def publish(root, manifest, grid, totals, by):
+def publish(root, manifest, grid, totals, by, det='yolo'):
+    ARMS, label = ('gt', det), DETECTOR_LABELS[det]
     ids = [e['episode_id'] for e in manifest['episodes']]
     if any([r['episode_id'] for r in by[a]] != ids for a in ARMS):
         raise ValueError('Cannot publish unpaired or reordered rows')
     root.mkdir(exist_ok=True, parents=True)
-    rows = by['gt']+by['yolo']; pairs = []
-    for a, b in zip(by['gt'], by['yolo']):
+    rows = by['gt']+by[det]; pairs = []
+    for a, b in zip(by['gt'], by[det]):
         pairs.append(dict(episode_id=a['episode_id'], target=a['target'], **{
-            'yolo_minus_gt_'+k: b[k]-a[k] if a[k] is not None and b[k] is not None else None for k in METRICS}))
+            f'{det}_minus_gt_'+k: b[k]-a[k] if a[k] is not None and b[k] is not None else None for k in METRICS}))
     write_csv(root/'episodes.csv', rows); write_csv(root/'paired_deltas.csv', pairs)
     groups = {}; failures = {}; categories = []
     for arm, arm_rows in by.items():
@@ -91,8 +93,8 @@ def publish(root, manifest, grid, totals, by):
     np.savez_compressed(root/'house_grids.npz', origin_enu=grid.origin, cell_m=grid.cell,
                         floor_heights=grid.heights, navigable=grid.mask,
                         **{f'{arm}_{kind}':totals[arm][k] for arm in ARMS for k, kind in enumerate(('entries','revisits'))})
-    images = plots(root, grid, totals, by)
-    n = len(ids); delta = aggregates([{k:r['yolo_minus_gt_'+k] for k in METRICS} for r in pairs])
+    images = plots(root, grid, totals, by, det)
+    n = len(ids); delta = aggregates([{k:r[f'{det}_minus_gt_'+k] for k in METRICS} for r in pairs])
     raster_area = float(grid.mask.sum()*grid.cell**2)
     result = dict(scene=manifest['scene'], seed=manifest['seed'], pairs=n, groups=groups, failure_counts=failures,
                   paired_mean_difference=delta, raster_navigable_area_m2=raster_area,
@@ -102,8 +104,8 @@ def publish(root, manifest, grid, totals, by):
     def fmt(x):
         return '—' if x is None else f'{x:.3f}'
 
-    lines = [f"# GT vs YOLO-World · {manifest['scene']}", '', f'{n} paired MP3D v1 validation starts, seed {manifest["seed"]}. '
-             'Both arms use box depth (segmentation off). Positive Δ means YOLO minus GT.', '',
+    lines = [f"# GT vs {label} · {manifest['scene']}", '', f'{n} paired MP3D v1 validation starts, seed {manifest["seed"]}. '
+             f'Both arms use box depth (segmentation off). Positive Δ means {label} minus GT.', '',
              '| Arm / subset | N | SR | SPL | Final DTG (m) | Mean actions | House explored (%) | Revisits |',
              '|---|---:|---:|---:|---:|---:|---:|---:|']
     for arm in ARMS:
@@ -112,24 +114,24 @@ def publish(root, manifest, grid, totals, by):
             lines.append(f'| {arm.upper()} / {name} | {g["n"]} | '+ ' | '.join(vals)+' |')
     differences = [fmt(delta[k]) for k in ('success','spl','dtg_m','steps','coverage_pct','revisits')]
     lines.append(f'| Paired Δ / overall | {n} | '+' | '.join(differences)+' |')
-    lines += ['', f'YOLO used more actions on {sum(r["yolo_minus_gt_steps"] > 0 for r in pairs)}/{n} starts '
-              f'and made more revisits on {sum(r["yolo_minus_gt_revisits"] > 0 for r in pairs)}/{n}.']
-    lines += ['', '| Detector / behavior metric (mean per episode) | GT | YOLO | Paired Δ |', '|---|---:|---:|---:|']
-    for k, label in (('vlm_calls','Frontier VLM call attempts'), ('locks','Confirmed locks'), ('false_locks','False-positive locks'),
+    lines += ['', f'{label} used more actions on {sum(r[f"{det}_minus_gt_steps"] > 0 for r in pairs)}/{n} starts '
+              f'and made more revisits on {sum(r[f"{det}_minus_gt_revisits"] > 0 for r in pairs)}/{n}.']
+    lines += ['', f'| Detector / behavior metric (mean per episode) | GT | {label} | Paired Δ |', '|---|---:|---:|---:|']
+    for k, title in (('vlm_calls','Frontier VLM call attempts'), ('locks','Confirmed locks'), ('false_locks','False-positive locks'),
                      ('unjudged_locks','Locks without judging evidence'), ('first_report_dtg_m','DTG at first target-class report (m)'),
                      ('first_detection_dtg_m','DTG at first matched target detection (m)'),
                      ('first_detection_range_m','Camera range to first matched target (m)')):
         stats = [groups[a]['overall'] for a in ARMS]+[delta]
-        lines.append('| '+label+' | '+' | '.join(f'{fmt(s[k])} (n={s[k+"_n"]})' for s in stats)+' |')
-    lines += ['', '| Failure counts | GT | YOLO |', '|---|---:|---:|']
+        lines.append('| '+title+' | '+' | '.join(f'{fmt(s[k])} (n={s[k+"_n"]})' for s in stats)+' |')
+    lines += ['', f'| Failure counts | GT | {label} |', '|---|---:|---:|']
     for k in (*MODES, 'max_steps', 'target_missed'):
-        lines.append(f'| {k} | {failures["gt"][k]} | {failures["yolo"][k]} |')
+        lines.append(f'| {k} | {failures["gt"][k]} | {failures[det][k]} |')
     lines += ['', 'The first four failure rows partition the failures. Max steps and target missed are overlapping totals. '
               'A miss requires a failed episode with a visible annotated goal but no matched detection; never-visible is separate.', '',
               f'Coverage: ever-observed free cells through the first matched detection (or episode end), divided by the '
               f'whole house’s {raster_area:.2f} m² of rasterized navigable area on all storeys '
               f'({grid.cell:g} m cells). See episodes.csv for terminal coverage. Trajectories and revisits cover the full episode; '
-              'turns in place do not count as re-entries. Warm colors on the difference maps mean more YOLO entries, not proof of waste.', '',
+              f'turns in place do not count as re-entries. Warm colors on the difference maps mean more {label} entries, not proof of waste.', '',
               'Detection uses accepted target aliases at the policy detection threshold. Matching requires box IoU ≥ 0.5 '
               'with a visible published goal instance in pose-checked semantic replay. A confirmed lock is judged once, using '
               'its box on the evidence frame, not where it eventually stops. DTG is geodesic to the nearest goal viewpoint; '
