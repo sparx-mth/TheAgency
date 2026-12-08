@@ -14,6 +14,8 @@ from dataclasses import dataclass, replace
 import math
 from typing import Tuple
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
+
 
 VIEW_TARGET = 3
 
@@ -38,8 +40,13 @@ class LifecycleSettings:
     challenge_interval_steps: int = 4
     challenge_margin: float = 0.20  # relative improvement in probability per metre before asking RPT*
     commitment: str = "rigid"
+    partition: str = "baseline"
 
     def __post_init__(self):
+        if self.partition not in PARTITIONS:
+            raise ValueError('unknown frontier partition %r; choose from %s' % (self.partition, ', '.join(PARTITIONS)))
+        if self.mode == 'legacy' and self.partition != 'baseline':
+            raise ValueError('legacy moving IDs require the baseline merge; use anchored IDs for a paper partition')
         if self.commitment not in ("rigid", "softened"):
             raise ValueError("unknown frontier commitment: %r" % self.commitment)
         if self.mode not in ("legacy", "anchor", "upgrade", "three_view"):

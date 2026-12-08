@@ -80,7 +80,8 @@ class FrontierSearch:
             p = self.policy
             self.inventory = accessible_frontiers(
                 world, p.navigation_cost(world), None, (obs.pose.x, obs.pose.y), obs.pose.yaw,
-                p.sweep.settings.ranking, preferred_cost=p.preferred_cost(world), frontier_world=p.sight.overlay(world))
+                p.sweep.settings.ranking, preferred_cost=p.preferred_cost(world), frontier_world=p.sight.overlay(world),
+                partition=p.settings.frontier_lifecycle.partition)
         self.observe(obs, world, self.inventory.clusters if self.inventory is not None else ())
 
     def observe(self, obs, world, clusters):
