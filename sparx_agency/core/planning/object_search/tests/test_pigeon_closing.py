@@ -145,12 +145,28 @@ def test_what_the_preset_needs_is_refused_loudly_when_missing():
         make_policy(target_closing={"pigeon": {"stop_distance_m": 0.5}})
     with pytest.raises(ValueError, match="method must be one of"):
         make_policy(target_closing={"method": "apexnav"})
-    with pytest.raises(ValueError, match="score_threshold"):
-        pigeon_policy(pigeon={"score_threshold": 0.2})
     with pytest.raises(ValueError, match="recheck"):
         pigeon_policy(detector=FakeDetector("chair"))
     unchecked, _ = pigeon_policy(detector=FakeDetector("chair"), pigeon={"final_check": {"enabled": False}})
     assert unchecked.closing.check.settings.enabled is False, "without the final check any detector will do"
+
+
+def test_pigeon_masking_is_independent_of_legacy_tracking_and_uses_the_frontier_client():
+    p, ep = pigeon_policy(detector=RecheckDetector("chair", confidence=0.35), track_confidence=0.40)
+    p.plan(at(ep, 0))
+    assert p.perception.masks and p.closing.memory.objects
+    assert p.closing.verifier.client is p.vlm_client
+
+
+def test_invalid_candidate_setup_does_not_silently_remove_confusers():
+    class Invalid(Verdict):
+        def chat_json(self, system, user, **kwargs):
+            return {"answer": []}
+
+    p, ep = pigeon_policy(llm=Invalid())
+    with pytest.raises(ObjNavInternalError, match="after 10 attempts"):
+        p.plan(at(ep, 0))
+    assert p.closing.verifier.candidate_calls == 10
 
 
 def test_giving_a_goal_up_hands_the_action_back_with_one_turn_and_bans_the_place():

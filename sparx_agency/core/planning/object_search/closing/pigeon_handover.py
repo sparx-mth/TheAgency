@@ -57,19 +57,16 @@ def requirements(policy, settings: PigeonClosingSettings) -> Tuple[Any, Optional
 
     Raises:
         ValueError: The policy has no vision-language model, no segmenter,
-            segments boxes the closing would not fuse, or -- with the final
+            or -- with the final
             check on -- a detector that cannot re-detect on a stored frame.
     """
     client = getattr(policy, "vlm_client", None)
     if client is None:
         raise ValueError("the pigeon closing verifies objects with a vision-language model and this policy has "
                          "none; run it with --agent rpt")
-    if not policy.settings.segmentation:
+    if not policy.settings.segmentation or policy.segmenter is None:
         raise ValueError("the pigeon closing fuses the points of segmentation masks; turn `segmentation` on "
                          "(no silent fall back to boxes)")
-    floor = min(policy.settings.detection_confidence, policy.settings.target_closing.track_confidence)
-    if settings.score_threshold < floor:
-        raise ValueError("pigeon score_threshold lies under the confidence the target's boxes are segmented at")
     recheck = getattr(policy.detector, "recheck", None)
     if settings.final_check.enabled and (recheck is None or getattr(policy.detector, "recheck_available", True) is False):
         raise ValueError("the pigeon closing's final check re-detects the target on stored frames and this detector "
