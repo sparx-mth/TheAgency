@@ -1,0 +1,26 @@
+[Unit]
+Description=Full MP3D ObjectNav validation: ASCENT then PIGEON
+ConditionPathExists=!%h/GIT/TheAgency/runs/mp3d_paper_val2195_qwen3vl8b/complete.json
+StartLimitIntervalSec=0
+
+[Service]
+Type=exec
+WorkingDirectory=%h/GIT/TheAgency/runs/mp3d_paper_val2195_qwen3vl8b/source
+ExecStart=%h/miniconda3/envs/objnav-habitat/bin/python -u %h/GIT/TheAgency.worktrees/mp3d-paper-val2195/scripts/mp3d_paper_val.py %h/GIT/TheAgency/runs/mp3d_paper_val2195_qwen3vl8b
+Environment=PYTHONNOUSERSITE=1 PYTHONPATH=%h/GIT/TheAgency/runs/mp3d_paper_val2195_qwen3vl8b/source OMP_NUM_THREADS=1 OPENBLAS_NUM_THREADS=1 MKL_NUM_THREADS=1
+StandardOutput=append:%h/GIT/TheAgency/runs/mp3d_paper_val2195_qwen3vl8b/supervisor.log
+StandardError=inherit
+Restart=on-failure
+RestartPreventExitStatus=78
+RestartSec=45s
+RestartSteps=6
+RestartMaxDelaySec=15min
+KillMode=control-group
+TimeoutStopSec=45s
+OOMPolicy=kill
+MemoryHigh=47G
+MemoryMax=52G
+TasksMax=2048
+
+[Install]
+WantedBy=default.target
