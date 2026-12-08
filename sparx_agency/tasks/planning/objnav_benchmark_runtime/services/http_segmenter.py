@@ -67,8 +67,9 @@ class HttpSegmenter:
         try:
             if self._identity is None:
                 self.health()
-            body = segment_request(np.ascontiguousarray(rgb[..., ::-1]), boxes)
-            digest = hashlib.sha256(base64.b64decode(body["image_jpeg_b64"])).hexdigest()
+            native = bool(self._identity["metadata"].get("native_reference"))
+            body = segment_request(np.ascontiguousarray(rgb[..., ::-1]), boxes, lossless=native)
+            digest = hashlib.sha256(base64.b64decode(body["image_png_b64" if native else "image_jpeg_b64"])).hexdigest()
             limit = self._identity["metadata"]["segmenter_config"].get("max_boxes", len(boxes))
             if type(limit) is not int or limit < 1:
                 raise ObjNavInternalError("Invalid segmenter max_boxes in service identity")
