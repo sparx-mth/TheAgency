@@ -5,6 +5,8 @@ device, classes, metadata and frames_served. POST /detect accepts JPEG bytes
 and returns w, h, ms, detections, classes and metadata, captured atomically
 with inference. Metadata identifies checkpoint bytes, configuration and
 library versions. POST /set_classes changes the vocabulary explicitly.
+POST /detect/recheck (backends that offer it: ``pigeon``) re-detects one class
+on a frame at a caller-given threshold without changing the prompts in force.
 
 Use --device cpu for a CPU detector while Habitat owns the rendering GPU.
 The default is the local yolov8x-worldv2.pt checkpoint in the working directory.
@@ -38,7 +40,7 @@ from sparx_agency.tasks.mapping.scene_graph.serve.contract import (
 )
 
 _TAG = "[scene-graph-detect]"
-_SCOPED_BACKENDS = ("yolo_world", "grounding_dino", "dfine", "closed_open")
+_SCOPED_BACKENDS = ("yolo_world", "grounding_dino", "dfine", "closed_open", "pigeon")
 
 
 class _ServerContext:
@@ -104,13 +106,16 @@ class _DetectionHandler(BaseHTTPRequestHandler):
         with ctx.lock:
             payload = {"ok": True, "model": ctx.model_name, "device": ctx.device,
                        "classes": list(ctx.classes), "metadata": dict(ctx.metadata),
-                       "frames_served": ctx.frames_served, "scoped_prompts": ctx.metadata.get("backend") in _SCOPED_BACKENDS}
+                       "frames_served": ctx.frames_served, "scoped_prompts": ctx.metadata.get("backend") in _SCOPED_BACKENDS,
+                       "recheck": hasattr(ctx.detector, "recheck")}
         self._send_json(payload)
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
         try:
             if self.path in ("/detect", "/detect/scoped"):
                 self._handle_detect()
+            elif self.path == "/detect/recheck":
+                self._handle_recheck()
             elif self.path == "/set_classes":
                 self._handle_set_classes()
             else:
@@ -159,6 +164,44 @@ class _DetectionHandler(BaseHTTPRequestHandler):
             "detections": detections_to_json(_wire_from_core(dets)),
             "diagnostics": diagnostics,
             "request_sha256": hashlib.sha256(body).hexdigest(),
+        })
+
+    def _handle_recheck(self) -> None:
+        """One class re-detected on a stored frame at the caller's threshold (the ``pigeon`` backend's pre-STOP check).
+
+        Headers: ``X-Detection-Classes`` (a JSON list of exactly one class of
+        the vocabulary) and ``X-Detection-Threshold`` (a number in [0, 1]).
+        The boxes come back as unrounded pixels (fraction times frame size)
+        and the prompts in force for ``/detect`` are not changed.
+        """
+        ctx = self.server.ctx  # type: ignore[attr-defined]
+        body = self._read_body()
+        bgr = decode_frame(body)
+        rgb = np.ascontiguousarray(bgr[:, :, ::-1])
+        height, width = int(bgr.shape[0]), int(bgr.shape[1])
+        classes = json.loads(self.headers.get("X-Detection-Classes", "null"))
+        try:
+            threshold = float(self.headers.get("X-Detection-Threshold", ""))
+        except ValueError:
+            raise ValueError("Expected X-Detection-Threshold, a number in [0, 1]")
+        if not 0.0 <= threshold <= 1.0:
+            raise ValueError("Expected X-Detection-Threshold, a number in [0, 1]")
+        t0 = time.perf_counter()
+        with ctx.lock:
+            if not hasattr(ctx.detector, "recheck"):
+                raise ValueError("This detector backend offers no recheck")
+            if (not isinstance(classes, list) or len(classes) != 1 or not isinstance(classes[0], str)
+                    or classes[0] not in ctx.classes):
+                raise ValueError("Expected exactly one class of the configured vocabulary")
+            found = ctx.detector.recheck(rgb, classes[0], threshold)
+            default_classes, metadata = list(ctx.classes), dict(ctx.metadata)
+        wires = [DetectionWire(cls=d.label, conf=float(d.score),
+                               xyxy=(d.xyxy[0] * width, d.xyxy[1] * height, d.xyxy[2] * width, d.xyxy[3] * height))
+                 for d in found]
+        self._send_json({
+            "w": width, "h": height, "ms": float((time.perf_counter() - t0) * 1000.0),
+            "classes": classes, "threshold": threshold, "metadata": metadata, "server_classes": default_classes,
+            "detections": detections_to_json(wires), "request_sha256": hashlib.sha256(body).hexdigest(),
         })
 
     def _handle_set_classes(self) -> None:

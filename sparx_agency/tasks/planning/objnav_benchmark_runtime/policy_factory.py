@@ -77,6 +77,26 @@ def detector_vocabulary(agent, mapper):
     return tuple(dict.fromkeys(prompt for c in mapper.categories() for prompt in target_stair_prompts(mapper.target_labels(c))))
 
 
+def _answer_validator(settings):
+    """What an answer of the visual agent's model must be before it enters a recorded-answer store.
+
+    A frontier probability -- the scorer's own check, unchanged. Under the
+    PIGEON closing the same client also carries that closing's verifier
+    (``closing/pigeon_verifier.py``), whose replies hold an ``answer`` and
+    no probability; they are let through, and every other reply is still
+    held to the scorer's check.
+    """
+    from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
+    if settings.target_closing.method != "pigeon":
+        return frontier_probability
+    from sparx_agency.core.planning.object_search.closing.pigeon_prompts import is_verifier_reply
+
+    def validate(reply):
+        if not is_verifier_reply(reply):
+            frontier_probability(reply)
+    return validate
+
+
 def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     """The policy and its frozen description.
 
@@ -170,12 +190,11 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
         from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
         from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
-        from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
         config = LLMConfig.from_env(vision=visual)
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
-        llm = LLMClient(config, answers=answers, validate_answer=frontier_probability if visual else None)
+        llm = LLMClient(config, answers=answers, validate_answer=_answer_validator(settings) if visual else None)
         llm.exclusive = exclusive
         client = VerifiedLLMClient(llm) if visual else VerifiedRoomClient(llm)
         services.append(("VLM" if visual else "LLM", client))
@@ -199,7 +218,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         if getattr(args, "ground_truth_on_object_m", None) is not None:
             raise ValueError("--ground-truth-on-object-m is the oracle's; --perception is %r" % (args.perception,))
         scoped_backends = ((STANDARD_DETECTOR,) if getattr(args, "standard_inputs", False)
-                           else ("yolo_world", "grounding_dino", "llmdet", "closed_open"))
+                           else ("yolo_world", "grounding_dino", "llmdet", "closed_open", "pigeon"))
         if visual and args.detector_backend not in scoped_backends:
             raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode"
                              % (" or ".join(scoped_backends),))
@@ -225,6 +244,16 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             problems.append("%s: %s" % (name, exc))
     if problems:
         raise RuntimeError("; ".join(problems))
+    if visual and settings.target_closing.method == "pigeon":
+        # The PIGEON closing's verifier sends several camera frames in one request; a context window sized for
+        # the frontier scorer's single image refuses them. Ask once now -- a real request, never a replayed one.
+        from sparx_agency.core.planning.object_search.closing.pigeon_settings import PigeonClosingSettings
+        from sparx_agency.core.planning.object_search.closing.pigeon_verifier import probe as probe_verifier
+        stored, llm.answers = llm.answers, None
+        try:
+            probe_verifier(client, PigeonClosingSettings(**settings.target_closing.pigeon))
+        finally:
+            llm.answers = stored
     if baseline:
         from sparx_agency.core.planning.object_search.baselines.falcon_yolo import BaselineSettings, FalconYoloBaseline
         if baseline_overrides is not None and not isinstance(baseline_overrides, dict):

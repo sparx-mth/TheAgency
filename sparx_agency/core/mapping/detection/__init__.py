@@ -22,6 +22,9 @@ from sparx_agency.core.mapping.detection.closed_open import (
     ClosedOpenDetector,
     split_prompts_closed_open,
 )
+from sparx_agency.core.mapping.detection.yolov7 import Yolov7Config, Yolov7Detector
+from sparx_agency.core.mapping.detection.owlv2 import Owlv2Config, Owlv2Detector
+from sparx_agency.core.mapping.detection.pigeon import PigeonDetector, PigeonDetectorConfig
 from sparx_agency.core.mapping.detection.registry import (
     DetectorFactory,
     DetectionRegistry,
@@ -39,6 +42,12 @@ __all__ = [
     "ClosedOpenConfig",
     "ClosedOpenDetector",
     "split_prompts_closed_open",
+    "Yolov7Config",
+    "Yolov7Detector",
+    "Owlv2Config",
+    "Owlv2Detector",
+    "PigeonDetector",
+    "PigeonDetectorConfig",
     "DetectorFactory",
     "DetectionRegistry",
     "default_detection_registry",

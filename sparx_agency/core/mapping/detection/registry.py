@@ -44,13 +44,18 @@ class DetectionRegistry:
 def default_detection_registry(*, yolo_world_config=None, llmdet_config=None,
                                grounding_dino_config=None, grounded_vlm_config=None,
                                hybrid_config=None, dfine_config=None,
-                               closed_open_config=None) -> DetectionRegistry:
+                               closed_open_config=None, pigeon_config=None) -> DetectionRegistry:
     """Registry with the built-in backends registered.
 
     The factory imports the backend lazily so a registry can be constructed (and
     listed) without ultralytics/torch installed.
     """
     reg = DetectionRegistry()
+
+    def _make_pigeon() -> DetectionModel:
+        from sparx_agency.core.mapping.detection.pigeon import PigeonDetector
+
+        return PigeonDetector(pigeon_config)
 
     def _make_yolo_world() -> DetectionModel:
         from sparx_agency.core.mapping.detection.yolo_world import (
@@ -104,4 +109,5 @@ def default_detection_registry(*, yolo_world_config=None, llmdet_config=None,
     reg.register(DetectorFactory(name="hybrid", create=_make_hybrid))
     reg.register(DetectorFactory(name="dfine", create=_make_dfine))
     reg.register(DetectorFactory(name="closed_open", create=_make_closed_open))
+    reg.register(DetectorFactory(name="pigeon", create=_make_pigeon))
     return reg

@@ -48,7 +48,7 @@ import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import requests
 
@@ -255,7 +255,9 @@ class LLMClient:
 
     def chat_json(self, system: str, user: str,
                   temperature: Optional[float] = None,
-                  reasoning: bool = False, *, image_jpeg: Optional[bytes] = None) -> Dict[str, Any]:
+                  reasoning: bool = False, *, image_jpeg: Optional[bytes] = None,
+                  max_tokens: Optional[int] = None,
+                  images_jpeg: Optional[Sequence[bytes]] = None) -> Dict[str, Any]:
         """Send system+user prompt, return the parsed JSON dict.
 
         Args:
@@ -265,23 +267,47 @@ class LLMClient:
             reasoning: Use the config's ``reasoning_model``, with its own
                 timeout and reply cap, instead of the default model. For the
                 one call per loop point that values every node of the search.
+            max_tokens: Reply cap for this call alone; the route's own when
+                None. For a caller whose answer is longer than the route's
+                usual one (the object verifier reasons before it answers,
+                where the frontier scorer's route is capped at a number).
+            images_jpeg: Several JPEGs sent as separate images of one user
+                message, in order, instead of ``image_jpeg`` (give one or the
+                other). For a prompt that speaks of "image 1", "image 2":
+                the object verifier's views of one region. A list of one is
+                the same request as ``image_jpeg``.
 
         Raises:
             ValueError: The model's reply was not rescuable JSON.
             RuntimeError: The HTTP request failed after retry, or the
                 server reply had an unexpected shape.
         """
-        text = self.chat_text(system, user, temperature, reasoning=reasoning, image_jpeg=image_jpeg)
+        text = self.chat_text(system, user, temperature, reasoning=reasoning, image_jpeg=image_jpeg,
+                              max_tokens=max_tokens, images_jpeg=images_jpeg)
         return _best_effort_json(text)
 
     def chat_text(self, system: str, user: str,
                   temperature: Optional[float] = None,
-                  reasoning: bool = False, *, image_jpeg: Optional[bytes] = None) -> str:
+                  reasoning: bool = False, *, image_jpeg: Optional[bytes] = None,
+                  max_tokens: Optional[int] = None,
+                  images_jpeg: Optional[Sequence[bytes]] = None) -> str:
         """Send system+user prompt, return the raw reply text."""
         t = self.cfg.temperature if temperature is None else float(temperature)
+        if max_tokens is not None and (type(max_tokens) is not int or max_tokens < 1):
+            raise ValueError("max_tokens must be a positive integer or None, got %r" % (max_tokens,))
+        frames = None
+        if images_jpeg is not None:
+            if image_jpeg is not None:
+                raise ValueError("give image_jpeg or images_jpeg, not both")
+            frames = [bytes(frame) for frame in images_jpeg]
+            if not frames:
+                raise ValueError("images_jpeg must hold at least one image")
+            if len(frames) == 1:                 # one image is the single-image request, replay key included
+                image_jpeg, frames = frames[0], None
+        cap = (self.cfg.reasoning_max_tokens if reasoning else self.cfg.max_tokens) if max_tokens is None else max_tokens
         route = _Route(model=self.cfg.reasoning_model if reasoning else self.cfg.model,
                        timeout_s=self.cfg.reasoning_timeout_s if reasoning else self.cfg.timeout_s,
-                       max_tokens=self.cfg.reasoning_max_tokens if reasoning else self.cfg.max_tokens,
+                       max_tokens=cap,
                        num_ctx=int(self.cfg.reasoning_num_ctx) if reasoning else self.cfg.num_ctx)
         ollama = self.cfg.backend == "ollama"
         if not ollama and self.cfg.backend not in ("openai", "openai-compat"):
@@ -289,6 +315,8 @@ class LLMClient:
         key = entry = None
         if self.answers is not None:
             digest = hashlib.sha256(image_jpeg).hexdigest() if image_jpeg is not None else None
+            if frames is not None:               # several images: one digest over theirs, in order
+                digest = hashlib.sha256("".join(hashlib.sha256(f).hexdigest() for f in frames).encode()).hexdigest()
             think = self.cfg.vision_think if ollama and digest is not None else None
             key = request_key(self.cfg.backend, route.model, system, user, t, self.cfg.seed if ollama else None,
                               route.num_ctx if ollama else None, route.max_tokens, scope=self.answers.scope,
@@ -297,6 +325,8 @@ class LLMClient:
                      "user": user}
             if digest is not None:
                 entry["image_sha256"] = digest
+            if frames is not None:
+                entry["images"] = len(frames)
             if think is not None:
                 entry["think"] = think
             stored = self.answers.get(key)
@@ -306,7 +336,10 @@ class LLMClient:
         self.last_reply = {}
         image = base64.b64encode(image_jpeg).decode("ascii") if image_jpeg is not None else None
         chat = self._ollama_chat if ollama else self._openai_chat
-        text = chat(system, user, t, route, image=image) if image is not None else chat(system, user, t, route)
+        if frames is not None:
+            text = chat(system, user, t, route, images=[base64.b64encode(f).decode("ascii") for f in frames])
+        else:
+            text = chat(system, user, t, route, image=image) if image is not None else chat(system, user, t, route)
         if key is not None:
             if self.validate_answer is not None:
                 self.validate_answer(_best_effort_json(text))
@@ -339,7 +372,8 @@ class LLMClient:
 
     # -- Backends ------------------------------------------------------
     def _ollama_chat(self, system: str, user: str, temperature: float,
-                     route: "_Route", image: Optional[str] = None) -> str:
+                     route: "_Route", image: Optional[str] = None,
+                     images: Optional[Sequence[str]] = None) -> str:
         url = f"{self.cfg.base_url}/api/chat"
         options = {"temperature": temperature,
                    "num_predict": int(route.max_tokens)}
@@ -362,8 +396,9 @@ class LLMClient:
                 {"role": "user", "content": user},
             ],
         }
-        if image is not None:
-            payload["messages"][1]["images"] = [image]
+        pictures = [image] if image is not None else list(images or ())
+        if pictures:
+            payload["messages"][1]["images"] = pictures
             if self.cfg.vision_think is not None:
                 payload["think"] = self.cfg.vision_think
         if self.exclusive is not None:
@@ -386,7 +421,8 @@ class LLMClient:
         return content
 
     def _openai_chat(self, system: str, user: str, temperature: float,
-                     route: "_Route", image: Optional[str] = None) -> str:
+                     route: "_Route", image: Optional[str] = None,
+                     images: Optional[Sequence[str]] = None) -> str:
         url = f"{self.cfg.base_url}/chat/completions"
         payload = {
             "model": route.model,
@@ -398,10 +434,11 @@ class LLMClient:
                 {"role": "user", "content": user},
             ],
         }
-        if image is not None:
-            payload["messages"][1]["content"] = [
-                {"type": "text", "text": user},
-                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + image}}]
+        pictures = [image] if image is not None else list(images or ())
+        if pictures:
+            payload["messages"][1]["content"] = [{"type": "text", "text": user}] + [
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + picture}}
+                for picture in pictures]
         r = self._post_with_retry(url, payload,
                                   extra_headers=self._auth_header(),
                                   timeout_s=route.timeout_s)

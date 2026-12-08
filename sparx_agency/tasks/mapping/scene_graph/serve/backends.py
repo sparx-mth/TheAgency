@@ -14,6 +14,7 @@ from sparx_agency.core.mapping.detection.registry import default_detection_regis
 from sparx_agency.core.mapping.detection.snapshots import snapshot_files
 from sparx_agency.tasks.common.model_registry.download.verify import sha256_of
 from sparx_agency.tasks.mapping.scene_graph.serve.contract import JPEG_QUALITY
+from sparx_agency.tasks.mapping.scene_graph.serve.pigeon_backend import pigeon_config, pigeon_identity
 
 
 def checkpoint_identity(path):
@@ -88,6 +89,8 @@ def build_detector(args, classes):
             max_det=args.max_det, dtype=args.dtype)
     elif args.backend == "closed_open":
         config = _closed_open_config(args)
+    elif args.backend == "pigeon":
+        config = pigeon_config(args)
     else:
         raise ValueError("Unknown backend: %s" % args.backend)
     registry = default_detection_registry(**{args.backend + "_config": config})
@@ -110,6 +113,8 @@ def build_detector(args, classes):
 
 def selected_checkpoint_identity(args):
     """Only selected models participate: grounded-only does not require YOLO."""
+    if args.backend == "pigeon":
+        return pigeon_identity(args, checkpoint_identity)
     primary = checkpoint_identity(args.model)
     clip_path = getattr(args, "clip_model", None)
     if args.backend == "yolo_world" and clip_path:
@@ -196,6 +201,8 @@ def detector_metadata(detector, backend, identity, *, allow_shared_gpu=False):
         names += ["ultralytics", "torchvision"]
     if backend in ("grounded_vlm", "hybrid"):
         names.append("sentencepiece")
+    if backend == "pigeon":
+        names += ["torchvision", "scipy", "seaborn"]
     packages = {name: importlib.metadata.version(name) for name in names}
     import cv2
     packages["opencv_loaded"] = cv2.__version__
@@ -227,7 +234,8 @@ def yolo_preprocessing(detector):
 def refresh_vocabulary_metadata(detector, metadata):
     """Refresh caption provenance atomically with a successful set_classes."""
     updated = dict(metadata)
-    if metadata.get("backend") in ("llmdet", "grounding_dino", "grounded_vlm", "hybrid", "dfine", "closed_open"):
+    if metadata.get("backend") in ("llmdet", "grounding_dino", "grounded_vlm", "hybrid", "dfine", "closed_open",
+                                   "pigeon"):
         updated["preprocessing"] = detector.preprocessing()
         if metadata["backend"] == "hybrid":
             updated["preprocessing"]["yolo_world"] = yolo_preprocessing(detector.yolo)

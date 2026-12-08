@@ -10,6 +10,7 @@ import numpy as np
 from sparx_agency.core.mapping.objects.box_extent import clipped_box
 from sparx_agency.core.mapping.objects.detection_dedup import deduplicate_detections
 from sparx_agency.core.planning.objnav.camera_geometry import project_to_image
+from sparx_agency.core.planning.object_search.closing.pigeon_settings import PIGEON
 from sparx_agency.core.planning.object_search.exploration.exploration_fallback import DETECTOR, SEGMENTER
 from sparx_agency.core.planning.object_search.interfaces import (
     RECOVERABLE_DETECTOR_CAUSES, RECOVERABLE_SEGMENTER_CAUSES)
@@ -122,7 +123,7 @@ class DetectionCycle:
             p.telemetry.latencies["detector_http"].append((time.monotonic() - started) * 1000)
         p.fallback.note_service_success(DETECTOR)
         self.detector_evidence = deepcopy(getattr(p.detector, "last_diagnostics", {}))
-        self.detections = tuple(deduplicate_detections(self.raw))
+        self.detections = self._deduplicated(self.raw)
         p._duplicates_removed += len(self.raw) - len(self.detections)
         if p.building:
             p.building.semantic_stair_hint = any(d.cls in STAIR_LABELS and d.conf >= p.settings.detection_confidence for d in self.raw)
@@ -131,6 +132,19 @@ class DetectionCycle:
 
     def _detections(self, detections):
         return tuple(detections)
+
+    def _deduplicated(self, raw):
+        """One box per object and alias -- except under the PIGEON closing, which is given every box.
+
+        PIGEON has no such step: its detector's boxes go to the segmenter
+        and the object memory as they come (``closing/pigeon_closing.py``;
+        two boxes on one object are two weighted votes there), and the alias
+        folding would rename the one class its detector was asked for
+        (``couch`` -> ``sofa``).
+        """
+        if self.policy.settings.target_closing.method == PIGEON:
+            return tuple(raw)
+        return tuple(deduplicate_detections(raw))
 
     def _segment(self, obs):
         """One segmenter call for the frame's target boxes; a failure leaves them due a mask they do not get.

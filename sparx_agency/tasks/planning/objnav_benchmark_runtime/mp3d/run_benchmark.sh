@@ -24,6 +24,12 @@
 #   mp3d/run_benchmark.sh --preflight                       # data + services + configuration check, no episode
 #   mp3d/run_benchmark.sh --status runs/mp3d_v1_val_X       # the live progress of a campaign (or of one scene's directory)
 #   mp3d/run_benchmark.sh --agent falcon-yolo --smoke       # the FALCON + YOLO + closing baseline (no LLM)
+#   mp3d/run_benchmark.sh --preset pigeon --scene 2azQ1b91cZZ --limit 1
+#                                                           # PIGEON's perception, object memory, verification and STOP
+#                                                           # under this method's own exploration: the pigeon detector
+#                                                           # backend (YOLOv7-E6E + OWLv2), MobileSAM and the pigeon
+#                                                           # closing (../presets/README.md); --preset pigeon-legacy-closing
+#                                                           # is the ablation with the legacy closing on the same perception
 #   mp3d/run_benchmark.sh --perception ground-truth --jobs 6
 #                                                           # the perception UPPER BOUND: habitat-sim's semantic sensor in place of
 #                                                           # YOLO-World and SAM (boxes, labels, instance masks from the .house
@@ -69,7 +75,7 @@
 #   VRAM_CAP             the share of the card a sharded campaign fills to before it stops starting shards   default 0.88
 set -euo pipefail
 
-usage() { sed -n '2,69p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,75p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # -- where things are ---------------------------------------------------------------------
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
@@ -95,9 +101,10 @@ POOL_MODULE=sparx_agency.tasks.planning.objnav_benchmark_runtime.scene_pool   # 
 
 # -- the command line -----------------------------------------------------------------------
 EPISODE_FILE="" VERSION="v1" OUTPUT="" SCENE="" LIMIT="" SMOKE=0 RECORD=0 RECORD_LOG=0 PREFLIGHT=0 STATUS="" LEAN=1 CATEGORY="" AGENT="rpt" JOBS=1 SCENES=() EXTRA=() ACCEPT=() STALL_MINUTES=""
-SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1
+SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --preset) PRESET="$2"; shift 2 ;;                          # a named method preset: its policy config and the services it needs (../presets/)
     --shard-episodes) SHARD_EPISODES="$2"; shift 2 ;;         # campaign: shards of at most N episodes, one process each
     --jobs-file) JOBS_FILE="$2"; shift 2 ;;                    # campaign: a file whose integer overrides --jobs live
     --llm-servers) LLM_SERVERS="$2"; shift 2 ;;                # sharded campaign: native Ollama servers to deal shards over
@@ -153,6 +160,25 @@ say() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 die() { say "ERROR: $*" >&2; exit 1; }
 
 case "$VERSION" in v1) SCENE_ROOT=mp3d; PUBLISHED_SCENES=11; PUBLISHED_EPISODES=2195 ;; *) die "--version must be v1 (the one published MP3D ObjectNav dataset)" ;; esac
+# -- a named preset: one policy config and the services it runs on (../presets/README.md) --------------------------
+if [[ -n "$PRESET" ]]; then
+  PRESET_FILE="$HERE/../presets/$PRESET.json"
+  [[ -f "$PRESET_FILE" ]] || die "--preset $PRESET: no policy config at $PRESET_FILE (see $HERE/../presets/README.md)"
+  case "$PRESET" in
+    pigeon|pigeon-legacy-closing)
+      # PIGEON's detector pair and MobileSAM masks; the two presets differ in the closing alone.
+      [[ "$PERCEPTION" == service && "$AGENT" == rpt ]] || die "--preset $PRESET runs the visual agent on the served detector (--agent rpt, --perception service)"
+      DETECTOR_BACKEND=pigeon; SEGMENTATION=1
+      # The PIGEON closing's verifier shows the model up to six camera frames in one request (four views before a
+      # STOP; two maps and four views when the agent stagnates). At about 1040 tokens a 640x480 frame for
+      # qwen2.5vl that overflows the frontier scorer's 4096-token window (measured 2026-12-07: 4307 tokens for
+      # four views, refused by the server), so the presets ask for 8192 unless the operator set a window. Both
+      # presets take it, so that the ablation's frontier VLM is configured like the method's.
+      export LLM_NUM_CTX="${LLM_NUM_CTX:-8192}" ;;
+    *) die "--preset $PRESET has a policy config but no service rule here; add one beside pigeon" ;;
+  esac
+  EXTRA+=(--policy-config "$PRESET_FILE")
+fi
 MP3D_EPISODES_DIR="${MP3D_EPISODES_DIR:-$DATA/objectnav/mp3d/$VERSION/$SPLIT}"
 [[ -x "$HAB_PY" ]] || die "Habitat interpreter not found at $HAB_PY (set HAB_PY; see mp3d/README.md section 1)"
 [[ "$PERCEPTION" == service || "$PERCEPTION" == ground-truth ]] || die "--perception must be service or ground-truth"

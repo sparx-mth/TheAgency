@@ -73,7 +73,7 @@ from sparx_agency.core.planning.object_search.route_memory import CommittedRoute
 from sparx_agency.core.planning.object_search.settings import RPTSettings
 from sparx_agency.core.planning.object_search.world_model.sightlines import SightLedger, SightSettings
 from sparx_agency.core.planning.object_search.multifloor.spawn_floor_guard import SpawnFloorGuard
-from sparx_agency.core.planning.object_search.closing.target_closing import TargetClosing
+from sparx_agency.core.planning.object_search.closing.factory import build_closing
 
 #: Relocation events kept for the recording; the counters are complete.
 MAX_EVENTS = 60
@@ -557,7 +557,7 @@ class FalconYoloBaseline:
             self.building = MultiFloorSearch(self)
         self.floor_guard = SpawnFloorGuard(self)
         self.peek = _NoPeek()
-        self.closing = TargetClosing(self)
+        self.closing = build_closing(self)
         self.explorer = GoalFreeFalcon(self)
         self._action_owner = "search"
         self._notified_step = self._decision_step = -1

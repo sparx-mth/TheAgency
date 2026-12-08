@@ -138,7 +138,7 @@ def test_default_registry_lists_available_detectors():
     reg = default_detection_registry()
     assert reg.names() == [
         "closed_open", "dfine", "grounded_vlm", "grounding_dino",
-        "hybrid", "llmdet", "yolo_world",
+        "hybrid", "llmdet", "pigeon", "yolo_world",
     ]
 
 

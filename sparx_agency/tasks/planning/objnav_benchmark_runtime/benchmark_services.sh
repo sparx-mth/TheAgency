@@ -131,7 +131,17 @@ objnav_detector_args() {
     grounding_dino|llmdet)
       [[ -n "$DETECTOR_MODEL" ]] || die "DETECTOR_BACKEND=$DETECTOR_BACKEND requires DETECTOR_MODEL"
       DETECTOR_ARGS+=(--model "$DETECTOR_MODEL") ;;
-    *) die "unsupported DETECTOR_BACKEND=$DETECTOR_BACKEND (expected yolo_world, closed_open, grounding_dino, or llmdet)" ;;
+    pigeon)
+      # PIGEON's detector pair (YOLOv7-E6E + OWLv2). Every threshold and model path is the preset file's
+      # (serve/configs/pigeon_mp3d.json); DETECTOR_CONF is not passed -- it would replace YOLOv7's 0.25 with
+      # this launcher's emission floor. Where the service runs, and with which vocabulary, stays the launcher's.
+      PIGEON_DETECTOR_CONFIG="${PIGEON_DETECTOR_CONFIG:-$REPO/sparx_agency/tasks/mapping/scene_graph/serve/configs/pigeon_mp3d.json}"
+      [[ -f "$PIGEON_DETECTOR_CONFIG" ]] || die "DETECTOR_BACKEND=pigeon: no detector preset at $PIGEON_DETECTOR_CONFIG (set PIGEON_DETECTOR_CONFIG)"
+      DETECTOR_ARGS=(--config "$PIGEON_DETECTOR_CONFIG" --device "$DETECTOR_DEVICE" --host "$DETECTOR_HOST"
+                     --port "$DETECTOR_PORT" --torch-threads "$DETECTOR_THREADS" --classes "$VOCAB")
+      # Half precision is upstream's and needs the GPU; a CPU service runs single precision (and says so in its metadata).
+      if [[ "$DETECTOR_DEVICE" == cpu ]]; then DETECTOR_ARGS+=(--dtype float32); fi ;;
+    *) die "unsupported DETECTOR_BACKEND=$DETECTOR_BACKEND (expected yolo_world, closed_open, grounding_dino, llmdet, or pigeon)" ;;
   esac
   # The service keeps the same >512 MiB occupancy gate as the run; the plan has already accounted for who holds the card.
   if [[ "$DETECTOR_DEVICE" == cuda* && "$ALLOW_SHARED_GPU" == 1 ]]; then

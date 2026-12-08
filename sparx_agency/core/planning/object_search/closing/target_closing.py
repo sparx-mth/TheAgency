@@ -1,7 +1,7 @@
 """Episode-local target takeover: no transition back to global exploration."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import math
 from typing import Optional
 
@@ -12,6 +12,7 @@ from sparx_agency.core.planning.objnav.action_converter.action_choice import pit
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.object_search.closing.approach_history import ApproachHistory
 from sparx_agency.core.planning.object_search.closing.map_sight import MEMORY_SIGHT_MARGIN_M, map_sight_clear
+from sparx_agency.core.planning.object_search.closing.pigeon_settings import LEGACY, METHODS, PIGEON, PigeonClosingSettings
 from sparx_agency.core.planning.object_search.closing.stop_criterion import EUCLIDEAN, MEASURES, PLANAR, stop_range_m
 from sparx_agency.core.planning.object_search.closing.terminal_sidestep import sidestep_command
 from sparx_agency.core.control.camera.box_pitch_servo import (
@@ -566,8 +567,27 @@ class TargetClosingSettings:
     # terminal range, the closing STOPs. False restores the former releases.
     support_surface_resilience: bool = True
     support_surface_classes: tuple = SUPPORT_SURFACE_CLASSES
+    # WHICH CLOSING RUNS (since 2026-12-07, ``closing/factory.py``). ``legacy`` is the ``TargetClosing`` of this
+    # module, and every field above is its own. ``pigeon`` is ``closing/pigeon_closing.PigeonClosing``: the
+    # detector prompts, score threshold, mask-cloud object memory, vision-language verification and STOP rule
+    # of PIGEON (arXiv 2511.13207), which reads none of the fields above but the standing-point ones the
+    # shared approach path needs. ``pigeon`` then holds that closing's constants IN FULL
+    # (``closing/pigeon_settings.PigeonClosingSettings`` as a JSON object, defaults filled in), so the run
+    # record states every number used; under ``legacy`` it must be empty. The legacy closing stays the
+    # default and the ablation: a policy config that says nothing runs exactly what it ran before.
+    method: str = LEGACY
+    pigeon: dict = field(default_factory=dict)
 
     def __post_init__(self):
+        if self.method not in METHODS:
+            raise ValueError("target_closing.method must be one of %s, got %r" % (", ".join(METHODS), self.method))
+        if not isinstance(self.pigeon, dict):
+            raise ValueError("target_closing.pigeon must be a JSON object of PigeonClosingSettings fields")
+        if self.method == PIGEON:
+            object.__setattr__(self, "pigeon", asdict(PigeonClosingSettings(**self.pigeon)))
+        elif self.pigeon:
+            raise ValueError("target_closing.pigeon holds settings but method is %r; no setting is silently ignored"
+                             % (self.method,))
         if type(self.bearing_followup) is not bool:
             raise ValueError('bearing_followup must be boolean')
         if isinstance(self.confidence, bool) or not math.isfinite(self.confidence) or not 0 < self.confidence <= 1:

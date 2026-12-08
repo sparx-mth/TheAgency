@@ -74,7 +74,7 @@ from sparx_agency.core.planning.object_search.exploration.exploration_metrics im
 from sparx_agency.core.control.camera.pitch_controller import CameraController, CameraControlSettings
 from sparx_agency.core.planning.object_search.perception.cycle import TargetStairCycle
 from sparx_agency.core.planning.object_search.perception.target_prompts import target_stair_prompts
-from sparx_agency.core.planning.object_search.closing.target_closing import TargetClosing
+from sparx_agency.core.planning.object_search.closing.factory import build_closing
 
 
 def __getattr__(name):
@@ -243,7 +243,8 @@ class _ObservedSearchPolicy:
         self.floor_guard = SpawnFloorGuard(self)
         # What changed on the planning grid each action, by layer and in or out of the camera's view (map_ledger.py).
         self.map_ledger = MapChangeLedger()
-        self.closing = TargetClosing(self, target_only=not self.uses_room_loop)
+        # The legacy takeover unless the settings name another closing (``closing/factory.py``).
+        self.closing = build_closing(self, target_only=not self.uses_room_loop)
         # Where along the route in force a look to the side (or all round) is worth
         # its actions; performed as a suspended phase when the agent gets there.
         self.glances = GlanceScheduler(self, self.glance_settings)
@@ -815,8 +816,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             if inspection is not None:
                 return inspection
         command = self._explore(observation, world)
-        if command.info.get("frontier_id") is not None:
-            return command
+        if command.info.get("frontier_id") is not None or self._action_owner == "target_closing":
+            return command                # a frontier leg, or the closing's last resort: not a walk to glance from
         return self.glances.apply(observation, world, command)
 
     def _explore(self, observation, world):
@@ -824,6 +825,14 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         if command is not None:
             return command
         command = self.fallback.plan(observation, world, reason="no reachable unvisited VLM-scored frontier")
+        if command.info.get("kind") == "fallback_hold":
+            # Nothing is left to explore. A closing that keeps a last resort for this moment takes the action
+            # (the PIGEON closing walks to its best unreliable object; the legacy closing has none).
+            last_resort = getattr(self.closing, "exploration_exhausted", None)
+            resort = last_resort(observation, world) if last_resort is not None else None
+            if resort is not None:
+                self._action_owner = "target_closing"
+                return resort
         if not self.settings.frontier_lifecycle.softened and command.info.get("kind") == "fallback_hold":
             return NavigationCommand.stop_here(dict(command.info, kind="exploration_exhausted"))
         return command
