@@ -92,7 +92,7 @@ def test_one_target_goes_to_one_detector_with_the_staircases_co_query():
 
 
 def test_planner_gates_are_inclusive_and_optional():
-    boxes = [_box("cabinet", 0.2999, 0.1), _box("cabinet", 0.30, 0.2), _box(STAIRCASES, 0.1499, 0.3), _box(STAIRCASES, 0.15, 0.4)]
+    boxes = [_box("cabinet", 0.2999, 0.1), _box("cabinet", 0.30, 0.2), _box(STAIRCASES, 0.1499, 0.3), _box(STAIRCASES, 0.15, 0.65)]
     router, _, _ = _router(owlv2=boxes)
     router.set_prompts(["cabinet", STAIRCASES])
     assert [(d.label, d.score) for d in router.detect(FRAME)] == [("cabinet", 0.30), (STAIRCASES, 0.15)]
@@ -100,6 +100,24 @@ def test_planner_gates_are_inclusive_and_optional():
     ungated, _, _ = _router(owlv2=boxes, target_gate=None, stairs_gate=None)                  # upstream on HM3D
     ungated.set_prompts(["cabinet", STAIRCASES])
     assert len(ungated.detect(FRAME)) == 4
+
+
+def test_stair_merge_uses_frame_fractions_only_for_stairs():
+    router, _, _ = _router(owlv2=[_box(STAIRCASES, 0.37, 0.20), _box(STAIRCASES, 0.42, 0.25),
+                                 _box("cabinet", 0.8), _box("cabinet", 0.8)])
+    router.set_prompts(["cabinet", STAIRCASES])
+    merged, *targets = router.detect(FRAME)
+    assert merged.label == STAIRCASES and merged.score == pytest.approx(0.79)
+    assert merged.bbox_xyxy == (64, 96, 320, 264) and len(targets) == 2
+    router, _, _ = _router(owlv2=[_box(STAIRCASES, 0.9), _box(STAIRCASES, 0.8)])
+    router.set_prompts([STAIRCASES])
+    assert router.detect(FRAME)[0].score == 1.0
+
+
+def test_checked_in_detector_config_honors_models_root(monkeypatch, tmp_path):
+    monkeypatch.setenv("MODELS", str(tmp_path))
+    args = parse_args(["--config", str(PRESET)])
+    assert all(Path(path).parent == tmp_path for path in (args.yolov7_model, args.yolov7_repo, args.owlv2_model))
 
 
 def test_order_is_top_edge_then_yolov7_staircases_others():

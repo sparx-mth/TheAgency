@@ -24,10 +24,8 @@ What ``pigeon/planner/random_fusion_planner.py`` of ``pechpo/pigeon`` at
 5. **Pixels.** ``round(fraction * size)`` clamped into the frame; an empty
    box is dropped (``normalized_detection.pixel_box``).
 
-Upstream also "merges" overlapping ``staircases`` boxes (lines 266-303). It
-compares integer-truncated centres and half sizes of boxes that are
-fractions of the frame, all of which are zero, so the merge never happens;
-there is nothing to reproduce.
+Only stair boxes undergo upstream's centre/half-size merge (lines 266-303).
+It operates on frame fractions, before any rounding or planner score gate.
 
 The detectors' own thresholds (YOLOv7 NMS 0.25, OWLv2 0.20) are theirs
 (``Yolov7Config``, ``Owlv2Config``). Model packages are imported lazily by
@@ -41,12 +39,39 @@ from typing import Dict, List, Optional, Sequence
 
 import numpy as np
 
+from sparx_agency.core.common.math.bbox import xyxy_to_cxcywh
 from sparx_agency.core.common.types.perception import Detection2D
 from sparx_agency.core.mapping.detection.normalized_detection import NormalizedDetection, normalized, pixel_box
 from sparx_agency.core.mapping.detection.owlv2 import Owlv2Config, Owlv2Detector
 from sparx_agency.core.mapping.detection.pigeon_classes import STAIRCASES, detector_class, routes_to_yolov7
 from sparx_agency.core.mapping.detection.yolov7 import Yolov7Config, Yolov7Detector
 from sparx_agency.core.mapping.interfaces.detection_model import DetectionModel
+
+
+def _merge_stairs(boxes):
+    """Merge in patch order, rescanning after the enclosing rectangle grows."""
+    boxes = list(boxes)
+    for i, first in enumerate(boxes):
+        bounds, score, removed = first.xyxy, first.score, 0
+        while True:
+            before = len(boxes)
+            for j in range(len(boxes) - 1, i, -1):
+                other = boxes[j]
+                x, y, w, h = xyxy_to_cxcywh(bounds)
+                ox, oy, ow, oh = xyxy_to_cxcywh(other.xyxy)
+                if abs(x - ox) < (w + ow) / 4 and abs(y - oy) < (h + oh) / 4:
+                    a, b, c, d = other.xyxy
+                    bounds = (min(a, bounds[0]), min(b, bounds[1]), max(c, bounds[2]), max(d, bounds[3]))
+                    score += other.score
+                    removed += 1
+                    boxes.pop(j)
+            if before == len(boxes):
+                break
+        if removed:
+            # The release divides by the number absorbed, not the group size.
+            # Saturate only for our [0,1] wire contract; all score gates are <=1.
+            boxes[i] = normalized(STAIRCASES, min(1.0, score / removed), bounds)
+    return boxes
 
 
 @dataclass(frozen=True)
@@ -168,7 +193,7 @@ class PigeonDetector(DetectionModel):
         height, width = int(image.shape[0]), int(image.shape[1])
         closed: List[NormalizedDetection] = list(self._yolov7.predict(image)) if self._yolov7_classes else []
         opened: List[NormalizedDetection] = list(self._owlv2.predict(image)) if self._owlv2_queries else []
-        combined = (closed + [d for d in opened if d.label == STAIRCASES]
+        combined = (closed + _merge_stairs(d for d in opened if d.label == STAIRCASES)
                     + [d for d in opened if d.label != STAIRCASES])
         combined.sort(key=lambda detection: detection.xyxy[1])       # stable: upstream's order within a row
         counts = {"unrequested": 0, "below_gate": 0, "empty_box": 0}
