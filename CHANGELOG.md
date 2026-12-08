@@ -5,6 +5,9 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Added (2026-12-08, ObjectNav frontier assignment)
+- HM3D and MP3D visual RPT runs and replays can use the VLFM contour, CogNav component, ApexNav PCA or STRIVE density rule on the same frontier pixels. The baseline remains the default. [Research findings](docs/papers/zson-frontier-partitions-20261208/SUMMARY.md) · [selector and fidelity checks](docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md).
+
 ### Fixed (2026-12-08, MP3D paper-preset audit)
 - ASCENT now uses Swin-T OGC at native RGB resolution with the released phrase decoder, initializes new floors before fusion and prunes current as well as previous provisional sightings.
 - PIGEON now merges stair proposals before gating, checks stagnation before STOP and relinquishes an unreliable last resort when a frontier becomes eligible. Both paper arms preserve individual mask prompts, pin their services and share a single externally managed frontier/verification VLM. [Audit scope](docs/progress/entries/056-mp3d-preset-audit.md).
