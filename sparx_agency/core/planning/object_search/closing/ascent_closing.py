@@ -72,11 +72,10 @@ class AscentClosing:
         origin = camera_position_world(obs.pose, obs.camera)
         rows = target_detections(self.policy, obs, self.threshold, top_first=False)
         if rows is not None:
-            old = tuple(self.cloud.provisional)
             for mask, _, _ in rows:
                 add_mask(self.cloud, obs, mask, self.rng)
             k = obs.camera.intrinsics
-            self.cloud.prune(old, origin, obs.pose.yaw, 2 * math.atan(k.width / (2 * k.fx)), obs.camera.max_depth_m)
+            self.cloud.prune(origin, obs.pose.yaw, 2 * math.atan(k.width / (2 * k.fx)), obs.camera.max_depth_m)
         else:
             self.counts["blind_frames"] += 1
         selected = self.cloud.select(origin)

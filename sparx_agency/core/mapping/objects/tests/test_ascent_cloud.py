@@ -24,18 +24,18 @@ def test_first_sighting_uses_3d_camera_range_in_metres_not_world_origin():
     assert not add(cloud, [(11, -5, 0.88)], origin=np.array([10.5, -5, 0.88]))
 
 
-def test_cone_prunes_only_old_provisional_groups_and_keeps_a_redetection():
+def test_cone_prunes_all_provisional_groups_but_keeps_trusted_points():
     cloud = AscentCloud()
     add(cloud, [(4, 0, 0), (5, 0, 0)], True)
     add(cloud, [(3, 3, 0)], True)
     add(cloud, [(5, 1, 0)], False)
     ids = tuple(cloud.provisional)
     camera = np.array([1.5, 0, 0])
-    cloud.prune(ids, camera, math.pi, math.pi / 2, 5)
+    cloud.prune(camera, math.pi, math.pi / 2, 5)
     assert tuple(cloud.provisional) == ids, "behind the camera"
     add(cloud, [(4, 0, 0)], True, origin=camera)
-    cloud.prune(ids, camera, 0, math.pi / 2, 5)
-    assert [len(g) for g in cloud.provisional.values()] == [1, 1]
+    cloud.prune(camera, 0, math.pi / 2, 5)
+    assert [len(g) for g in cloud.provisional.values()] == [1]
     assert ids[0] not in cloud.provisional and ids[1] in cloud.provisional
     assert cloud.select(camera)[0] == (5, 1), "confirmed points take priority even over nearer provisional points"
 
@@ -59,7 +59,7 @@ def test_timeout_or_veto_disables_all_marked_cells_not_a_ball_about_one_goal():
     c = AscentCloud()
     add(c, [(2, 0, 0), (4, 1, 0)])
     add(c, [(1.5, 0, 0)], True)
-    c.prune(tuple(c.provisional), ORIGIN, 0, math.pi / 2, 5)
+    c.prune(ORIGIN, 0, math.pi / 2, 5)
     assert not c.provisional
     c.suppress()
     assert len(c.disabled) == 3 and not c.marked and c.select(ORIGIN) is None

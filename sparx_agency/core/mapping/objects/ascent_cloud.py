@@ -51,14 +51,15 @@ class AscentCloud:
             self.provisional[self._next_id] = points[provisional]
         return True
 
-    def prune(self, previous_ids, camera_xyz, yaw, hfov, max_depth):
-        """Remove older provisional groups now seen within the half-range cone.
+    def prune(self, camera_xyz, yaw, hfov, max_depth):
+        """Remove provisional groups seen within the half-range cone, including new ones.
 
-        A re-detection supplies a new group or trusted points. Only call this
-        on answered frames: service failure is not negative evidence.
+        ASCENT calls update_explored *after* adding every mask on this frame.
+        A fresh trusted detection survives; a fresh edge-only hit does not
+        escape the cone test. Service failures are not negative evidence.
         """
-        for key in previous_ids:
-            delta = self.provisional[key] - camera_xyz
+        for key, points in tuple(self.provisional.items()):
+            delta = points - camera_xyz
             theta = np.arctan2(delta[:, 1], delta[:, 0]) - yaw
             bearing = (theta + np.pi) % (2 * np.pi) - np.pi
             if np.any((np.linalg.norm(delta, axis=1) <= max_depth * 0.5) & (np.abs(bearing) <= hfov / 2)):
@@ -70,22 +71,29 @@ class AscentCloud:
         ASCENT steers to the closest point in XY. Its STOP measure is the XY
         range of the point closest in XYZ (map_controller.py:845-866).
         """
-        groups = self.trusted or list(self.provisional.values())
+        groups = self.trusted or self.provisional.values()
         if not groups:
             self.previous_goal = None
             return None
-        points = np.concatenate(groups)
-        delta = points - camera_xyz
-        dxy = np.einsum('ij,ij->i', delta[:, :2], delta[:, :2])
-        nearest = int(np.argmin(dxy))
-        goal = points[nearest, :2]
+        # Each group is bounded by the 5,000-point observation sample. Keep
+        # concatenation-order tie breaking without a map-sized scratch array.
+        best_xy = best_xyz = np.inf
+        for points in groups:
+            delta = points - camera_xyz
+            dxy = np.einsum('ij,ij->i', delta[:, :2], delta[:, :2])
+            i = int(np.argmin(dxy))
+            if dxy[i] < best_xy:
+                best_xy, goal = dxy[i], points[i, :2]
+            dxyz = dxy + delta[:, 2] ** 2
+            j = int(np.argmin(dxyz))
+            if dxyz[j] < best_xyz:
+                best_xyz, terminal_xy = dxyz[j], dxy[j]
         if self.previous_goal is not None:
             shift = np.linalg.norm(goal - self.previous_goal)
-            if shift < 0.1 or (shift < 0.5 and dxy[nearest] > 4.0):
+            if shift < 0.1 or (shift < 0.5 and best_xy > 4.0):
                 goal = self.previous_goal
         self.previous_goal = goal.copy()
-        terminal = int(np.argmin(dxy + delta[:, 2] ** 2))
-        return tuple(map(float, goal)), float(np.sqrt(dxy[terminal]))
+        return tuple(map(float, goal)), float(np.sqrt(terminal_xy))
 
     def suppress(self):
         """Disable *all* currently marked cells, clear the map and all clouds (not a radius ban)."""
