@@ -716,6 +716,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     suspended_phases = ("warmup", "glance")
     fallback_type = GeometricFallback
     perception_type = TargetStairCycle
+    episode_prompts = staticmethod(target_stair_prompts)
 
     def __init__(self, detector, vlm_client, settings=None, segmenter=None, frame_log=None):
         settings = settings or RPTSettings()
@@ -734,7 +735,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     def _begin_search(self):
         configure = getattr(self.detector, "set_episode_prompts", None)
         if configure is not None:
-            configure(target_stair_prompts(self.target))
+            configure(self.episode_prompts(self.target))
         self.frontiers = FrontierSearch(self)
         self._spawn_paused = False
         self._retired_by_floor = {}
@@ -865,7 +866,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
 
     def episode_info(self):
         return {"method": self.name, "pipeline_variant": self.variant, "frontier_search": self.frontiers.diagnostics(),
-                "detector_prompts": list(target_stair_prompts(self.target)),
+                "detector_prompts": list(getattr(self.closing, "detector_prompts", None) or self.episode_prompts(self.target)),
                 "solver_records": self._solver_records, "plan_calls": self._plan_calls, **self._llm_answer_counts(),
                 "warmup": {"actions": self.warmup_actions, "budget": self.warmup_turns, "bound": self.settings.warmup_steps},
                 "target_closing": self.closing.diagnostics(), "perception": self.perception.diagnostics(),
