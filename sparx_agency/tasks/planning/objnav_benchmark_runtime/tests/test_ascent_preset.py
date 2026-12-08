@@ -8,6 +8,7 @@ from sparx_agency.core.planning.object_search.closing.ascent_closing import Asce
 from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
 from sparx_agency.core.planning.objnav.types.episode import ObjNavEpisode
+from sparx_agency.tasks.mapping.scene_graph.serve.provision_ascent import WEIGHT_DIGESTS
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import method_defaults
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import build_policy
@@ -23,18 +24,24 @@ MAPPER = mp3d_label_mapper()
 
 class Detector(ServiceDetector):
     caption = CAPTION + " stair ."
+    backbone = "Swin-T OGC"
 
     def health(self):
         return {"metadata": {"backend": "ascent", "checkpoint_sha256": "test",
-                             "preprocessing": {"caption": self.caption, "open_vocab": {"captions": [self.caption]}},
+                             "components": {k: {"checkpoint_files": {"model.safetensors": v}}
+                                            for k, v in WEIGHT_DIGESTS.items()},
+                             "preprocessing": {"caption": self.caption, "open_vocab": {"captions": [self.caption],
+                                 "backbone": self.backbone, "box_threshold": 0.35, "text_threshold": 0.25}},
                              "detector_config": {"conf_thresh": 0.4, "closed": {"conf_thresh": 0.8},
                                                  "open_vocab_backend": "grounding_dino",
                                                  "open_vocab_config": {"conf_thresh": 0.4}}}}
 
 
 class Masks(ServiceSegmenter):
+    digest = "6dbb90523a35330fedd7f1d3dfc66f995213d81b29a5ca8108dbcdd4e37d6c2f"
+
     def health(self):
-        return {"model": "mobile_sam.pt"}
+        return {"model": "mobile_sam.pt", "metadata": {"checkpoint_sha256": self.digest}}
 
 
 def build(name, backend="ascent"):
@@ -78,3 +85,13 @@ def test_comparison_files_still_select_only_the_original_methods():
     for name, method in (("pigeon", "pigeon"), ("pigeon-legacy-closing", "legacy")):
         assert json.loads((PRESETS / (name + ".json")).read_text()) == {
             "segmentation": True, "target_closing": {"method": method}}
+
+
+def test_caption_and_filenames_do_not_prove_checkpoint_parity(services, monkeypatch):
+    monkeypatch.setattr(Detector, "backbone", "Swin-B")
+    with pytest.raises(RuntimeError, match="Swin-T OGC"):
+        build("ascent")
+    monkeypatch.setattr(Detector, "backbone", "Swin-T OGC")
+    monkeypatch.setattr(Masks, "digest", "other checkpoint")
+    with pytest.raises(RuntimeError, match="MobileSAM"):
+        build("ascent")

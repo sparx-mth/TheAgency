@@ -37,23 +37,13 @@ from dataclasses import asdict
 import json
 
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
-from sparx_agency.core.planning.object_search.perception.target_prompts import target_stair_prompts
+from sparx_agency.core.planning.object_search.perception.target_prompts import target_mask_floor, target_stair_prompts
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
     PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime import preset_services
 
 #: The ``--agent`` choices every adapter CLI offers, and what each is.
 AGENT_CHOICES = ("rpt", "rpt_room_llm", "falcon-yolo", "stop")
-
-
-def _detector_emission_floor(metadata: dict) -> float:
-    """Return the detector threshold that must stay at or below the policy floor."""
-    cfg = metadata["detector_config"]
-    if metadata.get("backend") == "closed_open":
-        open_cfg = cfg.get("open_vocab_config")
-        if isinstance(open_cfg, dict) and open_cfg.get("conf_thresh") is not None:
-            return float(open_cfg["conf_thresh"])
-    return float(cfg["conf_thresh"])
 AGENT_HELP = ("rpt: target/stair detector and VLM-scored geometric frontiers. "
               "rpt_room_llm: full detector vocabulary, watershed rooms and text LLM + RPT*. falcon-yolo: the "
               "exploration baseline -- goal-free planar FALCON, the same YOLO perception and the same "
@@ -162,7 +152,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         else:
             merged[key] = value
     settings = RPTSettings(**merged)
-    preset_services.check_selection(settings, args, label_mapper, oracle)
+    pigeon_arm = preset_services.check_selection(settings, args, label_mapper, oracle)
     config = client = answers = exclusive = None
     services = []
     if not baseline:
@@ -227,6 +217,9 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             problems.append("%s: %s" % (name, exc))
     if problems:
         raise RuntimeError("; ".join(problems))
+    backend = identities["detector"]["metadata"].get("backend")
+    if pigeon_arm:
+        preset_services.check_pigeon_services(identities, detector, settings.target_closing)
     if visual and settings.target_closing.method == "pigeon":
         preset_services.probe_pigeon(client, llm, settings)
     if baseline:
@@ -239,18 +232,20 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     elif visual:
         from sparx_agency.core.planning.object_search.policy import RPTSearchPolicy
         policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
-        floor = min(settings.detection_confidence, settings.target_closing.track_confidence)
+        floor = target_mask_floor(settings)
     else:
         from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy
         policy = LegacyRoomSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
         floor = min(settings.detection_confidence, policy.door_settings.confidence)
-    emitted = _detector_emission_floor(identities["detector"]["metadata"])
-    if identities["detector"]["metadata"].get("backend") == "ascent":
+    emitted = preset_services.detector_emission_floor(identities["detector"]["metadata"])
+    if backend == "ascent":
         floor = preset_services.check_ascent_services(identities, floor)
     if emitted > floor:
         raise RuntimeError("Detector emission threshold hides required detections; use --conf <= %.2f" % floor)
     info = policy.configuration()
-    if identities["detector"]["metadata"].get("backend") == "ascent":
+    if pigeon_arm:
+        preset_services.configure_pigeon(policy, info)
+    elif backend == "ascent":
         preset_services.configure_ascent(policy, info)
     if not visual:
         info.get('adaptation', {}).pop('frontier_lifecycle', None)
@@ -266,7 +261,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         info.update(llm=llm_config, llm_identity=identity)
         if visual:
             info["frontier_search"]["model"] = identity["model"]
-            info["episode_detector_prompts"] = {c: target_stair_prompts(label_mapper.target_labels(c))
+            info["episode_detector_prompts"] = {c: policy.episode_prompts(label_mapper.target_labels(c))
                                                 for c in label_mapper.categories()}
         else:
             name = identity.get("reasoning_model", config.reasoning_model)
