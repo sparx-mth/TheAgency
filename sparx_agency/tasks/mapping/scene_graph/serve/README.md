@@ -182,6 +182,10 @@ dedicated GPU host or stop the simulator before this isolated profile:
 records cold start and CUDA allocator peaks, and releases the model on exit.
 Failures are recorded, not replaced with a successful weaker configuration.
 
+## ASCENT's MP3D detector pair
+
+`"$DETECT_PY" -m sparx_agency.tasks.mapping.scene_graph.serve.provision_ascent --output "$MODELS"` installs the pinned D-FINE-X obj2coco and Swin-T OGC safetensors snapshots. If D-FINE-X is already installed, add `--model grounding-dino-tiny`. Do not substitute GroundingDINO Base. The preset's [caption, gates and verification contract](../../../planning/objnav_benchmark_runtime/presets/README.md#source-and-parity) is checked against the live service metadata.
+
 ## PIGEON's detector pair (`--backend pigeon`)
 
 The perception front end of *PIGEON* (arXiv 2511.13207, `pechpo/pigeon` at
@@ -197,14 +201,15 @@ and default is unchanged. One request names one target class
 * adds upstream's `staircases` co-query to every OWLv2 pass while
   `pigeon_multi_floor` is on (a box takes its best query's label, so it takes
   boxes away from the target); its boxes are returned only to a client that
-  asked for `staircases`;
+  asked for stairs; nearby stair proposals merge in frame fractions **before** the gate,
+  while overlapping target proposals remain separate;
 * returns boxes scoring at least `pigeon_target_gate` (0.30 on MP3D;
   `staircases`: `pigeon_stairs_gate`, 0.15; 0 for HM3D's "no gate"), ordered
   by top edge, as integer pixels by upstream's rounding rule.
 
 ```bash
 "$DETECT_PY" -m pip install --no-deps -r sparx_agency/tasks/mapping/scene_graph/serve/requirements-pigeon.txt
-"$DETECT_PY" -m sparx_agency.tasks.mapping.scene_graph.serve.provision_pigeon      # pinned; into ~/models/objnav
+"$DETECT_PY" -m sparx_agency.tasks.mapping.scene_graph.serve.provision_pigeon --output "${MODELS:-$HOME/models/objnav}"
 "$DETECT_PY" -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \
   --config sparx_agency/tasks/mapping/scene_graph/serve/configs/pigeon_mp3d.json --classes "$VOCAB"
 ```
