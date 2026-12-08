@@ -1,4 +1,4 @@
-"""Which closing a policy runs: the one switch between the legacy takeover and the PIGEON port.
+"""Select legacy, PIGEON or ASCENT target closing without changing the search loop.
 
 ``TargetClosingSettings.method`` names it. ``legacy`` (the default) is
 ``target_closing.TargetClosing``, unchanged -- the ablation every PIGEON
@@ -35,4 +35,7 @@ def build_closing(policy, *, target_only: bool = False):
     if method == PIGEON:
         from sparx_agency.core.planning.object_search.closing.pigeon_closing import PigeonClosing
         return PigeonClosing(policy, target_only=target_only)
+    if method == "ascent":
+        from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
+        return AscentClosing(policy, target_only=target_only)
     raise ValueError("target_closing.method must be one of %s, got %r" % (", ".join(METHODS), method))

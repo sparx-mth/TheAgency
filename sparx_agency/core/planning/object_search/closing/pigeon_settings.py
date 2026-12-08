@@ -25,7 +25,7 @@ from sparx_agency.core.mapping.objects.pointcloud_fusion.settings import FusionS
 
 #: The closing implementations ``TargetClosingSettings.method`` may name.
 LEGACY, PIGEON = "legacy", "pigeon"
-METHODS = (LEGACY, PIGEON)
+METHODS = (LEGACY, PIGEON, "ascent")
 
 #: Dataset category -> the class PIGEON asks its detectors for (``planner/random_object_planner.py`` lines 136-148).
 #: Every other category is asked for under its own name.
