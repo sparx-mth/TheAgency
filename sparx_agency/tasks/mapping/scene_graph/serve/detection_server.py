@@ -40,7 +40,7 @@ from sparx_agency.tasks.mapping.scene_graph.serve.contract import (
 )
 
 _TAG = "[scene-graph-detect]"
-_SCOPED_BACKENDS = ("yolo_world", "grounding_dino", "dfine", "closed_open", "pigeon")
+_SCOPED_BACKENDS = ("yolo_world", "grounding_dino", "dfine", "closed_open", "pigeon", "ascent")
 
 
 class _ServerContext:

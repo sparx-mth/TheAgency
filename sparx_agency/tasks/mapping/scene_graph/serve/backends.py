@@ -87,7 +87,7 @@ def build_detector(args, classes):
             model_path=str(path), device=args.device,
             conf_thresh=args.conf if args.dfine_conf is None else args.dfine_conf,
             max_det=args.max_det, dtype=args.dtype)
-    elif args.backend == "closed_open":
+    elif args.backend in ("closed_open", "ascent"):
         config = _closed_open_config(args)
     elif args.backend == "pigeon":
         config = pigeon_config(args)
@@ -120,7 +120,7 @@ def selected_checkpoint_identity(args):
     if args.backend == "yolo_world" and clip_path:
         auxiliary = checkpoint_identity(clip_path)
         return dict(primary, auxiliary_clip=auxiliary)
-    if args.backend == "closed_open":
+    if args.backend in ("closed_open", "ascent"):
         components = {"dfine": checkpoint_identity(args.dfine_model), args.open_backend: primary}
         if args.open_backend == "yolo_world" and clip_path:
             components["clip"] = checkpoint_identity(clip_path)
@@ -235,7 +235,7 @@ def refresh_vocabulary_metadata(detector, metadata):
     """Refresh caption provenance atomically with a successful set_classes."""
     updated = dict(metadata)
     if metadata.get("backend") in ("llmdet", "grounding_dino", "grounded_vlm", "hybrid", "dfine", "closed_open",
-                                   "pigeon"):
+                                   "pigeon", "ascent"):
         updated["preprocessing"] = detector.preprocessing()
         if metadata["backend"] == "hybrid":
             updated["preprocessing"]["yolo_world"] = yolo_preprocessing(detector.yolo)

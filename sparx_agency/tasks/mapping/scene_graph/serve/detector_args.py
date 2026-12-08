@@ -120,7 +120,12 @@ def _complete_models(parser, args):
         for name in ("yolov7_model", "yolov7_repo", "owlv2_model"):
             if not getattr(args, name) and not args.selftest:
                 parser.error("--%s is required for pigeon" % name.replace("_", "-"))
-    elif args.backend == "closed_open":
+    elif args.backend in ("closed_open", "ascent"):
+        if args.backend == "ascent":
+            from sparx_agency.core.mapping.detection.ascent_vocabulary import COCO_SCORE, OPEN_SCORE
+
+            args.conf = OPEN_SCORE if args.conf is None else args.conf
+            args.dfine_conf = COCO_SCORE if args.dfine_conf is None else args.dfine_conf
         if args.open_backend == "yolo_world":
             args.model = args.model or args.yolo_model or YoloWorldConfig().model_path
         elif args.open_backend == "grounding_dino":
@@ -129,8 +134,8 @@ def _complete_models(parser, args):
         args.model = args.model or args.grounding_model
     if not args.model and not args.selftest:
         parser.error("--model (or --grounding-model / --dfine-model) is required for %s" % args.backend)
-    if args.backend == "closed_open" and not args.dfine_model and not args.selftest:
-        parser.error("--dfine-model is required for closed_open")
+    if args.backend in ("closed_open", "ascent") and not args.dfine_model and not args.selftest:
+        parser.error("--dfine-model is required for %s" % args.backend)
     if args.conf is None:
         if args.backend != "yolo_world" and not args.selftest:
             parser.error("--conf is required for %s; do not inherit YOLO thresholds" % args.backend)
