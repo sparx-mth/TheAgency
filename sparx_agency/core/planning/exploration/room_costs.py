@@ -45,14 +45,11 @@ from dataclasses import dataclass
 from typing import (Any, Dict, List, Mapping, Optional, Sequence, Tuple)
 
 import numpy as np
-from scipy.ndimage import find_objects
-from scipy.ndimage import label as cc_label
 from scipy.sparse import coo_matrix
 from scipy.sparse.csgraph import csgraph_from_dense, dijkstra, floyd_warshall
 
-from sparx_agency.core.mapping.topology.frontier_split import (
-    frontier_sides, side_min_cells, side_window_cells, split_by_side)
 from sparx_agency.core.planning.environment import OccupancyGrid2D
+from sparx_agency.core.planning.exploration.frontier_partitions import partition_cells
 
 SQRT2 = float(np.sqrt(2.0))
 """Diagonal step, in cells. The graph is 8-connected."""
@@ -538,7 +535,7 @@ def frontier_clusters(world: OccupancyGrid2D,
                       ids: np.ndarray,
                       min_cluster_cells: int = 4,
                       snap_radius_cells: int = 8,
-                      split_sides: bool = True
+                      split_sides: bool = True, *, partition: str = 'baseline'
                       ) -> List[FrontierCluster]:
     """Every unscanned boundary inside ``room_mask``, cells and all -- one per SIDE of a block of unknown.
 
@@ -585,6 +582,8 @@ def frontier_clusters(world: OccupancyGrid2D,
             passable graph.
         split_sides: Cut a component at the corners of the unknown it wraps
             (the default).
+        partition: Membership rule. Paper kernels have their own size and
+            splitting criteria; ``min_cluster_cells`` and ``split_sides`` are baseline-only.
 
     Returns:
         One :class:`FrontierCluster` per surviving cluster, in label order
@@ -599,30 +598,14 @@ def frontier_clusters(world: OccupancyGrid2D,
     adj[:, :-1] |= unknown[:, 1:]
     adj[:, 1:] |= unknown[:, :-1]
     frontier = free & adj & np.asarray(room_mask, dtype=bool)
-    if not frontier.any():
-        return []
-    lbl, n = cc_label(frontier, structure=np.ones((3, 3), dtype=np.uint8))
-    sides = frontier_sides(unknown, side_window_cells(world.resolution)) if split_sides else None
     out: List[FrontierCluster] = []
-    for k, window in enumerate(find_objects(lbl), start=1):
-        if window is None:
+    for ys, xs in partition_cells(partition, frontier, free, unknown, world.resolution,
+                                  min_cluster_cells=min_cluster_cells, split_sides=split_sides):
+        nearest = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))
+        cell = snap_cell(ids, int(xs[nearest]), int(ys[nearest]), int(snap_radius_cells))
+        if cell is None:
             continue
-        local_ys, local_xs = np.nonzero(lbl[window] == k)
-        if local_ys.size < int(min_cluster_cells):
-            continue
-        ys = local_ys + window[0].start
-        xs = local_xs + window[1].start
-        parts = [(ys, xs)]
-        if sides is not None:
-            parts = split_by_side(ys, xs, sides[ys, xs], side_min_cells(world.resolution, int(min_cluster_cells)))
-        for ys, xs in parts:
-            nearest = int(np.argmin((xs - xs.mean()) ** 2 + (ys - ys.mean()) ** 2))
-            cell = snap_cell(ids, int(xs[nearest]), int(ys[nearest]), int(snap_radius_cells))
-            if cell is None:
-                continue
-            out.append(FrontierCluster(size=int(ys.size),
-                                       cell=(int(cell[0]), int(cell[1])),
-                                       rows=ys, cols=xs))
+        out.append(FrontierCluster(size=int(ys.size), cell=(int(cell[0]), int(cell[1])), rows=ys, cols=xs))
     return out
 
 
