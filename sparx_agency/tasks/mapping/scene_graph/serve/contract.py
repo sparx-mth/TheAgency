@@ -100,8 +100,8 @@ class DetectionWire:
     xyxy: Tuple[float, float, float, float]
 
 
-def encode_frame(bgr: np.ndarray) -> bytes:
-    """Encode a BGR uint8 frame to JPEG bytes at the protocol quality.
+def encode_frame(bgr: np.ndarray, *, lossless: bool = False) -> bytes:
+    """Encode a BGR uint8 frame to JPEG, or PNG for the native MP3D services.
 
     Args:
         bgr: ``HxWx3`` uint8 image in OpenCV BGR channel order.
@@ -118,9 +118,11 @@ def encode_frame(bgr: np.ndarray) -> bytes:
             "encode_frame expects HxWx3 uint8 BGR, got shape %s dtype %s"
             % (img.shape, img.dtype)
         )
-    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+    ext, params = ((".png", [int(cv2.IMWRITE_PNG_COMPRESSION), 1]) if lossless else
+                   (".jpg", [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]))
+    ok, buf = cv2.imencode(ext, img, params)
     if not ok:
-        raise ValueError("cv2.imencode failed to produce a JPEG")
+        raise ValueError("cv2.imencode failed to produce %s" % ext)
     return buf.tobytes()
 
 

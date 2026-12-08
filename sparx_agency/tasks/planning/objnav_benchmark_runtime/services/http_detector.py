@@ -69,6 +69,11 @@ class HttpDetector:
         self.episode_scoped = True
         self._episode_prompts = tuple(prompts)
 
+    def _frame(self, rgb):
+        native = bool(self._identity["metadata"].get("native_reference"))
+        return encode_frame(np.ascontiguousarray(rgb[..., ::-1]), lossless=native), {
+            "Content-Type": "image/png" if native else "image/jpeg"}
+
     def detect(self, rgb):
         self.last_detections, self.last_diagnostics = (), {}
         try:
@@ -76,9 +81,8 @@ class HttpDetector:
                 # One identity check; every /detect reply echoes classes and metadata,
                 # which are checked below, so a GET per frame bought nothing.
                 self.health()
-            body = encode_frame(np.ascontiguousarray(rgb[..., ::-1]))
+            body, headers = self._frame(rgb)
             classes = self.vocabulary
-            headers = {"Content-Type": "image/jpeg"}
             path = "/detect"
             if self.episode_scoped:
                 if self._episode_prompts is None:
@@ -148,9 +152,8 @@ class HttpDetector:
                 self.health()
             if cls not in self.vocabulary:
                 raise ObjNavInternalError("Recheck class exceeds the configured detector vocabulary")
-            body = encode_frame(np.ascontiguousarray(rgb[..., ::-1]))
-            headers = {"Content-Type": "image/jpeg", "X-Detection-Classes": json.dumps([cls]),
-                       "X-Detection-Threshold": repr(float(threshold))}
+            body, headers = self._frame(rgb)
+            headers.update({"X-Detection-Classes": json.dumps([cls]), "X-Detection-Threshold": repr(float(threshold))})
             response = self.session.post(self.url + "/detect/recheck", data=body, headers=headers, timeout=self.timeout_s)
             response.raise_for_status()
             data = response.json()
