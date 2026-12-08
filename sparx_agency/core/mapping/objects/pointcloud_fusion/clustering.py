@@ -42,13 +42,14 @@ _MAX_GRID_CELLS = 16_000_000
 _FULL = np.ones((3, 3, 3), dtype=bool)
 
 
-def largest_dbscan_cluster(points, eps_m: float = 0.2, min_samples: int = 100) -> np.ndarray:
+def largest_dbscan_cluster(points, eps_m: float = 0.2, min_samples: int = 100, *, first_seed=False) -> np.ndarray:
     """The points of the largest DBSCAN cluster of ``points``.
 
     Args:
         points: ``(N, 3)`` coordinates, metres.
         eps_m: Neighbourhood radius (inclusive).
         min_samples: Points within ``eps_m`` of a point, itself included, that make it a core point.
+        first_seed: Use Open3D's first core seed instead of nearest-core border ownership.
 
     Returns:
         ``(M, 3)`` rows of ``points``, in their original order; ``(0, 3)``
@@ -63,9 +64,19 @@ def largest_dbscan_cluster(points, eps_m: float = 0.2, min_samples: int = 100) -
         return pts[:0]
     labels = np.full(len(pts), -1, dtype=np.int64)
     core_labels = eps_components(pts[core], eps_m)
+    if first_seed:
+        # Open3D visits seeds in input order. Grid component numbers need
+        # not have that order, even when two components have the same size.
+        _, starts, inverse = np.unique(core_labels, return_index=True, return_inverse=True)
+        core_labels = np.argsort(np.argsort(starts))[inverse.reshape(-1)]
     labels[core] = core_labels
     border = np.flatnonzero(~core)
-    if len(border):
+    if first_seed and len(border):
+        neighbors = cKDTree(pts[core]).query_ball_point(pts[border], float(eps_m))
+        for i, ids in zip(border, neighbors):  # non-core lists have fewer than min_samples neighbors
+            if len(ids):
+                labels[i] = core_labels[ids].min()
+    elif len(border):
         # ``distance_upper_bound`` is exclusive; the neighbourhood is inclusive.
         distance, nearest = cKDTree(pts[core]).query(pts[border], k=1,
                                                      distance_upper_bound=np.nextafter(float(eps_m), np.inf))

@@ -6,15 +6,11 @@ import numpy as np
 from sparx_agency.core.mapping.objects.pointcloud_fusion.clustering import largest_dbscan_cluster
 from sparx_agency.core.mapping.objects.pointcloud_fusion.extraction import erode
 from sparx_agency.core.mapping.objects.pointcloud_fusion.voxels import random_subset
-from sparx_agency.core.planning.object_search.perception.cycle import TargetStairCycle
+from sparx_agency.core.planning.object_search.perception.cycle import PerBoxTargetStairCycle as AscentPerception
 from sparx_agency.core.planning.objnav.camera_geometry import backproject_depth, world_T_camera_optical
 
 
-class AscentPerception(TargetStairCycle):
-    """The service already filtered by category and branch; mask its boxes individually."""
-
-    def _deduplicated(self, raw):
-        return tuple(raw)
+__all__ = ["AscentPerception", "add_mask", "at_image_edge"]
 
 
 def at_image_edge(mask):
@@ -32,7 +28,7 @@ def add_mask(cloud, obs, mask, rng):
     """Only actual metric depth, in the capture camera's pose. No bbox-depth fallback."""
     depth = np.where(erode(mask, 5), obs.depth_m, np.nan)
     world = backproject_depth(depth, obs.camera, obs.pose)
-    points = largest_dbscan_cluster(random_subset(world, 5000, rng), eps_m=0.2, min_samples=100)
+    points = largest_dbscan_cluster(random_subset(world, 5000, rng), eps_m=0.2, min_samples=100, first_seed=True)
     transform = world_T_camera_optical(obs.pose, obs.camera)
     origin = transform[:3, 3]
     # Optical Z, not slant range or distance to the world origin.
