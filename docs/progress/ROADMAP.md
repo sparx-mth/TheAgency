@@ -28,6 +28,7 @@ entry under `entries/` when work actually starts on it.
 - [ ] BEV click-to-fly: smooth, occupancy-aware navigation to the clicked point → `entries/004-occupancy-aware-navigation.md`
 - [ ] YOLO-detected object label + position ("barrel") as a FALCON navigation goal → `entries/005-yolo-object-navigation.md`
 - [ ] Calibrate/tune the FALCON->Rooster velocity controller against real drone behavior → `entries/007-rooster-velocity-controller.md`
+- [ ] Feasibility of cooperative FALCON exploration on Sphera: a small fleet of 2.5D FALCON drones sharing occupancy, claims, failures, detections and poses, never video → `entries/052-falcon-fleet-sharing.md`
 
 ## Next
 - [ ] Track down the noisy/speckled occupancy map (vendor CDR corruption suspected, not confirmed as the full explanation)
