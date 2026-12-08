@@ -257,7 +257,7 @@ class LLMClient:
                   temperature: Optional[float] = None,
                   reasoning: bool = False, *, image_jpeg: Optional[bytes] = None,
                   max_tokens: Optional[int] = None,
-                  images_jpeg: Optional[Sequence[bytes]] = None) -> Dict[str, Any]:
+                  images_jpeg: Optional[Sequence[bytes]] = None, validate_answer=None) -> Dict[str, Any]:
         """Send system+user prompt, return the parsed JSON dict.
 
         Args:
@@ -283,14 +283,14 @@ class LLMClient:
                 server reply had an unexpected shape.
         """
         text = self.chat_text(system, user, temperature, reasoning=reasoning, image_jpeg=image_jpeg,
-                              max_tokens=max_tokens, images_jpeg=images_jpeg)
+                              max_tokens=max_tokens, images_jpeg=images_jpeg, validate_answer=validate_answer)
         return _best_effort_json(text)
 
     def chat_text(self, system: str, user: str,
                   temperature: Optional[float] = None,
                   reasoning: bool = False, *, image_jpeg: Optional[bytes] = None,
                   max_tokens: Optional[int] = None,
-                  images_jpeg: Optional[Sequence[bytes]] = None) -> str:
+                   images_jpeg: Optional[Sequence[bytes]] = None, validate_answer=None) -> str:
         """Send system+user prompt, return the raw reply text."""
         t = self.cfg.temperature if temperature is None else float(temperature)
         if max_tokens is not None and (type(max_tokens) is not int or max_tokens < 1):
@@ -313,6 +313,7 @@ class LLMClient:
         if not ollama and self.cfg.backend not in ("openai", "openai-compat"):
             raise ValueError(f"Unknown LLM_BACKEND: {self.cfg.backend!r}")
         key = entry = None
+        validate = self.validate_answer if validate_answer is None else validate_answer
         if self.answers is not None:
             digest = hashlib.sha256(image_jpeg).hexdigest() if image_jpeg is not None else None
             if frames is not None:               # several images: one digest over theirs, in order
@@ -331,6 +332,8 @@ class LLMClient:
                 entry["think"] = think
             stored = self.answers.get(key)
             if stored is not None:
+                if validate is not None:
+                    validate(_best_effort_json(stored))
                 self.answers.put(key, stored, dict(entry, source="replay"))
                 return stored
         self.last_reply = {}
@@ -341,8 +344,8 @@ class LLMClient:
         else:
             text = chat(system, user, t, route, image=image) if image is not None else chat(system, user, t, route)
         if key is not None:
-            if self.validate_answer is not None:
-                self.validate_answer(_best_effort_json(text))
+            if validate is not None:
+                validate(_best_effort_json(text))
             self.answers.put(key, text, dict(entry, source="model", reply=dict(self.last_reply)))
         return text
 

@@ -179,6 +179,17 @@ def is_verifier_reply(reply: Any) -> bool:
     return isinstance(reply, dict) and "answer" in reply
 
 
+def validate_verdict(reply: Any, kind: str) -> None:
+    """Refuse a malformed verdict before it enters the answer journal."""
+    if kind == "stagnation_ban":
+        value = reply.get("answer") if isinstance(reply, dict) else None
+        valid = value is not None and str(value).strip().lower().strip("[]\"' ").startswith(("0", "1", "t", "f", "y", "n"))
+    else:
+        valid = (parse_final_check(reply) if kind == "final_check" else parse_confirmation(reply)) is not None
+    if not valid:
+        raise ValueError("Invalid PIGEON %s answer" % kind)
+
+
 #: The check before a STOP (``planner/vlm_fusion_bev_planner.py`` lines 241-251); ``{views}`` is the number of images.
 FINAL_CHECK = (
     "The green outlines show the projected point-cloud boundary of a candidate 3D region in {views} view(s).\n"

@@ -78,3 +78,18 @@ def test_a_multi_image_answer_is_replayed_for_the_same_images_in_the_same_order_
     client.chat_json("s", "u", images_jpeg=[b"b", b"a"])
     client.chat_json("s", "u", image_jpeg=b"a")
     assert len(client.sess.payloads) == 3, "another order, or one image, is another question"
+
+
+def test_request_local_schema_never_weakens_frontier_or_accepts_invalid_replay(tmp_path):
+    from sparx_agency.core.planning.object_search.closing.pigeon_prompts import validate_verdict
+    from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
+
+    store = LLMAnswerStore(record_dir=tmp_path)
+    client = _client("ollama", store)
+    client.validate_answer = frontier_probability
+    client.chat_json("verify", "chair", validate_answer=lambda result: validate_verdict(result, "final_check"))
+    with pytest.raises(ValueError):
+        client.chat_json("frontier", "chair")
+    with pytest.raises(ValueError):
+        client.chat_json("verify", "chair")  # same key as the first request, read from replay
+    assert store.stats["recorded"] == 1 and len(client.sess.payloads) == 2
