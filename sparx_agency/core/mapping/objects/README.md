@@ -37,6 +37,9 @@ or turn distinct object classes into equivalent navigation goals.
 The object-search method's policy-free pieces live here too (they import
 nothing from `core/planning`; the method imports them):
 
+- `ascent_cloud.py`: stores one floor's confirmed points and provisional mask groups,
+  returns separate steering and terminal ranges, and remembers the exact rejected XY cells.
+  It does not own detection, verification, STOP, or motion planning.
 - `detection_dedup.py`: that alias/overlap suppression -- `deduplicate_detections`
   folds `couch -> sofa`, `tv -> television` and drops a box that overlaps a
   kept box of the same class by half (any class by 0.9). Works on any record
