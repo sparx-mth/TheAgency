@@ -46,9 +46,11 @@ constructing a detector, and staging prompts need no Torch or simulator.
   ASCENT pattern) sending COCO prompts exclusively to `DFineDetector` and
   non-COCO prompts exclusively to the selected open-vocabulary backend
   (`grounding_dino`, `llmdet`, or `yolo_world`).
-- **`AscentDetector`** — `ascent` runs D-FINE and the complete fixed MP3D
-  GroundingDINO caption on each frame. The episode scope filters the results
-  *after* inference. The served detector never loads a visual verifier.
+- **`AscentDetector`** — `ascent` runs D-FINE-X and GroundingDINO Swin-T OGC
+  on the complete fixed MP3D caption. Swin-T sees the native RGB dimensions
+  and returns exact token-decoded phrases, not the standalone Base detector's
+  category means. Episode scope filters results *after* inference. The served
+  detector never loads a visual verifier.
   See the [benchmark preset](../../../tasks/planning/objnav_benchmark_runtime/presets/README.md#source-and-parity).
 
 See the [service runbook and measured evidence](../../../tasks/mapping/scene_graph/serve/README.md)

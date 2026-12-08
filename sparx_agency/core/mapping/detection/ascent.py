@@ -5,24 +5,13 @@ from dataclasses import replace
 
 import numpy as np
 
+from sparx_agency.core.mapping.detection.ascent_grounding import AscentGroundingDetector
 from sparx_agency.core.mapping.detection.ascent_vocabulary import (
     CAPTION, COCO, COCO_SCORE, GOALS, LABELS, OPEN_SCORE, STAIR_SCORE)
 from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig, ClosedOpenDetector
 from sparx_agency.core.mapping.detection.dfine import DFineConfig, DFineDetector
-from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConfig, GroundingDinoDetector
+from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConfig
 from sparx_agency.core.mapping.detection.llmdet_postprocess import validate_prompts
-
-
-class _CaptionDetector(GroundingDinoDetector):
-    def _prepare_queries(self, prompts, tokenizer, max_tokens):
-        queries = super()._prepare_queries(prompts, tokenizer, max_tokens)
-        if len(queries) != 1:
-            raise ValueError("ASCENT requires the complete MP3D caption in one inference")
-        caption, labels, groups = queries[0]
-        return [(caption.rstrip(), labels, groups)]
-
-    def preprocessing(self):
-        return dict(super().preprocessing(), nms="none; mask each retained target box")
 
 
 class AscentDetector(ClosedOpenDetector):
@@ -36,7 +25,11 @@ class AscentDetector(ClosedOpenDetector):
     def __init__(self, config=None, *, closed_detector=None, open_detector=None):
         if config is None:
             closed = DFineConfig(model_path="models/objnav/dfine-xlarge-obj2coco", conf_thresh=COCO_SCORE)
-            config = ClosedOpenConfig(closed, open_vocab_config=GroundingDinoConfig(device=closed.device, conf_thresh=OPEN_SCORE))
+            config = ClosedOpenConfig(closed, open_vocab_config=GroundingDinoConfig(
+                model_path="models/objnav/grounding-dino-tiny", device=closed.device, conf_thresh=OPEN_SCORE))
+        # D-FINE's published postprocessor keeps up to 300 queries, not the
+        # generic detector service's 100-box cap. DINO has no extra top-k.
+        config = replace(config, closed=replace(config.closed, max_det=300))
         if (config.open_vocab_backend != "grounding_dino"
                 or config.closed_conf_thresh != COCO_SCORE or config.open_conf_thresh != OPEN_SCORE):
             raise ValueError("ascent requires D-FINE at 0.80 and GroundingDINO at 0.40")
@@ -48,7 +41,7 @@ class AscentDetector(ClosedOpenDetector):
             lower = float(np.nextafter(np.float32(COCO_SCORE), np.float32(0)))
             closed_detector = DFineDetector(replace(config.closed, conf_thresh=lower))
         if open_detector is None:
-            open_detector = _CaptionDetector(config.open_vocab_config)
+            open_detector = AscentGroundingDetector(config.open_vocab_config)
         super().__init__(config, closed_detector=closed_detector, open_detector=open_detector)
         self._closed_prompts = list(COCO)
         self._open_prompts = list(LABELS) + ["stair"]
@@ -66,6 +59,7 @@ class AscentDetector(ClosedOpenDetector):
         closed = self.closed_detector.detect(rgb)
         opened = self.open_detector.detect(rgb)
         returned = []
+        retried = False
         for category, names in GOALS.items():
             aliases = names.split("|")
             allowed = [n for n in (*aliases, category.replace("_", " ")) if n in self._prompts]
@@ -75,12 +69,15 @@ class AscentDetector(ClosedOpenDetector):
             selected = [d for d in closed if d.label in aliases and d.score >= COCO_SCORE] if has_closed else []
             if not selected and any(n not in COCO for n in aliases):
                 candidates = self._mixed_retry(rgb) if has_closed else opened
+                retried |= has_closed
                 selected = [d for d in candidates if d.label in aliases and d.score >= OPEN_SCORE]
             returned.extend(replace(d, label=d.label if d.label in allowed else allowed[0]) for d in selected)
         stair = next((p for p in ("stairs", "staircase") if p in self._prompts), None)
         if stair:
             returned.extend(replace(d, label=stair) for d in opened if d.label == "stair" and d.score >= STAIR_SCORE)
-        return sorted(returned, key=lambda d: d.score, reverse=True)
+        self._last_diagnostics = {"mode": "ascent", "closed_count": len(closed), "open_count": len(opened),
+                                  "mixed_retry": retried, "returned": len(returned)}
+        return returned
 
     def _mixed_retry(self, rgb):
         try:

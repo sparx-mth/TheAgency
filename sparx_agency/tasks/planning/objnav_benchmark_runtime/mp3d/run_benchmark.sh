@@ -175,7 +175,7 @@ if [[ -n "$PRESET" ]]; then
       DETECTOR_BACKEND=ascent; SEGMENTATION=1; OPEN_BACKEND=grounding_dino
       DFINE_CONF=0.80; DETECTOR_CONF=0.40
       DFINE_MODEL="${DFINE_MODEL:-$MODELS/dfine-xlarge-obj2coco}"
-      OPEN_MODEL="${OPEN_MODEL:-$MODELS/grounding-dino-base}" ;;
+      OPEN_MODEL="${OPEN_MODEL:-$MODELS/grounding-dino-tiny}" ;;
     pigeon|pigeon-legacy-closing)
       # PIGEON's detector pair and MobileSAM masks; the two presets differ in the closing alone.
       [[ "$PERCEPTION" == service && "$AGENT" == rpt ]] || die "--preset $PRESET runs the visual agent on the served detector (--agent rpt, --perception service)"
