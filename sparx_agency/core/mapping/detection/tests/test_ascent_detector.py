@@ -4,6 +4,7 @@ import pytest
 
 from sparx_agency.core.common.types.perception import Detection2D
 from sparx_agency.core.mapping.detection.ascent import AscentDetector
+from sparx_agency.core.mapping.detection.ascent_grounding import BOX_GATE, TEXT_GATE, phrase_boxes
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION, COCO, GOALS, LABELS
 from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig
 from sparx_agency.core.mapping.detection.dfine import DFineConfig
@@ -33,6 +34,15 @@ def pair(closed=0.8, opened=0.4):
 
 
 RGB = np.zeros((10, 10, 3), np.uint8)
+
+
+def test_native_phrase_scores_and_query_order_not_category_mean_top_k():
+    assert (BOX_GATE, TEXT_GATE) == (0.35, 0.25)
+    boxes = [[-1., 2., 8., 11.]] * 4
+    found = phrase_boxes(["coffee table", "chair. table", "framed photograph.", "stair"],
+                         [.41, .99, .45, .90], boxes, (*LABELS, "stair"), 10, 10)
+    assert [(d.label, d.score) for d in found] == [("coffee table", .41), ("framed photograph", .45), ("stair", .90)]
+    assert all(d.bbox_xyxy == (0, 2, 8, 10) for d in found)
 
 
 @pytest.mark.parametrize("category", CATEGORIES)
