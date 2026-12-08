@@ -32,6 +32,10 @@ live VLM accuracy or speed measurements.
 | `settings.py` | `ViewSettings`: every range, share and threshold of the two modules above, in one frozen record |
 | `scoring.py`, `search.py` | Mark selected frames, ask the VLM, retain independent probabilities and plan to the head of the RPT* order with A* |
 
+## Which cells form one visual question?
+
+`frontier_lifecycle.partition` defaults to `baseline`: component → side split → nearby seed merge. The other choices are `vlfm_contour`, `cognav_cc`, `apexnav_pca`, and `strive_dbscan`. Each surviving paper group goes to the anchored registry **without** the baseline's second proximity merge. Scoring, view count, route and retirement rules are shared. `legacy` is baseline-only. See the [source review](../../../../../docs/papers/zson-frontier-partitions-20261208/SUMMARY.md) and [runtime and replay contract](../../../../../docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md).
+
 ## Live visual lifecycle (2026-11-30)
 
 `RPTSettings.frontier_lifecycle.mode` defaults to `anchor`: keep anchored IDs and score each one once.

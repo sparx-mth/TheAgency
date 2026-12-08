@@ -12,6 +12,9 @@ probabilities from boxed camera views → RPT* frontier order → A*/WA* paths.
 No room LLM, watershed, object/door landmarks or support-surface STOPs. YOLO
 predicts only the episode's target aliases plus stairs; GT measures only those
 instances. See the [24 GiB serving profile](QUICKSTART.md#21-frontier-vlm-on-a-24-gib-rtx-4090).
+To change **only which frontier cells one VLM question represents**, both HM3D and MP3D accept
+`frontier_lifecycle.partition` in `--policy-config`; omission keeps the baseline. See the
+[paper rules, runtime example and source checks](../../../../docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md).
 **`--agent rpt_room_llm`** restores the room-loop method described below:
 full detector vocabulary, object landmarks and watershed, text room labels
 and probabilities, RPT* room order and local exploration. Use identical episode

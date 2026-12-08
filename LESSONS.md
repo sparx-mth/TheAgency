@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-12-08 — The same contour pixels can produce different frontier memberships
+
+**Symptom:** VLFM conformance failed on a self-touching boundary even though both implementations produced 45 clusters. **Cause:** rotating a `CHAIN_APPROX_NONE` walk by one is not always equivalent to expanding the upstream `CHAIN_APPROX_SIMPLE` walk from its first vertex; the splitter treats the cyclic seam and short runs specially. **Fix:** expand SIMPLE edges in source order, then assign duplicate visits to one owner. Compare *sets of members per group*, not pictures, centroids or counts. The small regression fixture and [source checker](docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md#verification-not-a-navigation-comparison) exercise both.
+
 ## 2026-12-08 — Matching a caption does not match the boxes
 
 **Symptom:** ASCENT passed the full-caption and chair STOP tests while its open-set branch used a different detector. **Cause:** HF Base scored query/category means on resized images; the authors' Swin-T OGC decodes one phrase per proposal on the native RGB frame. A chair tests the closed branch. **Fix:** pin both weight digests, check the actual decoder and resolution, and smoke a mixed table as well as a chair. Inspect the raw terminal detections separately from `target_visible`: in PIGEON that flag describes a fused sighting, not every box the detector returned.
