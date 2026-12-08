@@ -4,19 +4,6 @@ from __future__ import annotations
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION, COCO_SCORE, OPEN_SCORE
 
 
-def answer_validator(settings):
-    from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
-
-    if settings.target_closing.method != "pigeon":
-        return frontier_probability  # ASCENT uses this same numeric wire schema
-    from sparx_agency.core.planning.object_search.closing.pigeon_prompts import is_verifier_reply
-
-    def validate(reply):
-        if not is_verifier_reply(reply):
-            frontier_probability(reply)
-    return validate
-
-
 def check_selection(settings, args, mapper, oracle):
     backend = getattr(args, "detector_backend", None)
     if settings.target_closing.method == "ascent" and backend != "ascent":

@@ -174,11 +174,6 @@ def parse_candidates(reply: Any, class_name: str) -> Tuple[Tuple[str, ...], floa
     return tuple(dict.fromkeys(label for label in labels if label != own)), threshold
 
 
-def is_verifier_reply(reply: Any) -> bool:
-    """Whether a parsed reply is one of this module's (it holds an ``answer``), for a store that validates answers."""
-    return isinstance(reply, dict) and "answer" in reply
-
-
 def validate_verdict(reply: Any, kind: str) -> None:
     """Refuse a malformed verdict before it enters the answer journal."""
     if kind == "stagnation_ban":

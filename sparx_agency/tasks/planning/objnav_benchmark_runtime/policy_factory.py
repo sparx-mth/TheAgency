@@ -169,6 +169,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         if visual:
             settings.validate_frontier_method()
         from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
+        from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
         from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
         from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
@@ -176,7 +177,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
-        llm = LLMClient(config, answers=answers, validate_answer=preset_services.answer_validator(settings) if visual else None)
+        llm = LLMClient(config, answers=answers, validate_answer=frontier_probability if visual else None)
         llm.exclusive = exclusive
         client = VerifiedLLMClient(llm) if visual else VerifiedRoomClient(llm)
         services.append(("VLM" if visual else "LLM", client))
