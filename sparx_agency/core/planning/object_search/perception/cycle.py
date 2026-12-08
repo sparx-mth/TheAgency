@@ -15,6 +15,7 @@ from sparx_agency.core.planning.object_search.exploration.exploration_fallback i
 from sparx_agency.core.planning.object_search.interfaces import (
     RECOVERABLE_DETECTOR_CAUSES, RECOVERABLE_SEGMENTER_CAUSES)
 from sparx_agency.core.planning.object_search.perception.projection import observed_objects, STAIR_LABELS
+from sparx_agency.core.planning.object_search.perception.target_prompts import target_mask_floor
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 
 
@@ -134,7 +135,7 @@ class DetectionCycle:
         return tuple(detections)
 
     def _deduplicated(self, raw):
-        """One box per object and alias -- except under the PIGEON closing, which is given every box.
+        """Only legacy closing folds aliases; the paper closings consume individual boxes.
 
         PIGEON has no such step: its detector's boxes go to the segmenter
         and the object memory as they come (``closing/pigeon_closing.py``;
@@ -142,7 +143,7 @@ class DetectionCycle:
         folding would rename the one class its detector was asked for
         (``couch`` -> ``sofa``).
         """
-        if self.policy.settings.target_closing.method == PIGEON:
+        if self.policy.settings.target_closing.method in (PIGEON, "ascent"):
             return tuple(raw)
         return tuple(deduplicate_detections(raw))
 
@@ -157,8 +158,7 @@ class DetectionCycle:
         read -- and the frame is counted; identity drift ends the run.
         """
         p = self.policy
-        # Every target box the closing may read -- ``track_confidence`` re-sightings included -- gets a mask.
-        floor = min(p.settings.detection_confidence, p.settings.target_closing.track_confidence)
+        floor = target_mask_floor(p.settings)
         targets = [d for d in self.detections if p.target.accepts(d.cls) and d.conf >= floor]
         if not targets:
             return
@@ -200,6 +200,13 @@ class TargetStairCycle(DetectionCycle):
     def _detections(self, detections):
         p = self.policy
         return tuple(d for d in detections if p.target.accepts(d.cls) or d.cls in STAIR_LABELS)
+
+
+class PerBoxTargetStairCycle(TargetStairCycle):
+    """The preset has already filtered boxes; each is a separate mask prompt."""
+
+    def _deduplicated(self, raw):
+        return tuple(raw)
 
 
 class PerceptionCycle(DetectionCycle):
