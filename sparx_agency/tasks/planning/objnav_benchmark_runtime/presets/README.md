@@ -8,6 +8,8 @@ entrypoint's `--policy-config` by hand.
 |---|---|---|---|
 | `pigeon` | `pigeon.json`: `target_closing.method = "pigeon"`, `segmentation = true` | `--backend pigeon` (YOLOv7-E6E + OWLv2, `serve/configs/pigeon_mp3d.json`) | MobileSAM |
 | `pigeon-legacy-closing` | `pigeon-legacy-closing.json`: `target_closing.method = "legacy"`, `segmentation = true` | the same | the same |
+| `ascent` | `ascent.json`: `target_closing.method = "ascent"`, `segmentation = true` | `--backend ascent` (D-FINE-X + GroundingDINO, fixed MP3D caption) | MobileSAM |
+| `ascent-legacy-closing` | `ascent-legacy-closing.json`: `target_closing.method = "legacy"`, `segmentation = true` | the same | the same |
 
 ## `pigeon`
 
@@ -37,3 +39,47 @@ which the preset does not change.
 The same detector pair and masks with `closing/target_closing.TargetClosing`, the closing every other run of
 this repository uses: what the PIGEON memory, verification and STOP rules add is the difference between the
 two presets on the same starts. `target_closing.method` is the one switch; `"legacy"` is its default.
+
+## `ascent` and `ascent-legacy-closing`
+
+These presets compare **perception and target closing**, not the complete published navigation systems.
+They retain this repository's frontier clustering, frontier VLM scoring, RPT* and Hybrid A*.
+The legacy-closing ablation changes only the closing. Neither preset needs YOLO-World weights.
+
+One start (not the 50-start office campaign):
+
+```bash
+LLM_MODEL=qwen2.5vl:3b mp3d/run_benchmark.sh --preset ascent --allow-shared-gpu \
+  --scene 2azQ1b91cZZ --episode-ids 2azQ1b91cZZ/000077 --limit 1
+```
+
+Run from `objnav_benchmark_runtime/`. Point `LLM_BASE_URL` and `LLM_MODEL` at the **existing** vision service.
+For Ollama the preset checks the external server; it neither starts a replica nor loads a separate BLIP-2 model.
+`DFINE_MODEL`, `OPEN_MODEL` and `SAM_WEIGHTS` default to `dfine-xlarge-obj2coco/`, `grounding-dino-base/`
+and `mobile_sam.pt` under `MODELS`. Supply local HF safetensors snapshots for both detectors. `--allow-shared-gpu`
+applies to the services as well as Habitat. The run record pins the checkpoints, actual inference caption,
+closing method and VLM identity. Episode request labels are **output filters**, not the grounding caption.
+The preset uses this repo's HF GroundingDINO Base and category-token decoder; the authors' release lists
+`groundingdino_swint_ogc.pth`. Identical captions and thresholds do not imply identical detector scores.
+
+### Source and parity
+
+Gong et al., [*Stairway to Success*](https://arxiv.org/abs/2505.23019), implementation details p. 4 and detector ablation Table VI.
+Constants are from [ASCENT `8f7bbf90`](https://github.com/Zeying-Gong/ascent/tree/8f7bbf906c84) (MIT)
+and its [pinned VLFM `584ed560`](https://github.com/bdaiinstitute/vlfm/tree/584ed56008754fde7997d904983607def8328322), not fitted on the smoke episode.
+
+| Stage | Rule and upstream location |
+|---|---|
+| Caption | `ascent_policy.py:405–412`, VLFM `habitat_policies.py:29–51`: 21 goal rows in task-ID order; expand `\|` aliases with ` . ` and end in ` .`. The main DINO query appends ` stair .`. `ascent_vocabulary.py` contains all rows. |
+| Boxes | `map_controller.py:694–721,782–791`; VLFM `base_objectnav_policy.py:390–391`: D-FINE ≥0.80, open-set ≥0.40, stair context ≥0.60. For the mixed table row, prefer a qualifying closed box; otherwise retry the 21-row caption without stair. Only matching target boxes are masked. |
+| Cloud | `mapping/object_point_cloud_map.py:69–125,205–219,260–286`: erode each mask five times (3×3); sample at most 5,000 measured pixels without replacement; keep the largest non-noise DBSCAN cluster (0.20 m, 100 points). |
+| Reliability | Same file `:83–98,151–199,337–365`: optical depth >95% of the sensor maximum is provisional. The entire group is provisional if its mask is wholly in an outer horizontal third and reaches the outer 5%. Prefer trusted points. On an answered revisit, remove an old provisional group if any point is inside the horizontal FOV and within half the maximum range; a re-detection can replace it. |
+| Approach | Same file `:127–150`: walk to the nearest XY point, retaining the previous goal for shifts <0.1 m or for shifts <0.5 m when the new point is >2 m away. The terminal range is independent of this goal: XY range of the closest point in XYZ (`map_controller.py:845–866`). |
+| Verification | `map_controller.py:540–562,771–776`: on a fresh target detection during approach, check the last view's match to `Seems like there is a <target> ahead.` (`/` between target aliases). Retry on later sightings until ≥0.15, then latch. Here a single unmarked RGB image goes to the frontier VLM; its JSON score is **not a calibrated BLIP-2 cosine**. |
+| STOP / release | `ascent_policy.py:888–939`: a latched approach stops at ≤0.60 m, or below 1.0 m when the change from the previous near range is <0.10 m. No final-frame box is required. Unverified arrival or approach timeout disables **all currently marked** 5 cm XY cells on that floor, clears its clouds and hands that action back to exploration. There is no radius ban. |
+
+Two deliberate boundary choices: Step 3.5 requests the **1 m first-sighting gate** (VLFM rejects <1 m;
+ASCENT itself rejects all cloud updates at ≤0.5 m). The preset applies the 1 m gate to new footprints and
+the 0.5 m gate to refinements. It enforces **100 approach decisions** even in the sub-metre band, where
+upstream's early forward return can bypass the timeout. Clipped/invalid Habitat depth and unanswered service
+frames are not treated as measured evidence. ASCENT's floor exploration and learned PointNav are not ported.
