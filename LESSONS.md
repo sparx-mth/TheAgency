@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-12-08 — The MP3D service allowlist is not the inference caption
+
+**Symptom:** an ASCENT setup could advertise all 21 goal categories yet ground only the current target or stair aliases. **Cause:** `/detect/scoped` calls `set_prompts` before inference; normal `closed_open` then partitions those prompts by branch. **Fix:** keep the ASCENT model caption fixed, use the scoped labels only to select outputs, and check the loaded tokenizer's caption at preflight. Don't infer caption parity from `/health.classes`, a CLI threshold, or a previous completion note.
+
 ## 2026-12-06 — NVIDIA exit 18 is not an out-of-memory failure
 
 **Symptom:** the Gemma 26B MP3D arm stalled at 1,413 durable episodes. Every restart failed at the cold `nvidia-smi` probe, even with the ceiling reduced from three workers to one. **Cause:** Ubuntu updated the on-disk libraries to `580.196.07` while the live kernel module stayed at `580.178.04`; the exception contained `memory.total` in the *command*, not a memory allocation error.

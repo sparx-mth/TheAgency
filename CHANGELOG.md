@@ -5,6 +5,9 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Added (2026-12-08, selectable ASCENT perception and closing)
+- MP3D `--preset ascent` uses the full ASCENT caption, D-FINE/GroundingDINO, MobileSAM and persistent cloud stopping with the existing frontier VLM; `ascent-legacy-closing` isolates the closing on identical perception. Both leave RPT* exploration unchanged. [Preset details](sparx_agency/tasks/planning/objnav_benchmark_runtime/presets/README.md#ascent-and-ascent-legacy-closing).
+
 ### Changed (2026-12-06, the ground-truth on-object filter is the oracle's alone)
 - `GroundTruthSegmenter` refuses any detector but `GroundTruthDetector` (`TypeError`). Ground-truth masks, including the filter's on-box pixels, can no longer follow YOLO-World or Grounding DINO boxes; before, such a pairing failed only later, on a missing attribute.
 - `tests/test_ground_truth_filter_scope.py` pins how real perception stays clear of the annotation boxes. Seven service configurations (YOLO-World, Grounding DINO standard inputs, each with and without Segment Anything, across the three agents) build no oracle class, record no oracle key, and pass their boxes and masks to the method untouched. The oracle segmenter and the launcher (`PERCEPTION=ground-truth` with `SEGMENTATION=1`) refuse a mix, and the factory now also has a test refusing `--ground-truth-on-object-m` in a service run.
