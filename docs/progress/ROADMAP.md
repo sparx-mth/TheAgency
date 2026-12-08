@@ -41,6 +41,7 @@ entry under `entries/` when work actually starts on it.
 - Long-tail migration of remaining DA3-consumer scripts/launch files to the model registry (explicitly deprioritized for now)
 
 ## Done
+- [x] Add an independently selectable ASCENT detector and closing to the MP3D comparison; validate one start only → [entry 055](entries/055-mp3d-ascent-closing.md)
 - [x] Soft visual frontier commitment tested on all 64 matched MP3D starts; rigid had the best 8B SR/SPL → `entries/053-soft-frontier-commitment.md`
 - [x] Anchor visual ObjectNav frontiers, bound evidence upgrades, and compare five profiles on 64 paired MP3D starts → `entries/051-anchored-visual-frontiers.md`
 - [x] Compare three frontier VLMs on the full MP3D GT split against the frozen Qwen2.5-VL 7B policy → `entries/050-mp3d-vlm-sequence.md`
