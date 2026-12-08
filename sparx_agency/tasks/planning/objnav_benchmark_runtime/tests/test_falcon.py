@@ -211,3 +211,31 @@ def test_real_converter_emitted_action_is_accounted():
     report = p.telemetry.report()
     assert report["actions"][decision.action.name] == 1
     assert sum(report["actions_by_phase"].values()) == 1
+
+
+def test_peer_claim_moves_the_selected_viewpoint_out_of_its_radius():
+    world, cost, scope, obs = open_fixture()
+    solo = FalconPlanner(FalconParams(planning_deadline_s=10, cell_size_m=3))
+    solo.observe(world)
+    first = solo.plan(world, cost, scope, obs, 0.88)
+    assert first.status == "planned", first.diagnostics
+    claimed_xy = world.grid_to_world(*first.viewpoints[0].cell)
+
+    shared = FalconPlanner(FalconParams(planning_deadline_s=10, cell_size_m=3))
+    shared.set_peer_constraints([(claimed_xy, 0.5)], [])
+    shared.observe(world)
+    second = shared.plan(world, cost, scope, obs, 0.88)
+    assert second.status == "planned", second.diagnostics
+    for view in second.viewpoints:
+        assert math.dist(world.grid_to_world(*view.cell), claimed_xy) >= 0.5
+
+
+def test_peer_rejection_blocks_the_same_viewpoint_like_our_own():
+    world, cost, scope, obs = open_fixture()
+    planner = FalconPlanner()
+    planner.observe(world)
+    cell, yaw = (30, 30), 0.0
+    assert not planner.used(cell, yaw)
+    planner.set_peer_constraints([], [(world.grid_to_world(*cell), yaw)])
+    assert planner.used(cell, yaw)
+    assert not planner.used(cell, yaw + math.pi)
