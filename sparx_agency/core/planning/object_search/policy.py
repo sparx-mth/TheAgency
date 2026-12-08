@@ -855,13 +855,17 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         return action
 
     def configuration(self):
-        return {**super().configuration(), "frame_log": self.frame_log.describe(),
+        config = super().configuration()
+        lifecycle = config['adaptation']['frontier_lifecycle']
+        if lifecycle['partition'] == 'baseline':
+            del lifecycle['partition']  # absence means baseline in pre-existing exact-config locks
+        return {**config, "frame_log": self.frame_log.describe(),
                 "detector_scope": "episode target aliases + stairs",
                 "floor_change_decision": "recover a provisional stair spawn; avoid subsequent flights",
                 "perception_fusion": "target-only depth in TargetClosing; RGB-only bearing until depth is valid",
                 "frontier_search": {"nodes": asdict(NodeSettings()),
                                     "views": asdict(self.settings.frontier_lifecycle.limit_views(ViewSettings())),
-                                    "lifecycle": asdict(self.settings.frontier_lifecycle),
+                                    "lifecycle": dict(lifecycle),
                                     "prompt": PROMPT_VERSION, "valuation": "one independent probability per node"}}
 
     def episode_info(self):

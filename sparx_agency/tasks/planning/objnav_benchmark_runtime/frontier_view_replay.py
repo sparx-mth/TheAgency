@@ -177,7 +177,8 @@ def grid_world(grid, maps: MapAtStep) -> OccupancyGrid2D:
                            values=VALUES)
 
 
-def inventory_at(maps: MapAtStep, planner: WeightedAStarPlanner2D, step: int, floor_id: int, pose: AgentPose):
+def inventory_at(maps: MapAtStep, planner: WeightedAStarPlanner2D, step: int, floor_id: int, pose: AgentPose,
+                 *, partition='baseline'):
     """``(world, settled, inventory)`` of one recorded action: the frontier inventory rebuilt on the map of that action.
 
     As the policy builds it (``SceneGraph.refresh_accessibility``): reachable
@@ -191,7 +192,8 @@ def inventory_at(maps: MapAtStep, planner: WeightedAStarPlanner2D, step: int, fl
     params = planner.params
     cost = assemble_cost_grid(planner.fields_for(world), params, params.inflate_floor_m)[0]
     inventory = accessible_frontiers(world, cost, labels, (pose.x, pose.y), pose.yaw, None,
-                                     preferred_cost=planner.cost_for(world)[0], frontier_world=grid_world(overlay, maps))
+                                     preferred_cost=planner.cost_for(world)[0], frontier_world=grid_world(overlay, maps),
+                                     partition=partition)
     return world, settled, inventory
 
 
@@ -266,7 +268,7 @@ def replay(directory, frames_root=None, camera=None, view_settings: Optional[Vie
     for row in rows:
         step, pose = int(row["step"]), pose_of(row)
         floor_id = int((row.get("method") or {}).get("floor_id", 0) or 0)
-        world, settled, inventory = inventory_at(maps, planner, step, floor_id, pose)
+        world, settled, inventory = inventory_at(maps, planner, step, floor_id, pose, partition=lifecycle.partition)
         if anchored:
             method = row.get('method') or {}
             search = method.get('search') or {}
