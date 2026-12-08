@@ -43,6 +43,7 @@ class AscentClosing:
         self.rng = np.random.default_rng(policy.settings.seed)
         self.floor = policy.mapping.floor_id
         self.clouds = {self.floor: AscentCloud()}
+        self.observed_floors = set()
         self.processed = -1
         self.counts = dict.fromkeys(("takeovers", "releases", "stops", "timeouts", "unverified", "blind_frames"), 0)
         self.active = self.locked = self.terminal = False
@@ -64,8 +65,12 @@ class AscentClosing:
             self._release("floor changed")
             self.floor = self.policy.mapping.floor_id
             self.clouds.setdefault(self.floor, AscentCloud())
+        if self.floor not in self.observed_floors:
+            # map_controller.py:734: the first frame initializes the floor.
+            self.observed_floors.add(self.floor)
+            return
         origin = camera_position_world(obs.pose, obs.camera)
-        rows = target_detections(self.policy, obs, self.threshold)
+        rows = target_detections(self.policy, obs, self.threshold, top_first=False)
         if rows is not None:
             old = tuple(self.cloud.provisional)
             for mask, _, _ in rows:

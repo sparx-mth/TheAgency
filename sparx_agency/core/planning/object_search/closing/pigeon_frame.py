@@ -48,7 +48,7 @@ def frame_cloud(obs, out_of_range_fraction: float) -> FrameCloud:
     return FrameCloud(points, measured, in_range, transform[:3, 3].copy())
 
 
-def target_detections(policy, obs, threshold: float) -> Optional[List[Tuple[np.ndarray, float, Any]]]:
+def target_detections(policy, obs, threshold: float, *, top_first=True) -> Optional[List[Tuple[np.ndarray, float, Any]]]:
     """``(mask, confidence, detection)`` of the frame's target boxes, or None when the frame is no evidence.
 
     Args:
@@ -76,7 +76,8 @@ def target_detections(policy, obs, threshold: float) -> Optional[List[Tuple[np.n
         if mask is None:
             return None
         out.append((np.asarray(mask), float(detection.conf), detection))
-    out.sort(key=lambda row: float(row[2].xyxy[1]))
+    if top_first:
+        out.sort(key=lambda row: float(row[2].xyxy[1]))
     return out
 
 
