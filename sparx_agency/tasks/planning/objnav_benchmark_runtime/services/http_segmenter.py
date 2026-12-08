@@ -27,7 +27,7 @@ from sparx_agency.tasks.mapping.scene_graph.serve.segmentation_contract import (
 
 
 class HttpSegmenter:
-    """Pin the segmenter's checkpoint and configuration for the run; one POST per frame with target boxes."""
+    """Pin the segmenter; normally one POST per frame, split only at its advertised limit."""
 
     def __init__(self, url, timeout_s=30.0, expected_model=None):
         self.url = url.rstrip("/")
@@ -68,32 +68,45 @@ class HttpSegmenter:
             if self._identity is None:
                 self.health()
             body = segment_request(np.ascontiguousarray(rgb[..., ::-1]), boxes)
-            response = self.session.post(self.url + "/segment", json=body, timeout=self.timeout_s)
-            response.raise_for_status()
-            data = response.json()
-            if not isinstance(data, dict):
-                raise SegmenterFrameError("Segmenter reply is not a JSON object")
-            if data.get("metadata") != self._identity["metadata"] or data.get("model") != self._identity["model"]:
-                raise ObjNavInternalError("Segmenter service failed: Segmenter was reconfigured during inference")
-            if (data.get("h"), data.get("w")) != rgb.shape[:2]:
-                raise SegmenterFrameError("Segmenter masks do not refer to the submitted frame")
-            if data.get("request_sha256") != hashlib.sha256(base64.b64decode(body["image_jpeg_b64"])).hexdigest():
-                raise SegmenterFrameError("Segmenter reply belongs to a different submitted frame")
-            items = data.get("masks")
-            if not isinstance(items, list) or len(items) != len(boxes):
-                raise SegmenterFrameError("Segmenter returned %r masks for %d boxes" % (None if not isinstance(items, list) else len(items), len(boxes)))
-            for item, box in zip(items, boxes):
-                if tuple(float(v) for v in item.get("xyxy", ())) != box:
-                    raise SegmenterFrameError("Segmenter masks are not in the order of the submitted boxes")
-            try:
-                masks = masks_from_json(items, rgb.shape[:2])
-            except ValueError as exc:
-                raise SegmenterFrameError("Malformed masks in the reply: %s" % exc) from exc
+            digest = hashlib.sha256(base64.b64decode(body["image_jpeg_b64"])).hexdigest()
+            limit = self._identity["metadata"]["segmenter_config"].get("max_boxes", len(boxes))
+            if type(limit) is not int or limit < 1:
+                raise ObjNavInternalError("Invalid segmenter max_boxes in service identity")
+            masks, times, peaks = [], [], []
+            for start in range(0, len(boxes), limit):
+                batch = body["boxes"][start:start + limit]
+                data, part = self._batch(dict(body, boxes=batch), rgb.shape[:2], digest)
+                masks.extend(part)
+                if data.get("ms") is not None:
+                    times.append(data["ms"])
+                if data.get("peak_rss_mib") is not None:
+                    peaks.append(data["peak_rss_mib"])
             self.last_masks = tuple(masks)
-            self.last_inference_ms = data.get("ms")
-            self.last_peak_rss_mib = data.get("peak_rss_mib")
+            self.last_inference_ms = sum(times) if times else None
+            self.last_peak_rss_mib = max(peaks) if peaks else None
             return masks
         except ObjNavInternalError:
             raise
         except (requests.RequestException, SegmenterFrameError, ValueError, KeyError, TypeError) as exc:
             raise ObjNavInternalError("Segmenter service failed: %s" % exc) from exc
+
+    def _batch(self, body, shape, digest):
+        response = self.session.post(self.url + "/segment", json=body, timeout=self.timeout_s)
+        response.raise_for_status()
+        data = response.json()
+        if not isinstance(data, dict):
+            raise SegmenterFrameError("Segmenter reply is not a JSON object")
+        if data.get("metadata") != self._identity["metadata"] or data.get("model") != self._identity["model"]:
+            raise ObjNavInternalError("Segmenter service failed: Segmenter was reconfigured during inference")
+        if (data.get("h"), data.get("w")) != shape or data.get("request_sha256") != digest:
+            raise SegmenterFrameError("Segmenter reply belongs to a different submitted frame")
+        items = data.get("masks")
+        if not isinstance(items, list) or len(items) != len(body["boxes"]):
+            raise SegmenterFrameError("Segmenter returned the wrong number of masks")
+        if any(not isinstance(item, dict) or list(map(float, item.get("xyxy", ()))) != box
+               for item, box in zip(items, body["boxes"])):
+            raise SegmenterFrameError("Segmenter masks are not in the order of the submitted boxes")
+        try:
+            return data, masks_from_json(items, shape)
+        except ValueError as exc:
+            raise SegmenterFrameError("Malformed masks in the reply: %s" % exc) from exc
