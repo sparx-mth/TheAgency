@@ -1,0 +1,136 @@
+{
+  "arms": [
+    {
+      "dataset": "mp3d",
+      "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+      "episodes": 2195,
+      "model": "qwen2.5vl:7b",
+      "soft_spl": 0.33040971698804406,
+      "spl": 0.3044959339087076,
+      "sr": 0.6587699316628701,
+      "successes": 1446,
+      "terminations": {
+        "agent_error": 2,
+        "step_limit": 644,
+        "stop": 1549
+      },
+      "vlm_calls": 45040,
+      "vlm_failures": 0
+    },
+    {
+      "dataset": "mp3d",
+      "digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+      "episodes": 2195,
+      "model": "qwen3-vl:8b-instruct",
+      "soft_spl": 0.33157118777262395,
+      "spl": 0.3046939485472709,
+      "sr": 0.6505694760820045,
+      "successes": 1428,
+      "terminations": {
+        "agent_error": 1,
+        "step_limit": 662,
+        "stop": 1532
+      },
+      "vlm_calls": 45142,
+      "vlm_failures": 0
+    },
+    {
+      "dataset": "mp3d",
+      "digest": "38044be4f923e5a55264ed7df4eaac2676651a905f735197c504045140c02bd3",
+      "episodes": 2195,
+      "model": "gemma4:12b-it-qat",
+      "soft_spl": 0.33091672966537156,
+      "spl": 0.30702817382588876,
+      "sr": 0.6528473804100228,
+      "successes": 1433,
+      "terminations": {
+        "step_limit": 658,
+        "stop": 1537
+      },
+      "vlm_calls": 45511,
+      "vlm_failures": 0
+    },
+    {
+      "dataset": "mp3d",
+      "digest": "2dd70431afed94dd3688d790443768c1487ed086b57147ff083851116ae4c4e4",
+      "episodes": 2195,
+      "model": "gemma4:26b-a4b-it-qat",
+      "soft_spl": 0.3351137924578064,
+      "spl": 0.30989208655867745,
+      "sr": 0.6596810933940774,
+      "successes": 1448,
+      "terminations": {
+        "agent_error": 1,
+        "step_limit": 642,
+        "stop": 1552
+      },
+      "vlm_calls": 45213,
+      "vlm_failures": 0
+    },
+    {
+      "dataset": "hm3d",
+      "digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+      "episodes": 2000,
+      "model": "qwen2.5vl:7b",
+      "soft_spl": 0.4103445270939894,
+      "spl": 0.4018845959063245,
+      "sr": 0.7365,
+      "successes": 1473,
+      "terminations": {
+        "step_limit": 494,
+        "stop": 1506
+      },
+      "vlm_calls": 36848,
+      "vlm_failures": 0
+    },
+    {
+      "dataset": "hm3d",
+      "digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+      "episodes": 2000,
+      "model": "qwen3-vl:8b-instruct",
+      "soft_spl": 0.41885048991920576,
+      "spl": 0.4117011031685905,
+      "sr": 0.7465,
+      "successes": 1493,
+      "terminations": {
+        "step_limit": 475,
+        "stop": 1525
+      },
+      "vlm_calls": 36073,
+      "vlm_failures": 0
+    },
+    {
+      "dataset": "hm3d",
+      "digest": "38044be4f923e5a55264ed7df4eaac2676651a905f735197c504045140c02bd3",
+      "episodes": 2000,
+      "model": "gemma4:12b-it-qat",
+      "soft_spl": 0.41589433710184026,
+      "spl": 0.4077997618310286,
+      "sr": 0.743,
+      "successes": 1486,
+      "terminations": {
+        "step_limit": 483,
+        "stop": 1517
+      },
+      "vlm_calls": 36498,
+      "vlm_failures": 0
+    },
+    {
+      "dataset": "hm3d",
+      "digest": "2dd70431afed94dd3688d790443768c1487ed086b57147ff083851116ae4c4e4",
+      "episodes": 2000,
+      "model": "gemma4:26b-a4b-it-qat",
+      "soft_spl": 0.4171647354662488,
+      "spl": 0.40898441890273124,
+      "sr": 0.7415,
+      "successes": 1483,
+      "terminations": {
+        "step_limit": 485,
+        "stop": 1515
+      },
+      "vlm_calls": 36275,
+      "vlm_failures": 0
+    }
+  ],
+  "complete": true
+}
