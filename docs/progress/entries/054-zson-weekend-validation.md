@@ -2,9 +2,9 @@
 
 **Policy branch:** `feat/objnav-vlm-frontiers-nadav` at `681f3956`
 
-**Status:** in progress (6/8 full runs verified as of 2026-12-07 13:37 UTC)
+**Status:** complete — all eight runs verified at 2026-12-08 01:46:03 UTC.
 
-**Roadmap item:** [Full stable ZSON validation](../ROADMAP.md#now)
+**Roadmap item:** [Full stable ZSON validation](../ROADMAP.md#done)
 
 ## Goal
 Run eight fresh full v1 validation arms, with one active model and dataset at a time. Compare the repository's default visual `rpt` policy (anchor scoring, Rigid commitment) under its established Ideal GT perception protocol. These are diagnostic results, not detector-based leaderboard scores.
@@ -16,7 +16,7 @@ The previous full comparison used an older policy and a historical 7B reference.
 - [x] Check the private weights, semantic datasets, machine headroom and stable default. Pin the source independently of the editor checkout.
 - [x] Start the detached supervisor and verify real video-free episode checkpoints.
 - [x] Verify all 2,195 MP3D IDs per model before admitting HM3D.
-- [ ] Verify all 2,000 HM3D IDs per model; retain the final eight-arm summary.
+- [x] Verify all 2,000 HM3D IDs per model; retain the final eight-arm summary.
 
 ## Notes
 - 2026-12-03: Qwen2.5-VL 7B → Qwen3-VL 8B Instruct → Gemma 4 12B IT QAT → Gemma 4 26B-A4B IT QAT, in each phase. Seed 17; official starts including failures; no historical rows or cross-arm answer replay. Primary metrics: SR and SPL. Output root: `runs/zson_weekend_20261203/`.
@@ -24,9 +24,9 @@ The previous full comparison used an older policy and a historical 7B reference.
 - The run is enabled for user-manager startup with lingering. Subsequent admission uses settled samples, both host and service-group RAM headroom, a per-model VRAM ceiling and bounded VLM queue depth; see `admission.log` and the live `jobs` file. No worker was restarted to raise concurrency.
 - Both primary journal layouts passed an interrupted-artifact plus torn-score resume test: only the missing ID ran again. 87 targeted tests passed; the 7 new checks also passed under the Habitat interpreter. `status.json` is live progress, not the final result. Only `complete.json` denotes eight verified arms.
 
-## Verified results as of 2026-12-07 13:37 UTC
+## Final verified results
 
-Only full v1 validation runs appear below. Within each dataset, every row covers the same official starts with Ideal GT perception: 2,195 on MP3D and 2,000 on HM3D. Agent errors remain in the denominator. No VLM failures were recorded in these six runs.
+Within each dataset, all four models ran the same official v1 validation starts with Ideal GT perception: 2,195 on MP3D and 2,000 on HM3D. All 16,780 scored episodes are accounted for. The four MP3D agent errors remain in the denominator; there were no HM3D agent errors. Across 326,600 VLM calls, no VLM failures were recorded.
 
 | Dataset | Model | Successes | SR | SPL | VLM calls | Agent errors |
 |---|---|---:|---:|---:|---:|---:|
@@ -36,7 +36,11 @@ Only full v1 validation runs appear below. Within each dataset, every row covers
 | MP3D | Gemma 4 26B-A4B IT QAT | 1,448 | 65.97% | 0.3099 | 45,213 | 1 |
 | HM3D | Qwen2.5-VL 7B | 1,473 | 73.65% | 0.4019 | 36,848 | 0 |
 | HM3D | Qwen3-VL 8B Instruct | 1,493 | 74.65% | 0.4117 | 36,073 | 0 |
+| HM3D | Gemma 4 12B IT QAT | 1,486 | 74.30% | 0.4078 | 36,498 | 0 |
+| HM3D | Gemma 4 26B-A4B IT QAT | 1,483 | 74.15% | 0.4090 | 36,275 | 0 |
 
 The MP3D Gemma 4 26B-A4B run stopped at 1,413 committed starts on December 5 at 04:04 UTC after a host driver update. It resumed on December 6 at 09:51 UTC with the original model digest, GPU rendering and source fingerprint, using authenticated process-local driver libraries. Its 2,195 unique starts were verified at 15:17 UTC before the first HM3D run started.
 
-At the December 7 checkpoint, HM3D Gemma 4 12B had saved 1,597 of 2,000 episodes (14,377 of 16,780 across the campaign). HM3D Gemma 4 26B-A4B had not started. Neither has a full-run score in this snapshot.
+**Committed artifacts:** [Full-precision scores and served model digests](../../../sparx_agency/tasks/planning/objnav_benchmark_runtime/results/zson_weekend_20261203/results.json) · [Per-episode scores and failures](../../../sparx_agency/tasks/planning/objnav_benchmark_runtime/results/zson_weekend_20261203/episodes.csv) · [Completion record](../../../sparx_agency/tasks/planning/objnav_benchmark_runtime/results/zson_weekend_20261203/complete.json).
+
+In the CSV, `(dataset, model, episode_id)` identifies one rollout. The `recording` path is relative to the workstation's `runs/zson_weekend_20261203/` directory, where the detailed step logs, trajectories, maps and VLM answers remain. All runs used private Ollama 0.40.18; no video was recorded.

@@ -4,7 +4,6 @@ High-level direction only — no implementation detail here. Each line becomes a
 entry under `entries/` when work actually starts on it.
 
 ## Now
-- [ ] Full stable ZSON validation, four fresh VLM arms on MP3D followed by four on HM3D → [entry 054](entries/054-zson-weekend-validation.md)
 - [ ] Four-model, two-policy MP3D hard-400 campaign and target-switching audit → `entries/052-mp3d-hard400.md`
 - [ ] Native grounded-only Gibson evaluation: three buildings, three episodes each, all videos and failures retained → `entries/009-grounded-vlm-gibson-evaluation.md`
 - [ ] ObjectNav exploration efficiency: no redundant spinning, no route-interrupting camera inspections, frontiers ranked by worth → `entries/010-objnav-exploration-efficiency.md`
@@ -41,6 +40,7 @@ entry under `entries/` when work actually starts on it.
 - Long-tail migration of remaining DA3-consumer scripts/launch files to the model registry (explicitly deprioritized for now)
 
 ## Done
+- [x] Full stable ZSON validation: four VLMs on MP3D and HM3D, all 16,780 episode scores verified → [entry 054](entries/054-zson-weekend-validation.md)
 - [x] Soft visual frontier commitment tested on all 64 matched MP3D starts; rigid had the best 8B SR/SPL → `entries/053-soft-frontier-commitment.md`
 - [x] Anchor visual ObjectNav frontiers, bound evidence upgrades, and compare five profiles on 64 paired MP3D starts → `entries/051-anchored-visual-frontiers.md`
 - [x] Compare three frontier VLMs on the full MP3D GT split against the frozen Qwen2.5-VL 7B policy → `entries/050-mp3d-vlm-sequence.md`
