@@ -87,6 +87,7 @@ class PigeonClosing:
         self.bans = GoalBans(s.ban_radius_m, s.stagnation_ban.region_radius_m)
         self.progress = GoalProgress(s)
         self.active = self.locked = self.last_resort = False
+        self._exhausted_frontiers = set()
         self.phase, self.failure, self.mode = "SEARCH", None, None
         self.goal_xy = self.view = self.last_release = None
         # The object walked to (the memory's id); whether it is reliable (its STOP is checked); why a goal was dropped.
@@ -129,13 +130,19 @@ class PigeonClosing:
         images = [self.history.rgb(i) for i in image_ids]
         return self.verifier.confirm([image for image in images if image is not None], multiview)
 
+    def forces_last_stop(self, step):
+        return self.settings.stop_on_last_step and step >= self.policy.episode.max_steps - 1
+
     def _decide(self, obs) -> None:
         """Choose what the closing does from here: walk to an object, look at a suspect, or nothing."""
         p, s = self.policy, self.settings
         agent, floor_id = (float(obs.pose.x), float(obs.pose.y)), p.mapping.floor_id
         mode = goal = view = None
         reliable = self.memory.has_object(floor_id)
-        if s.stop_on_last_step and obs.step >= p.episode.max_steps - 1:
+        if self.last_resort and not reliable and p.frontiers._candidates(obs, p.last_world).keys() - self._exhausted_frontiers:
+            self.last_resort = False
+            self._gave_up = "a new frontier is available"
+        if self.forces_last_stop(obs.step):
             mode = LAST
         elif reliable or (self.last_resort and self.mode == TARGET):     # a reliable object pre-empts everything
             goal = self._target_goal(agent, floor_id, fallback=not reliable)
@@ -202,6 +209,8 @@ class PigeonClosing:
         info = {"target_confirmed": self.checked, "persistent_lock": True, "range_m": distance, "phase": self.phase,
                 "target_visible": self.sighting().get("step") == obs.step, "closing_method": PIGEON,
                 "last_resort": self.last_resort and not self.checked}
+        if self.progress.stagnant(agent, goal):
+            return self._give_up(obs, goal, "stagnation: back where it stood %d steps ago" % s.stagnation_window)
         if distance <= s.stop_distance_m:
             if self.checked and s.final_check.enabled and not self.check.allows_stop(obs.step, self.memory, self.pursued):
                 # Upstream's fallback: back to the search with one turn; this action is not re-decided.
@@ -210,8 +219,6 @@ class PigeonClosing:
                                  % self.check.records[-1]["result"])
                 return handover.release_turn(self, obs)
             return handover.target_stop(self, info, distance)
-        if self.progress.stagnant(agent, goal):
-            return self._give_up(obs, goal, "stagnation: back where it stood %d steps ago" % s.stagnation_window)
         command = self.walk.to_target(obs, world, goal, distance)
         if command is None:
             return self._give_up(obs, goal, "no route and no free step toward the target")
@@ -254,6 +261,7 @@ class PigeonClosing:
         """
         if not self.settings.no_frontier_fallback or self.active:
             return None
+        self._exhausted_frontiers = set(self.policy.frontiers._candidates(obs, world))
         self.last_resort = True
         self._decide(obs)
         if not self.active:

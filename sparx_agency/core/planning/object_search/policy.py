@@ -442,7 +442,7 @@ class _ObservedSearchPolicy:
         if not self.uses_room_loop and self.building:
             self.building.prepare_observation(observation)  # also measure treads while closing or following an RGB bearing
             spawn_priority = self._spawn_priority(observation)
-        if not spawn_priority:
+        if not spawn_priority or (hasattr(self.closing, "forces_last_stop") and self.closing.forces_last_stop(observation.step)):
             self.closing.observe(observation)
         if self.closing.active:
             if self.uses_room_loop:

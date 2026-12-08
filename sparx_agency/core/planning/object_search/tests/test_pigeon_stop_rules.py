@@ -7,6 +7,7 @@ frame; what the model then answers to the final check decides the STOP.
 from __future__ import annotations
 
 import math
+from types import SimpleNamespace
 
 from sparx_agency.core.planning.object_search.tests.fixtures import FakeDetector, frame, make_policy
 from sparx_agency.core.planning.object_search.tests.pigeon_fixtures import RecheckDetector, Verdict, at, pigeon_policy
@@ -82,6 +83,30 @@ def test_the_last_allowed_action_is_a_stop():
     assert not any(policy.plan(at(ep, step)).stop for step in range(4))
 
 
+def test_last_stop_overrides_pending_spawn_recovery(monkeypatch):
+    p, ep = pigeon_policy(max_steps=2)
+    monkeypatch.setattr(p, "_spawn_priority", lambda obs: True)
+    assert p.plan(at(ep, 1)).info["kind"] == "last_step_stop"
+
+
+def test_historical_recheck_allows_stop_without_any_accepted_terminal_box(monkeypatch):
+    model = Verdict()
+    p, ep = reliable(model)
+    monkeypatch.setattr(p.detector, "detect", lambda rgb: [])
+    command = p.plan(at(ep, 1, x=NEAR))
+    assert not p.perception.detections and command.stop and command.info["kind"] == "target_stop"
+    assert not command.info["target_visible"] and model.final_checks
+
+
+def test_geometric_stagnation_preempts_a_simultaneous_near_stop(monkeypatch):
+    model = Verdict()
+    p, ep = reliable(model)
+    monkeypatch.setattr(p.closing.progress, "stagnant", lambda *args: True)
+    command = p.plan(at(ep, 1, x=NEAR))
+    assert not command.stop and not p.closing.active and not model.final_checks
+    assert p.closing.counts["goals_banned"] == 1
+
+
 def unconfirmed_suspect(llm, detector=None, **closing):
     """A policy that has had five answers about the box on the wall and none a yes.
 
@@ -117,6 +142,16 @@ def exhausted(policy):
     policy.warmup_actions = policy.settings.warmup_steps              # the look-around is over: the search decides
     policy.frontiers.plan = lambda obs, world: None
     policy.fallback.plan = lambda obs, world, reason=None: NavigationCommand.hold(info={"kind": "fallback_hold"})
+
+
+def test_new_accessible_frontier_ends_unreliable_last_resort():
+    p, ep = unconfirmed_suspect(Verdict("Unconfirmed"))
+    c = p.closing
+    assert c.exploration_exhausted(at(ep, 12), p.last_world) and c.active
+    p.frontiers.nodes[99999] = SimpleNamespace(node_id=99999, xy=(5, 5))
+    p.frontiers.ledger.observe(13, p.frontiers.nodes)
+    c.observe(at(ep, 13))
+    assert not c.active and c.last_release == "a new frontier is available"
 
 
 def test_the_search_offers_the_closing_its_last_resort_before_it_stops_for_want_of_frontiers():
