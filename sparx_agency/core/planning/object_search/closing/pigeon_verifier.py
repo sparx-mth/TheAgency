@@ -31,7 +31,7 @@ import numpy as np
 
 from sparx_agency.core.planning.object_search.closing.pigeon_prompts import (
     candidate_request, confirmation_request, final_check_request, mosaic, parse_candidates, parse_confirmation,
-    parse_final_check, parse_stagnation_ban, stagnation_ban_request)
+    parse_final_check, parse_stagnation_ban, stagnation_ban_request, validate_verdict)
 from sparx_agency.core.planning.object_search.closing.pigeon_settings import PigeonClosingSettings
 from sparx_agency.core.planning.object_search.frame_log.codec import FrameCodec
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
@@ -64,19 +64,20 @@ class ObjectVerifier:
         self.candidates: Dict[str, Any] = {"status": "not asked"}
 
     def confusing_labels(self) -> Tuple[str, ...]:
-        """The classes the target is mistaken for, asked once and kept; empty when the model gave no usable list."""
+        """Cache a valid list; never benchmark with an accidentally weakened prompt."""
         if self._confusers is not None:
             return self._confusers
-        self._confusers = ()
         if not self.settings.confusers:
             self.candidates = {"status": "off"}
-            return self._confusers
+            self._confusers = ()
+            return ()
         system, user = candidate_request(self.goal)
         error = None
         for attempt in range(1, self.settings.candidate_attempts + 1):
             self.candidate_calls += 1
             try:
-                reply = self.client.chat_json(system, user, max_tokens=self.settings.verifier_reply_tokens)
+                reply = self.client.chat_json(system, user, max_tokens=self.settings.verifier_reply_tokens,
+                                              validate_answer=lambda result: parse_candidates(result, self.class_name))
                 labels, threshold = parse_candidates(reply, self.class_name)
             except ObjNavInternalError:
                 raise
@@ -85,14 +86,17 @@ class ObjectVerifier:
                 # Upstream tells the model what was wrong with its last answer before asking again.
                 user = "%s\nThe previous response was invalid: %s. Please follow the requested format." % (self.goal, exc)
                 continue
-            self._confusers = labels
-            self.candidates = {"status": "answered", "attempts": attempt, "labels": list(labels),
+            # Upstream prepends its detector class, deduplicates, then drops
+            # element zero when formatting the confuser list. Wire names here
+            # may normalize the dataset's underscores to spaces.
+            self._confusers = tuple(label for label in labels if label.replace("_", " ") != self.class_name)
+            self.candidates = {"status": "answered", "attempts": attempt, "labels": list(self._confusers),
                                "recommended_reliable_threshold": threshold,
                                "applied": "the labels only; upstream records the threshold and does not apply it"}
             return self._confusers
-        self.candidates = {"status": "failed", "attempts": self.settings.candidate_attempts, "error": error,
-                           "consequence": "the confirmation prompt names no confusable classes"}
-        return self._confusers
+        self.candidates = {"status": "failed", "attempts": self.settings.candidate_attempts, "error": error}
+        raise ObjNavInternalError("PIGEON candidate setup failed after %d attempts: %s"
+                                  % (self.settings.candidate_attempts, error))
 
     def confirm(self, images: Sequence[np.ndarray], multiview: bool) -> Optional[str]:
         """Ask whether the target is in ``images``.
@@ -112,7 +116,8 @@ class ObjectVerifier:
         self.last = {"multiview": bool(multiview), "views": len(images), "image_shape": list(picture.shape[:2])}
         try:
             reply = self.client.chat_json(system, user, image_jpeg=WIRE_CODEC.encode(np.ascontiguousarray(picture)),
-                                          max_tokens=self.settings.verifier_reply_tokens)
+                                          max_tokens=self.settings.verifier_reply_tokens,
+                                          validate_answer=lambda result: validate_verdict(result, "confirmation"))
         except ObjNavInternalError:
             raise
         except _CALL_FAILURES as exc:
@@ -135,7 +140,7 @@ class ObjectVerifier:
         try:
             reply = self.client.chat_json(
                 system, user, images_jpeg=[WIRE_CODEC.encode(np.ascontiguousarray(image)) for image in images],
-                max_tokens=self.settings.verifier_reply_tokens)
+                max_tokens=self.settings.verifier_reply_tokens, validate_answer=lambda result: validate_verdict(result, kind))
         except ObjNavInternalError:
             raise
         except _CALL_FAILURES as exc:

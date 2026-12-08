@@ -170,9 +170,8 @@ class PigeonClosingSettings:
             mistaken for and name them in the confirmation prompt
             (``planner/random_fusion_planner.py`` lines 28-73, 112-131).
         candidate_attempts: Tries at a well-formed answer to that question.
-            Upstream retries ten times and aborts the episode; here the
-            prompt goes without the list after the last try, and says so in
-            the record.
+            As in upstream's models/vlm.py, exhaustion is a service failure,
+            not permission to silently use a different confirmation prompt.
         verifier_reply_tokens: Reply budget of a verifier call. Upstream
             sets none; the frontier scorer's own cap (32 tokens) would cut
             the reasoning the prompt asks for.
@@ -212,7 +211,7 @@ class PigeonClosingSettings:
     new_goal_m: float = 0.5
     paper_class_names: bool = True
     confusers: bool = True
-    candidate_attempts: int = 3
+    candidate_attempts: int = 10
     verifier_reply_tokens: int = 512
     final_reach_m: float = 0.5
     max_blocked_steps: int = 2
