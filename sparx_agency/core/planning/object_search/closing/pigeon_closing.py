@@ -106,9 +106,10 @@ class PigeonClosing:
         detections = target_detections(p, obs, s.score_threshold)
         if detections is None:
             self.counts["blind_frames"] += 1          # no evidence either way: the memory is not told "not seen"
+        elif not detections and not self.memory.objects:
+            self.memory.observe_empty(int(obs.step), obs.depth_m.size)
         else:
-            # The floor is read only where the memory can use it: with a detection to place, or an object to revisit.
-            world = p.last_world if (detections or self.memory.objects) else None
+            world = p.last_world
             self.memory.update(frame_cloud(obs, s.fusion.out_of_range_fraction),
                                [(mask, confidence) for mask, confidence, _ in detections], image_id=int(obs.step),
                                yaw=float(obs.pose.yaw), floor=None if world is None else floor_grid(p, obs, world),

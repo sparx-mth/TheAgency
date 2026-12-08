@@ -81,6 +81,17 @@ class FusedObjectMap:
         self._created = 0
 
     # -- one frame ---------------------------------------------------------------------------------------------
+    def observe_empty(self, image_id: int, pixels: int) -> None:
+        """An answered empty frame before any track exists; no scene voxels can be used."""
+        if self.objects:
+            raise ValueError("a live object needs the observed scene for negative evidence")
+        count = self.settings.scene_cloud_points
+        if pixels > count:
+            self.rng.choice(pixels, count, replace=False)  # same draw as scene_keys, no change to later samples
+        self.step += 1
+        self.image_id, self.floor, self.scene = image_id, None, EMPTY
+        self.records, self.confirmations = [], []
+
     def update(self, frame: FrameCloud, detections: Sequence[Tuple[np.ndarray, float]], *, image_id: int,
                yaw: float, floor: Optional[FloorGrid] = None, floor_id: Any = None,
                confirm: Optional[Confirm] = None) -> None:

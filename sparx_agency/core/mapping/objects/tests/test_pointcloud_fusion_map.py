@@ -22,6 +22,19 @@ S = FusionSettings()
 SHAPE = (120, 160)
 
 
+def test_empty_frame_fast_path_preserves_seeded_next_observation():
+    a, b = [FusedObjectMap("chair", S, np.random.default_rng(42)) for _ in range(2)]
+    frame = wall()
+    a.observe_empty(0, frame.measured.size)
+    b.update(frame, [], image_id=0, yaw=0)
+    for memory in (a, b):
+        memory.update(frame, [(patch(), 0.8)], image_id=1, yaw=0)
+    assert a.diagnostics() == b.diagnostics()
+    assert np.array_equal(a.scene, b.scene) and np.array_equal(a.objects[0].keys(), b.objects[0].keys())
+    with pytest.raises(ValueError, match="live object"):
+        a.observe_empty(2, frame.measured.size)
+
+
 def wall(depth_m=2.0, camera_x=0.0):
     """A wall at world ``x = depth_m`` seen by a camera at ``(camera_x, 0, 0.88)`` looking along +x."""
     v, u = np.indices(SHAPE, dtype=float)
