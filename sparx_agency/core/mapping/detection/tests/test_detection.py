@@ -137,7 +137,7 @@ def test_detect_bad_shape_raises_valueerror():
 def test_default_registry_lists_available_detectors():
     reg = default_detection_registry()
     assert reg.names() == [
-        "closed_open", "dfine", "grounded_vlm", "grounding_dino",
+        "ascent", "closed_open", "dfine", "grounded_vlm", "grounding_dino",
         "hybrid", "llmdet", "pigeon", "yolo_world",
     ]
 

@@ -44,7 +44,7 @@ class DetectionRegistry:
 def default_detection_registry(*, yolo_world_config=None, llmdet_config=None,
                                grounding_dino_config=None, grounded_vlm_config=None,
                                hybrid_config=None, dfine_config=None,
-                               closed_open_config=None, pigeon_config=None) -> DetectionRegistry:
+                               closed_open_config=None, pigeon_config=None, ascent_config=None) -> DetectionRegistry:
     """Registry with the built-in backends registered.
 
     The factory imports the backend lazily so a registry can be constructed (and
@@ -102,6 +102,12 @@ def default_detection_registry(*, yolo_world_config=None, llmdet_config=None,
 
         return ClosedOpenDetector(closed_open_config)
 
+    def _make_ascent() -> DetectionModel:
+        from sparx_agency.core.mapping.detection.ascent import AscentDetector
+
+        return AscentDetector(ascent_config)
+
+    reg.register(DetectorFactory(name="ascent", create=_make_ascent))
     reg.register(DetectorFactory(name="yolo_world", create=_make_yolo_world))
     reg.register(DetectorFactory(name="llmdet", create=_make_llmdet))
     reg.register(DetectorFactory(name="grounding_dino", create=_make_grounding_dino))

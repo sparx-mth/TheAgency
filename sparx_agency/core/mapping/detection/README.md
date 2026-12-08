@@ -46,6 +46,10 @@ constructing a detector, and staging prompts need no Torch or simulator.
   ASCENT pattern) sending COCO prompts exclusively to `DFineDetector` and
   non-COCO prompts exclusively to the selected open-vocabulary backend
   (`grounding_dino`, `llmdet`, or `yolo_world`).
+- **`AscentDetector`** — `ascent` runs D-FINE and the complete fixed MP3D
+  GroundingDINO caption on each frame. The episode scope filters the results
+  *after* inference. The served detector never loads a visual verifier.
+  See the [benchmark preset](../../../tasks/planning/objnav_benchmark_runtime/presets/README.md#source-and-parity).
 
 See the [service runbook and measured evidence](../../../tasks/mapping/scene_graph/serve/README.md)
 for optional dependencies, local checkpoint provisioning and calibration.
@@ -54,8 +58,8 @@ checkpoint is missing; `--backend llmdet` requires explicit checkpoint/config.
 
 ## Registry
 
-`default_detection_registry().names()` lists `closed_open`, `dfine`,
-`grounded_vlm`, `grounding_dino`, `hybrid`, `llmdet` and `yolo_world` (sorted).
+`default_detection_registry().names()` lists `ascent`, `closed_open`, `dfine`,
+`grounded_vlm`, `grounding_dino`, `hybrid`, `llmdet`, `pigeon` and `yolo_world` (sorted).
 `registry.create("yolo_world")` constructs the lazy X-v2 default;
 `registry.create("llmdet")` constructs the alternate backend.
 `default_detection_registry(llmdet_config=..., yolo_world_config=...)` injects
