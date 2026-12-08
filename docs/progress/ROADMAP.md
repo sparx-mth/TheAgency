@@ -41,6 +41,7 @@ entry under `entries/` when work actually starts on it.
 - Long-tail migration of remaining DA3-consumer scripts/launch files to the model registry (explicitly deprioritized for now)
 
 ## Done
+- [x] Audit PIGEON and ASCENT on MP3D; smoke both, preflight the frozen 50 starts, leave the office campaign unrun → [entry 056](entries/056-mp3d-preset-audit.md)
 - [x] Add an independently selectable ASCENT detector and closing to the MP3D comparison; validate one start only → [entry 055](entries/055-mp3d-ascent-closing.md)
 - [x] Soft visual frontier commitment tested on all 64 matched MP3D starts; rigid had the best 8B SR/SPL → `entries/053-soft-frontier-commitment.md`
 - [x] Anchor visual ObjectNav frontiers, bound evidence upgrades, and compare five profiles on 64 paired MP3D starts → `entries/051-anchored-visual-frontiers.md`

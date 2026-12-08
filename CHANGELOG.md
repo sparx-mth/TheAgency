@@ -5,6 +5,10 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Fixed (2026-12-08, MP3D paper-preset audit)
+- ASCENT now uses Swin-T OGC at native RGB resolution with the released phrase decoder, initializes new floors before fusion and prunes current as well as previous provisional sightings.
+- PIGEON now merges stair proposals before gating, checks stagnation before STOP and relinquishes an unreliable last resort when a frontier becomes eligible. Both paper arms preserve individual mask prompts, pin their services and share a single externally managed frontier/verification VLM. [Audit scope](docs/progress/entries/056-mp3d-preset-audit.md).
+
 ### Added (2026-12-08, selectable ASCENT perception and closing)
 - MP3D `--preset ascent` uses the full ASCENT caption, D-FINE/GroundingDINO, MobileSAM and persistent cloud stopping with the existing frontier VLM; `ascent-legacy-closing` isolates the closing on identical perception. Both leave RPT* exploration unchanged. [Preset details](sparx_agency/tasks/planning/objnav_benchmark_runtime/presets/README.md#ascent-and-ascent-legacy-closing).
 
