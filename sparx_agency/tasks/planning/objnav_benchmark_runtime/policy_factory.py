@@ -40,6 +40,7 @@ from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.object_search.perception.target_prompts import target_stair_prompts
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
     PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR)
+from sparx_agency.tasks.planning.objnav_benchmark_runtime import preset_services
 
 #: The ``--agent`` choices every adapter CLI offers, and what each is.
 AGENT_CHOICES = ("rpt", "rpt_room_llm", "falcon-yolo", "stop")
@@ -75,26 +76,6 @@ def detector_vocabulary(agent, mapper):
     if agent != "rpt":
         return mapper.vocabulary()
     return tuple(dict.fromkeys(prompt for c in mapper.categories() for prompt in target_stair_prompts(mapper.target_labels(c))))
-
-
-def _answer_validator(settings):
-    """What an answer of the visual agent's model must be before it enters a recorded-answer store.
-
-    A frontier probability -- the scorer's own check, unchanged. Under the
-    PIGEON closing the same client also carries that closing's verifier
-    (``closing/pigeon_verifier.py``), whose replies hold an ``answer`` and
-    no probability; they are let through, and every other reply is still
-    held to the scorer's check.
-    """
-    from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
-    if settings.target_closing.method != "pigeon":
-        return frontier_probability
-    from sparx_agency.core.planning.object_search.closing.pigeon_prompts import is_verifier_reply
-
-    def validate(reply):
-        if not is_verifier_reply(reply):
-            frontier_probability(reply)
-    return validate
 
 
 def build_policy(args, label_mapper, defaults=None, ground_truth=None):
@@ -181,6 +162,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         else:
             merged[key] = value
     settings = RPTSettings(**merged)
+    preset_services.check_selection(settings, args, label_mapper, oracle)
     config = client = answers = exclusive = None
     services = []
     if not baseline:
@@ -194,7 +176,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
-        llm = LLMClient(config, answers=answers, validate_answer=_answer_validator(settings) if visual else None)
+        llm = LLMClient(config, answers=answers, validate_answer=preset_services.answer_validator(settings) if visual else None)
         llm.exclusive = exclusive
         client = VerifiedLLMClient(llm) if visual else VerifiedRoomClient(llm)
         services.append(("VLM" if visual else "LLM", client))
@@ -218,7 +200,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         if getattr(args, "ground_truth_on_object_m", None) is not None:
             raise ValueError("--ground-truth-on-object-m is the oracle's; --perception is %r" % (args.perception,))
         scoped_backends = ((STANDARD_DETECTOR,) if getattr(args, "standard_inputs", False)
-                           else ("yolo_world", "grounding_dino", "llmdet", "closed_open", "pigeon"))
+                           else ("yolo_world", "grounding_dino", "llmdet", "closed_open", "pigeon", "ascent"))
         if visual and args.detector_backend not in scoped_backends:
             raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode"
                              % (" or ".join(scoped_backends),))
@@ -245,15 +227,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     if problems:
         raise RuntimeError("; ".join(problems))
     if visual and settings.target_closing.method == "pigeon":
-        # The PIGEON closing's verifier sends several camera frames in one request; a context window sized for
-        # the frontier scorer's single image refuses them. Ask once now -- a real request, never a replayed one.
-        from sparx_agency.core.planning.object_search.closing.pigeon_settings import PigeonClosingSettings
-        from sparx_agency.core.planning.object_search.closing.pigeon_verifier import probe as probe_verifier
-        stored, llm.answers = llm.answers, None
-        try:
-            probe_verifier(client, PigeonClosingSettings(**settings.target_closing.pigeon))
-        finally:
-            llm.answers = stored
+        preset_services.probe_pigeon(client, llm, settings)
     if baseline:
         from sparx_agency.core.planning.object_search.baselines.falcon_yolo import BaselineSettings, FalconYoloBaseline
         if baseline_overrides is not None and not isinstance(baseline_overrides, dict):
@@ -270,9 +244,13 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         policy = LegacyRoomSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
         floor = min(settings.detection_confidence, policy.door_settings.confidence)
     emitted = _detector_emission_floor(identities["detector"]["metadata"])
+    if identities["detector"]["metadata"].get("backend") == "ascent":
+        floor = preset_services.check_ascent_services(identities, floor)
     if emitted > floor:
         raise RuntimeError("Detector emission threshold hides required detections; use --conf <= %.2f" % floor)
     info = policy.configuration()
+    if identities["detector"]["metadata"].get("backend") == "ascent":
+        preset_services.configure_ascent(policy, info)
     if not visual:
         info.get('adaptation', {}).pop('frontier_lifecycle', None)
     info["pipeline_variant"] = args.agent
