@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 from pathlib import Path
 import sys
 
@@ -98,7 +99,12 @@ def _config_arguments(parser, filename):
             if name in _MODEL_SETTINGS:
                 if not str(value).strip():
                     raise ValueError("Setting %s must be a non-empty local path" % name)
-                model = Path(str(value)).expanduser()
+                parts = Path(str(value)).expanduser().parts
+                if parts and parts[0] == "${MODELS}":
+                    root = Path(os.environ.get("MODELS") or Path.home() / "models" / "objnav").expanduser()
+                    model = root.resolve().joinpath(*parts[1:])
+                else:
+                    model = Path(str(value)).expanduser()
                 value = str(model if model.is_absolute() else path.parent / model)
             arguments.append("--%s=%s" % (name.replace("_", "-"), value))
         return arguments

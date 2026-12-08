@@ -1,9 +1,9 @@
 {
   "backend": "pigeon",
-  "yolov7_model": "~/models/objnav/yolov7-e6e.pt",
-  "yolov7_repo": "~/models/objnav/yolov7",
+  "yolov7_model": "${MODELS}/yolov7-e6e.pt",
+  "yolov7_repo": "${MODELS}/yolov7",
   "yolov7_sha256": "b370120a414bf32b5d65fc808e5a32c8d9b3c63902d1bc41894fc9d86eccf9cb",
-  "owlv2_model": "~/models/objnav/owlv2-base-patch16-ensemble",
+  "owlv2_model": "${MODELS}/owlv2-base-patch16-ensemble",
   "device": "cuda:0",
   "dtype": "float16",
   "host": "127.0.0.1",
