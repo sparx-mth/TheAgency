@@ -39,6 +39,8 @@ nothing from `core/planning`; the method imports them):
 
 - `ascent_cloud.py`: stores one floor's confirmed points and provisional mask groups,
   returns separate steering and terminal ranges, and remembers the exact rejected XY cells.
+  The half-range cone is applied after inserting all current masks, not just to older groups.
+  Nearest-point selection scans the stored groups without concatenating the map on every step.
   It does not own detection, verification, STOP, or motion planning.
 - `detection_dedup.py`: that alias/overlap suppression -- `deduplicate_detections`
   folds `couch -> sofa`, `tv -> television` and drops a box that overlaps a

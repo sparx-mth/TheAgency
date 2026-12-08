@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-12-08 — Matching a caption does not match the boxes
+
+**Symptom:** ASCENT passed the full-caption and chair STOP tests while its open-set branch used a different detector. **Cause:** HF Base scored query/category means on resized images; the authors' Swin-T OGC decodes one phrase per proposal on the native RGB frame. A chair tests the closed branch. **Fix:** pin both weight digests, check the actual decoder and resolution, and smoke a mixed table as well as a chair. Inspect the raw terminal detections separately from `target_visible`: in PIGEON that flag describes a fused sighting, not every box the detector returned.
+
 ## 2026-12-08 — The MP3D service allowlist is not the inference caption
 
 **Symptom:** an ASCENT setup could advertise all 21 goal categories yet ground only the current target or stair aliases. **Cause:** `/detect/scoped` calls `set_prompts` before inference; normal `closed_open` then partitions those prompts by branch. **Fix:** keep the ASCENT model caption fixed, use the scoped labels only to select outputs, and check the loaded tokenizer's caption at preflight. Don't infer caption parity from `/health.classes`, a CLI threshold, or a previous completion note.
