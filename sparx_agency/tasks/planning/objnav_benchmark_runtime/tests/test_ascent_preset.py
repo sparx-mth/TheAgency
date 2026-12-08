@@ -1,0 +1,80 @@
+import json
+from pathlib import Path
+
+import pytest
+
+from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION
+from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
+from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
+from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
+from sparx_agency.core.planning.objnav.types.episode import ObjNavEpisode
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import method_defaults
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import build_policy
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.services import http_detector, http_segmenter, llm
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_ground_truth_filter_scope import (
+    ServiceDetector, ServiceSegmenter, VerifiedModel)
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_ground_truth_perception import arguments
+
+
+PRESETS = Path(__file__).resolve().parents[1] / "presets"
+MAPPER = mp3d_label_mapper()
+
+
+class Detector(ServiceDetector):
+    caption = CAPTION + " stair ."
+
+    def health(self):
+        return {"metadata": {"backend": "ascent", "checkpoint_sha256": "test",
+                             "preprocessing": {"caption": self.caption, "open_vocab": {"captions": [self.caption]}},
+                             "detector_config": {"conf_thresh": 0.4, "closed": {"conf_thresh": 0.8},
+                                                 "open_vocab_backend": "grounding_dino",
+                                                 "open_vocab_config": {"conf_thresh": 0.4}}}}
+
+
+class Masks(ServiceSegmenter):
+    def health(self):
+        return {"model": "mobile_sam.pt"}
+
+
+def build(name, backend="ascent"):
+    args = arguments(agent="rpt", perception="service", detector_backend=backend,
+                     policy_config=PRESETS / (name + ".json"), segmenter_url="http://localhost:2")
+    return build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
+
+
+@pytest.fixture
+def services(monkeypatch):
+    monkeypatch.setattr(http_detector, "HttpDetector", Detector)
+    monkeypatch.setattr(http_segmenter, "HttpSegmenter", Masks)
+    monkeypatch.setattr(llm, "VerifiedLLMClient", VerifiedModel)
+
+
+@pytest.mark.parametrize("name,closing", [("ascent", "ascent"), ("ascent-legacy-closing", "legacy")])
+def test_record_and_real_reset_agree_on_perception_and_closing(services, name, closing):
+    policy, info = build(name)
+    policy.reset(ObjNavEpisode("test/0", "test", "mp3d", "val", "chair", MP3D_V1.camera(), MP3D_V1.actions(), 500),
+                 MAPPER.target_labels("chair"))
+    assert isinstance(policy.perception, AscentPerception)
+    assert info["target_closing"]["method"] == closing
+    assert info["ascent_perception"]["caption"] == Detector.caption
+    assert ("ascent_closing" in info) == (closing == "ascent")
+    if closing == "ascent":
+        assert isinstance(policy.closing, AscentClosing)
+        assert policy.closing.verifier.client is policy.vlm_client
+    else:
+        assert type(policy.closing).__name__ == "TargetClosing"
+
+
+def test_ordinary_closed_open_cannot_masquerade_as_ascent(services, monkeypatch):
+    with pytest.raises(ValueError, match="requires the ascent detector"):
+        build("ascent", "closed_open")
+    monkeypatch.setattr(Detector, "caption", "chair .")
+    with pytest.raises(RuntimeError, match="fixed MP3D caption"):
+        build("ascent")
+
+
+def test_comparison_files_still_select_only_the_original_methods():
+    for name, method in (("pigeon", "pigeon"), ("pigeon-legacy-closing", "legacy")):
+        assert json.loads((PRESETS / (name + ".json")).read_text()) == {
+            "segmentation": True, "target_closing": {"method": method}}
