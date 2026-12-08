@@ -167,18 +167,17 @@ case "$VERSION" in v1) SCENE_ROOT=mp3d; PUBLISHED_SCENES=11; PUBLISHED_EPISODES=
 if [[ -n "$PRESET" ]]; then
   PRESET_FILE="$HERE/../presets/$PRESET.json"
   [[ -f "$PRESET_FILE" ]] || die "--preset $PRESET: no policy config at $PRESET_FILE (see $HERE/../presets/README.md)"
+  [[ "$PERCEPTION" == service && "$AGENT" == rpt ]] || die "--preset $PRESET requires --agent rpt --perception service"
+  [[ "$LLM_SERVERS" == 1 ]] || die "--preset $PRESET shares one VLM service; use --llm-servers 1"
+  OLLAMA_MODE=external
   case "$PRESET" in
     ascent|ascent-legacy-closing)
-      [[ "$PERCEPTION" == service && "$AGENT" == rpt ]] || die "--preset $PRESET requires --agent rpt --perception service"
-      [[ "$LLM_SERVERS" == 1 ]] || die "--preset $PRESET shares one VLM service; use --llm-servers 1"
-      OLLAMA_MODE=external
       DETECTOR_BACKEND=ascent; SEGMENTATION=1; OPEN_BACKEND=grounding_dino
       DFINE_CONF=0.80; DETECTOR_CONF=0.40
       DFINE_MODEL="${DFINE_MODEL:-$MODELS/dfine-xlarge-obj2coco}"
       OPEN_MODEL="${OPEN_MODEL:-$MODELS/grounding-dino-tiny}" ;;
     pigeon|pigeon-legacy-closing)
       # PIGEON's detector pair and MobileSAM masks; the two presets differ in the closing alone.
-      [[ "$PERCEPTION" == service && "$AGENT" == rpt ]] || die "--preset $PRESET runs the visual agent on the served detector (--agent rpt, --perception service)"
       DETECTOR_BACKEND=pigeon; SEGMENTATION=1
       # The PIGEON closing's verifier shows the model up to six camera frames in one request (four views before a
       # STOP; two maps and four views when the agent stagnates). At about 1040 tokens a 640x480 frame for
@@ -191,11 +190,14 @@ if [[ -n "$PRESET" ]]; then
   EXTRA+=(--policy-config "$PRESET_FILE")
 fi
 MP3D_EPISODES_DIR="${MP3D_EPISODES_DIR:-$DATA/objectnav/mp3d/$VERSION/$SPLIT}"
+[[ -z "$SCENE" || -z "$EPISODE_FILE" ]] || die "--scene takes --episode-ids ID ...; --episode-ids-file is for campaigns only"
 [[ -x "$HAB_PY" ]] || die "Habitat interpreter not found at $HAB_PY (set HAB_PY; see mp3d/README.md section 1)"
 [[ "$PERCEPTION" == service || "$PERCEPTION" == ground-truth ]] || die "--perception must be service or ground-truth"
 if [[ "$PERCEPTION" == service ]]; then
   [[ -x "$DETECT_PY" ]] || die "detector interpreter not found at $DETECT_PY (set DETECT_PY; see mp3d/README.md section 1)"
-  [[ "$DETECTOR_BACKEND" == ascent || -f "$YOLO_WEIGHTS" ]] || die "no YOLO-World weights at $YOLO_WEIGHTS (set YOLO_WEIGHTS or MODELS)"
+  if [[ "$DETECTOR_BACKEND" == yolo_world || ( "$DETECTOR_BACKEND" == closed_open && "$OPEN_BACKEND" == yolo_world && -z "$OPEN_MODEL" ) ]]; then
+    [[ -f "$YOLO_WEIGHTS" ]] || die "no YOLO-World weights at $YOLO_WEIGHTS (set YOLO_WEIGHTS or MODELS)"
+  fi
   [[ "$SEGMENTATION" == 0 || -f "$SAM_WEIGHTS" ]] || die "SEGMENTATION=1 but no SAM weights at $SAM_WEIGHTS (set SAM_WEIGHTS)"
 fi
 # -- the data: the public episodes are fetched when absent; the licensed scenes are checked and named when absent ------

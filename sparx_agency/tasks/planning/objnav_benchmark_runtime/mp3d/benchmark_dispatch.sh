@@ -40,8 +40,11 @@ print("  recording: %s" % ("off" if not rec.get("enabled") else
                            "log only (steps.jsonl, trajectory.csv, map journal; no video)" if not rec.get("video", True) else
                            "video at %s fps%s" % (rec.get("fps"), " + stills" if rec.get("frames") else "")))
 llm = config["method"].get("llm")
-print("  llm: %s" % ("none (the FALCON + YOLO + closing baseline)" if not llm else
-                      "%s (labels) + %s (node oracle) at %s" % (llm["model"], llm["reasoning_model"], llm["base_url"])))
+if llm and config["method"].get("pipeline_variant") == "rpt":
+    print("  shared frontier/verification VLM: %s at %s" % (llm["model"], llm["base_url"]))
+else:
+    print("  llm: %s" % ("none" if not llm else "%s (labels) + %s (node oracle) at %s" %
+                          (llm["model"], llm["reasoning_model"], llm["base_url"])))
 if config.get("perception") == "ground-truth":
     oracle = config["method"]["ground_truth"]
     print("  perception: GROUND TRUTH -- habitat-sim semantic sensor in place of %s (confidence %.1f, min %d px per instance); "
