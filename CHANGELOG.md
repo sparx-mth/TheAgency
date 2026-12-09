@@ -5,6 +5,9 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Changed (2026-12-09, ASCENT checkpoint provenance)
+- Both MP3D ASCENT presets now load the original GitHub D-FINE-X and GroundingDINO Swin-T OGC `.pth` releases through ASCENT's pinned model code and reject converted or unverified checkpoints. [Sources and SHA-256s](sparx_agency/tasks/mapping/scene_graph/serve/README.md#ascents-mp3d-detector-pair).
+
 ### Fixed (2026-12-08, MP3D paper-preset audit)
 - ASCENT now uses Swin-T OGC at native RGB resolution with the released phrase decoder, initializes new floors before fusion and prunes current as well as previous provisional sightings.
 - PIGEON now merges stair proposals before gating, checks stagnation before STOP and relinquishes an unreliable last resort when a frontier becomes eligible. Both paper arms preserve individual mask prompts, pin their services and share a single externally managed frontier/verification VLM. [Audit scope](docs/progress/entries/056-mp3d-preset-audit.md).
