@@ -14,7 +14,8 @@ predicts only the episode's target aliases plus stairs; GT measures only those
 instances. See the [24 GiB serving profile](QUICKSTART.md#21-frontier-vlm-on-a-24-gib-rtx-4090).
 To change **only which frontier cells one VLM question represents**, both HM3D and MP3D accept
 `frontier_lifecycle.partition` in `--policy-config`; omission keeps the baseline. See the
-[paper rules, runtime example and source checks](../../../../docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md).
+[paper rules, runtime example and source checks](../../../../docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md)
+and the three rules designed here, [`opening_visit`, `opening_view` and `body_visit`](../../../../docs/papers/local-frontier-partitions-20261208/INTEGRATION.md).
 **`--agent rpt_room_llm`** restores the room-loop method described below:
 full detector vocabulary, object landmarks and watershed, text room labels
 and probabilities, RPT* room order and local exploration. Use identical episode
@@ -964,6 +965,9 @@ tasks/planning/objnav_benchmark_runtime/   THIS TREE: the adapters and the opera
     frontier_view_replay.py   replay a recording and its frame log through the frontier-view selector, offline: which past
                        frames each frontier node would be shown with (frontier_view_frames.py finds the frames,
                        frontier_view_hindsight.py and frontier_view_metrics.py measure, frontier_view_sheets.py draws)
+    frontier_partition_survey.py   what each frontier partition asks about on recorded maps and routes, offline
+                       (check_frontier_partition_sources.py holds the published rules to their authors' code,
+                       check_local_frontier_partitions.py the local ones to their pinned membership)
     tests/             the method's regression rig (fake services, the benchmark camera, synthetic maps) and the adapter tests
 ```
 
@@ -1118,6 +1122,8 @@ action converter serialises the LOOK before the body action):
 | `frontier_view_hindsight.py` | What a selection could not know when it was made: how much of the space behind a node that the episode mapped LATER the chosen frames had a clear line to (and any frame logged so far, which no selector can beat), and what the node's views were on the last action it existed |
 | `frontier_view_metrics.py` | The replay as numbers per variant, per episode and pooled (values pooled before any median): nodes scored, when, the would-be model calls, node-actions with a score in hand, the reasons of the nodes never scored |
 | `frontier_view_sheets.py` | The replay as pictures: one sheet per scoring -- the map of the action with the node and the space mapped later behind it, and the chosen frames with the node's window and height band drawn in -- and one per long-lived node never scored, with the frames that faced it |
+| `frontier_partition_survey.py` | Any set of frontier partitions (`frontier_lifecycle.partition`) on the same recorded actions, offline (since 2026-12-08). **On the map of a decision**: how many questions it holds, the share of the reachable frontier asked about and where the rest went (left out by the rule, or dropped by the inventory with or without a member the planner reaches), how far a cell lies from the standing cell that stands for it, how wide a cluster is against a view (3 m) and a visit (5 m), whether it looks one way, whether another cluster looks into the same unknown, and what the rule costs. **Along the route**, through `frontier_view_replay`'s anchored registry and score-once ledger: node ids and model calls per 100 actions, calls on nodes gone two actions later, and calls that showed the model a box it had already been shown in the same picture. The baseline is measured on its nodes, every other rule on its clusters. The route is the recorded policy's: design evidence, not a navigation comparison. `--sample <campaign root> --per-scene N` names a sample by a rule |
+| `check_local_frontier_partitions.py` | Whether `opening_visit`, `opening_view` and `body_visit` draw, under the interpreter that runs it, the membership they were surveyed with: a pinned digest of every group on 120 seeded maps. NumPy and SciPy only; run it under the worker's interpreter before a campaign |
 | `gibson/run.py`, `hm3d/run.py`, their `frozen_eval.py`, `run_development.py` | Per-task protocol execution and frozen source/model/data checks |
 | `tests/trace_room_search_loop.py` | Development probe: the loop on the production map size with fake services and the real action converter on a point agent; not a test |
 

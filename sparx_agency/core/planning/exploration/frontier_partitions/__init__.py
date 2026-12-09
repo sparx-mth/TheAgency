@@ -1,6 +1,11 @@
 """Partition an existing ObjectNav frontier mask; do not make goals or score them."""
 
-PARTITIONS = ('baseline', 'vlfm_contour', 'apexnav_pca', 'cognav_cc', 'strive_dbscan')
+#: Rules ported from published ObjectNav systems, beside the method's own (entry 058).
+PUBLISHED = ('vlfm_contour', 'apexnav_pca', 'cognav_cc', 'strive_dbscan')
+#: Rules designed here for the question a cluster is asked with (entry 059): a reference, ``opening_visit``,
+#: and two that each change one thing in it. Defined in ``openings.py``.
+LOCAL = ('opening_visit', 'opening_view', 'body_visit')
+PARTITIONS = ('baseline',) + PUBLISHED + LOCAL
 
 
 def partition_cells(name, frontier, free, unknown, resolution, *, min_cluster_cells=4, split_sides=True):
@@ -23,6 +28,10 @@ def partition_cells(name, frontier, free, unknown, resolution, *, min_cluster_ce
         # CogNav_ObjNav@1b23ffb utils/voronoi.py:1065-1074 labels three identical
         # channels with connectivity=2. Area >12 there means >4 distinct XY pixels.
         yield from components(frontier, minimum=5)
+    elif name in LOCAL:
+        from .openings import RULES, opening_parts
+        frame_m, across = RULES[name]
+        yield from opening_parts(frontier, free, unknown, resolution, frame_m=frame_m, across=across)
     else:
         from sparx_agency.core.mapping.topology.frontier_split import (
             frontier_sides, side_min_cells, side_window_cells, split_by_side)

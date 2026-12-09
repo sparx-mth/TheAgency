@@ -46,7 +46,7 @@ class LifecycleSettings:
         if self.partition not in PARTITIONS:
             raise ValueError('unknown frontier partition %r; choose from %s' % (self.partition, ', '.join(PARTITIONS)))
         if self.mode == 'legacy' and self.partition != 'baseline':
-            raise ValueError('legacy moving IDs require the baseline merge; use anchored IDs for a paper partition')
+            raise ValueError('legacy moving IDs require the baseline merge; use anchored IDs for any other partition')
         if self.commitment not in ("rigid", "softened"):
             raise ValueError("unknown frontier commitment: %r" % self.commitment)
         if self.mode not in ("legacy", "anchor", "upgrade", "three_view"):

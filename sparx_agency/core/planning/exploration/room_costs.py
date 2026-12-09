@@ -589,15 +589,7 @@ def frontier_clusters(world: OccupancyGrid2D,
         One :class:`FrontierCluster` per surviving cluster, in label order
         (a split component's parts follow each other).
     """
-    grid = world.grid
-    free = grid == world.values.free
-    unknown = grid == world.values.unknown
-    adj = np.zeros_like(unknown)
-    adj[:-1, :] |= unknown[1:, :]
-    adj[1:, :] |= unknown[:-1, :]
-    adj[:, :-1] |= unknown[:, 1:]
-    adj[:, 1:] |= unknown[:, :-1]
-    frontier = free & adj & np.asarray(room_mask, dtype=bool)
+    frontier, free, unknown = frontier_mask(world, room_mask)
     out: List[FrontierCluster] = []
     for ys, xs in partition_cells(partition, frontier, free, unknown, world.resolution,
                                   min_cluster_cells=min_cluster_cells, split_sides=split_sides):
@@ -607,6 +599,32 @@ def frontier_clusters(world: OccupancyGrid2D,
             continue
         out.append(FrontierCluster(size=int(ys.size), cell=(int(cell[0]), int(cell[1])), rows=ys, cols=xs))
     return out
+
+
+def frontier_mask(world: OccupancyGrid2D, room_mask: np.ndarray
+                  ) -> Tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """The frontier every partition is handed: free cells 4-adjacent to an unknown one, inside ``room_mask``.
+
+    The one definition :func:`frontier_clusters` groups and
+    ``objnav_benchmark_runtime/frontier_partition_survey`` measures against,
+    so what a partition left out is counted on the population it was given.
+
+    Args:
+        world: The BEV grid.
+        room_mask: ``(H, W)`` bool, True where a frontier cell may lie.
+
+    Returns:
+        ``(frontier, free, unknown)``, each ``(H, W)`` bool.
+    """
+    grid = world.grid
+    free = grid == world.values.free
+    unknown = grid == world.values.unknown
+    adj = np.zeros_like(unknown)
+    adj[:-1, :] |= unknown[1:, :]
+    adj[1:, :] |= unknown[:-1, :]
+    adj[:, :-1] |= unknown[:, 1:]
+    adj[:, 1:] |= unknown[:, :-1]
+    return free & adj & np.asarray(room_mask, dtype=bool), free, unknown
 
 
 def frontier_cluster_cells(world: OccupancyGrid2D,

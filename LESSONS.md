@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-12-08 — A measure of "two clusters about the same place" that counted every cut as a duplicate
+
+**Symptom:** the first survey of the local frontier partitions called 57 % of the clusters of the rule that is now `opening_view` redundant against 23 % of the baseline's nodes, the opposite of what joining flanks was for. **Cause:** "what a cluster is about" was the unknown grown a metre behind its cells *every way*. That reaches a metre along the wall as well as through it, so two neighbours cut from one straight boundary shared a metre at each end, and the share grew as clusters shrank: the measure followed the cluster's size, not what it looked at. **Fix:** read it along each cell's facing, one ray a cell and no spread (`frontier_partition_survey.looked_into`); neighbours along a wall then share nothing and the two flanks of a shadow share everything. Measured that way the baseline is at 7 % and that rule at 10 %. Check a new measure first on a case whose answer is known -- a straight wall cut in two must read zero -- before reading a table of it. Don't take a proxy that moves with cluster size alone as evidence about a rule that changes cluster size. And note what the corrected number says: on these maps redundancy was never the large problem it looked like on one of them.
+
 ## 2026-12-08 — The same contour pixels can produce different frontier memberships
 
 **Symptom:** VLFM conformance failed on a self-touching boundary even though both implementations produced 45 clusters. **Cause:** rotating a `CHAIN_APPROX_NONE` walk by one is not always equivalent to expanding the upstream `CHAIN_APPROX_SIMPLE` walk from its first vertex; the splitter treats the cyclic seam and short runs specially. **Fix:** expand SIMPLE edges in source order, then assign duplicate visits to one owner. Compare *sets of members per group*, not pictures, centroids or counts. The small regression fixture and [source checker](docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md#verification-not-a-navigation-comparison) exercise both.

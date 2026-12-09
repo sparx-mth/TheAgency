@@ -5,6 +5,10 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Added (2026-12-08, locally designed frontier partitions)
+- Three rules designed for the question a frontier cluster is asked with, selectable like the published ones (`frontier_lifecycle.partition`): `opening_visit` joins boundary a body cannot pass between and cuts what is wider than a visit (5 m) into the fewest even parts; `opening_view` changes only the frame (a view, 3 m); `body_visit` only adds a join across unknown. The baseline remains the default and is unchanged. [What they are, what was measured and what was not](docs/papers/local-frontier-partitions-20261208/SUMMARY.md) · [selector and checks](docs/papers/local-frontier-partitions-20261208/INTEGRATION.md).
+- `frontier_partition_survey` measures any set of partitions on the same recorded maps and routes, offline: questions per decision, the share of the frontier asked about, reach, span, redundancy, kernel cost, and node ids and model calls along the route. `check_local_frontier_partitions` pins the local rules' membership, to be run under the worker's interpreter.
+
 ### Added (2026-12-08, ObjectNav frontier assignment)
 - HM3D and MP3D visual RPT runs and replays can use the VLFM contour, CogNav component, ApexNav PCA or STRIVE density rule on the same frontier pixels. The baseline remains the default. [Research findings](docs/papers/zson-frontier-partitions-20261208/SUMMARY.md) · [selector and fidelity checks](docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md).
 

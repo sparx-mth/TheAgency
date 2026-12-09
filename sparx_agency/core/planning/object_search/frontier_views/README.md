@@ -36,6 +36,8 @@ live VLM accuracy or speed measurements.
 
 `frontier_lifecycle.partition` defaults to `baseline`: component → side split → nearby seed merge. The other choices are `vlfm_contour`, `cognav_cc`, `apexnav_pca`, and `strive_dbscan`. Each surviving paper group goes to the anchored registry **without** the baseline's second proximity merge. Scoring, view count, route and retirement rules are shared. `legacy` is baseline-only. See the [source review](../../../../../docs/papers/zson-frontier-partitions-20261208/SUMMARY.md) and [runtime and replay contract](../../../../../docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md).
 
+Three more were designed here for the question itself rather than ported, and reach the registry the same way. Boundary a body cannot pass between (0.6 m, nothing known in the way) is **joined** into one opening, and what is wider than a frame is **cut** into the fewest even parts: `opening_visit` cuts to what one visit maps (5 m, the depth range), `opening_view` to what one picture frames from two metres (3 m), and `body_visit` is `opening_visit` that also joins boundary looking at itself across unknown. Each of the last two changes one thing in the first. [What they are for, what was measured of them on recorded maps and routes, and what was not](../../../../../docs/papers/local-frontier-partitions-20261208/SUMMARY.md) · [how to select and check them](../../../../../docs/papers/local-frontier-partitions-20261208/INTEGRATION.md).
+
 ## Live visual lifecycle (2026-11-30)
 
 `RPTSettings.frontier_lifecycle.mode` defaults to `anchor`: keep anchored IDs and score each one once.
