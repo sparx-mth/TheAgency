@@ -9,20 +9,12 @@ from __future__ import annotations
 
 import contextlib
 import fcntl
-import hashlib
 import os
 from pathlib import Path
 from typing import Optional
 
+from sparx_agency.core.common.file_digest import sha256_of
 from sparx_agency.tasks.common.model_registry.errors import DownloadError
-
-
-def sha256_of(path: Path) -> str:
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(1 << 20), b""):
-            h.update(chunk)
-    return h.hexdigest()
 
 
 def verify(path: Path, *, expected_sha256: Optional[str] = None,
