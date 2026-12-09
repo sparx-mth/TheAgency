@@ -24,8 +24,8 @@ def parse_args(argv=None):
     parser.add_argument("--config", help="JSON settings; command-line flags override")
     parser.add_argument("--backend", choices=default_detection_registry().names(), default="yolo_world")
     parser.add_argument("--model", help="Legacy/main local checkpoint override")
-    parser.add_argument("--grounding-model", help="Local Grounding DINO snapshot directory")
-    parser.add_argument("--dfine-model", help="Local D-FINE COCO snapshot directory")
+    parser.add_argument("--grounding-model", help="Local Grounding DINO snapshot; for ascent: original groundingdino_swint_ogc.pth")
+    parser.add_argument("--dfine-model", help="Local D-FINE COCO snapshot; for ascent: original dfine_x_obj2coco.pth")
     parser.add_argument("--open-backend", choices=("grounding_dino", "llmdet", "yolo_world"),
                         default="grounding_dino", help="Open-vocabulary branch for --backend closed_open")
     parser.add_argument("--blip2-model", help="Local BLIP-2 FLAN-T5 snapshot directory")
@@ -130,6 +130,8 @@ def _complete_models(parser, args):
         if args.backend == "ascent":
             from sparx_agency.core.mapping.detection.ascent_vocabulary import COCO_SCORE, OPEN_SCORE
 
+            if args.open_backend != "grounding_dino":
+                parser.error("ascent requires --open-backend grounding_dino")
             args.conf = OPEN_SCORE if args.conf is None else args.conf
             args.dfine_conf = COCO_SCORE if args.dfine_conf is None else args.dfine_conf
         if args.open_backend == "yolo_world":

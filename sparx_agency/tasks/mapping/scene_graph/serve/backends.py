@@ -115,19 +115,29 @@ def selected_checkpoint_identity(args):
     """Only selected models participate: grounded-only does not require YOLO."""
     if args.backend == "pigeon":
         return pigeon_identity(args, checkpoint_identity)
+    if args.backend == "ascent":
+        from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
+
+        if args.open_backend != "grounding_dino":
+            raise ValueError("ascent requires the original GroundingDINO Swin-T OGC release")
+        components = {}
+        for name, path in (("dfine", args.dfine_model), ("grounding_dino", args.model)):
+            release = RELEASES[name]
+            weights = release.verify_checkpoint(path)
+            release.verify_checkout(weights.parent)
+            components[name] = {"checkpoint_sha256": release.sha256, "checkpoint_files": {weights.name: release.sha256},
+                                "checkpoint_source": release.receipt()}
+        return _component_identity(components)
     primary = checkpoint_identity(args.model)
     clip_path = getattr(args, "clip_model", None)
     if args.backend == "yolo_world" and clip_path:
         auxiliary = checkpoint_identity(clip_path)
         return dict(primary, auxiliary_clip=auxiliary)
-    if args.backend in ("closed_open", "ascent"):
+    if args.backend == "closed_open":
         components = {"dfine": checkpoint_identity(args.dfine_model), args.open_backend: primary}
         if args.open_backend == "yolo_world" and clip_path:
             components["clip"] = checkpoint_identity(clip_path)
-        digest = hashlib.sha256(json.dumps(components, sort_keys=True).encode()).hexdigest()
-        return {"checkpoint_sha256": digest, "components": components,
-                "checkpoint_files": {name + "/" + file: value for name, info in components.items()
-                                     for file, value in info["checkpoint_files"].items()}}
+        return _component_identity(components)
     if args.backend not in ("grounded_vlm", "hybrid"):
         return primary
     components = {"grounding_dino": primary, "blip2": checkpoint_identity(args.blip2_model)}
@@ -136,6 +146,10 @@ def selected_checkpoint_identity(args):
             raise FileNotFoundError("Hybrid mode requires a local YOLO .pt checkpoint")
         components["yolo_world"] = checkpoint_identity(args.yolo_model)
         components["clip"] = checkpoint_identity(args.clip_model)
+    return _component_identity(components)
+
+
+def _component_identity(components):
     digest = hashlib.sha256(json.dumps(components, sort_keys=True).encode()).hexdigest()
     return {"checkpoint_sha256": digest, "components": components,
             "checkpoint_files": {name + "/" + file: value for name, info in components.items()
@@ -203,6 +217,8 @@ def detector_metadata(detector, backend, identity, *, allow_shared_gpu=False):
         names.append("sentencepiece")
     if backend == "pigeon":
         names += ["torchvision", "scipy", "seaborn"]
+    if backend == "ascent":
+        names += ["torchvision", "timm", "supervision"]
     packages = {name: importlib.metadata.version(name) for name in names}
     import cv2
     packages["opencv_loaded"] = cv2.__version__
