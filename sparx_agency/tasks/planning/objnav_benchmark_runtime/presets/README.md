@@ -8,7 +8,7 @@ entrypoint's `--policy-config` by hand.
 |---|---|---|---|
 | `pigeon` | `pigeon.json`: `target_closing.method = "pigeon"`, `segmentation = true` | `--backend pigeon` (YOLOv7-E6E + OWLv2, `serve/configs/pigeon_mp3d.json`) | MobileSAM |
 | `pigeon-legacy-closing` | `pigeon-legacy-closing.json`: `target_closing.method = "legacy"`, `segmentation = true` | the same | the same |
-| `ascent` | `ascent.json`: `target_closing.method = "ascent"`, `segmentation = true` | `--backend ascent` (D-FINE-X + GroundingDINO, fixed MP3D caption) | MobileSAM |
+| `ascent` | `ascent.json`: `target_closing.method = "ascent"`, `segmentation = true` | `--backend ascent` (D-FINE-X + GroundingDINO, fixed main MP3D caption; scoped picture retry) | MobileSAM |
 | `ascent-legacy-closing` | `ascent-legacy-closing.json`: `target_closing.method = "legacy"`, `segmentation = true` | the same | the same |
 
 All four named presets require the **existing** VLM endpoint (`LLM_BASE_URL`, `LLM_MODEL`); they never start an Ollama replica. Use the same `LLM_NUM_CTX=8192`, model, seed and episode IDs for paired runs. The visual agent uses one client and one model; a PIGEON verdict cannot be cached as a frontier probability. `MODELS` selects the local detector root. Neither paper detector needs YOLO-World weights.
@@ -62,7 +62,16 @@ For Ollama the preset checks the external server; it neither starts a replica no
 `native-vision/groundingdino_swint_ogc.pth` and `mobile_sam.pt` under `MODELS`. `--allow-shared-gpu`
 applies to the services as well as Habitat. The run record pins the checkpoints, actual inference caption,
 closing method and VLM identity. Episode request labels are **output filters**, not the grounding caption.
-See the detector runbook for the [original download URLs, SHA-256 values and native runtime setup](../../../mapping/scene_graph/serve/README.md#ascents-mp3d-detector-pair). Both ASCENT presets require those `.pth` releases and ASCENT's pinned model configs; a service using the previous HF conversions is refused. Start a new output directory rather than resuming or relabeling historical runs. Swin-T OGC runs on the native RGB dimensions: max-token box score >0.35, phrase tokens >0.25, exact decoded caption label, no category averaging, extra top-k or NMS. Identical checkpoint bytes do not imply identical end-to-end predictions: integer wire boxes, JPEG transport and the shared VLM remain repository choices.
+See the detector runbook for the [original download URLs, SHA-256 values and native runtime setup](../../../mapping/scene_graph/serve/README.md#ascents-mp3d-detector-pair). Both ASCENT presets require those `.pth` releases and ASCENT's pinned model configs; stale services are refused. Start a new output directory rather than resuming or relabeling historical runs. Swin-T OGC runs on the native RGB dimensions: max-token box score >0.35, phrase tokens >0.25, no category averaging, extra top-k or NMS. Integer wire boxes, JPEG transport and the shared VLM remain repository choices.
+
+**MP3D instance-closing adaptation (entry 058; not upstream parity):**
+
+- Both arms decode the exact `photograph` phrase as `framed photograph` and emit the requested `picture` label. No substring matching. Only a scoped picture miss with a `framed` cue or subthreshold photograph can trigger one `picture`-only DINO pass on the same RGB. A retry must pass 0.40, overlap a cue at IoU ≥0.5 and not overlap a competing admitted box at that IoU. Shower/seating/COCO-only goals never take this retry. Stair results always come from the original caption.
+- The ASCENT arm associates each measured mask cluster in 3-D and by reprojection into its box. Each floor-local ID owns its cloud, latest crop plus marked scene, and score. A new floor can retain its initial sighting. A switch, a significant gap, a failed route or a newer terminal view requires a new check; an absent box on the next action does not prevent checking a stored view. The VLM threshold remains 0.15; this is not a calibrated BLIP-2 cosine.
+- Both XY steering and the XY range of the XYZ-nearest point come from that ID's recent geometry. ≤0.60 m remains a verified close STOP, including after a turn. In the 0.60–1.00 m band the <0.10 m stall rule needs the immediately preceding **emitted MOVE_FORWARD** along the target bearing and lack of progress toward the same measured point. A close-range box alone is never permission to STOP. These are policy ranges, not the evaluator's 0.10 m geodesic success rule.
+- A box without usable geometry can get a bearing re-look, never a fabricated range. Repeated no-route, blocked-forward or in-place actions get one bounded lateral viewing route on observed reachable floor. If unavailable, release that candidate, not all the objects on the storey. Search can continue even after a high VLM score. Inspect `method.perception.detector_evidence`, `method.target_closing.trace` and the closing counters in the step log. The trace contains the first failed stage per box, verification source step/ID, route disposition, STOP gate, and the measured point and box behind its distance.
+
+[Prepare-only matched controls and reports](../mp3d/ASCENT_PAIR.md). No performance gain has been measured for this adaptation.
 
 ### Source and parity
 
@@ -70,7 +79,9 @@ Gong et al., [*Stairway to Success*](https://arxiv.org/abs/2505.23019), implemen
 Constants are from [ASCENT `8f7bbf90`](https://github.com/Zeying-Gong/ascent/tree/8f7bbf906c84) (MIT)
 and its [pinned VLFM `584ed560`](https://github.com/bdaiinstitute/vlfm/tree/584ed56008754fde7997d904983607def8328322), not fitted on the smoke episode.
 
-| Stage | Rule and upstream location |
+The table below describes the **pre-fix port** and its source; the four adaptations above supersede the corresponding rows.
+
+| Stage | Reference rule and upstream location |
 |---|---|
 | Caption | `ascent_policy.py:405–412`, VLFM `habitat_policies.py:29–51`: 21 goal rows in task-ID order; expand `\|` aliases with ` . ` and end in ` .`. The main DINO query appends ` stair .`. `ascent_vocabulary.py` contains all rows. |
 | Boxes | `map_controller.py:694–721,782–791`; VLFM `base_objectnav_policy.py:390–391`: D-FINE ≥0.80, open-set ≥0.40, stair context ≥0.60. For the mixed table row, prefer a qualifying closed box; otherwise retry the 21-row caption without stair. Only matching target boxes are masked. |

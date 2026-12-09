@@ -1,5 +1,7 @@
 # MP3D ObjectNav — execution guide
 
+For native ASCENT versus legacy closing on the same starts, see [the offline-first paired study](ASCENT_PAIR.md), including the exact 698 historical losses and separate regression controls.
+
 ## Paired GT vs YOLO-World on one house
 
 From the repository root: `./scripts/run_gt_yolo_scene.sh --scene-id 2azQ1b91cZZ`. `SCENE_ID` is also an environment variable. The default is **50 reachable MP3D v1 validation episodes in this house**, uniformly sampled without replacement with seed 17, all GT first, then the same ordered IDs with YOLO. Both use the base `rpt` policy, the same live frontier VLM (default `qwen2.5vl:3b`), box depth and **no segmentation**. The GT detector still uses its normal on-object filter. This isolates detector effects; it is not a comparison of GT masks against YOLO boxes.

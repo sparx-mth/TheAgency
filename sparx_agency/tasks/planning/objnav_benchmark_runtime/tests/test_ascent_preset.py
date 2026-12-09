@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION
 from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
@@ -31,7 +32,8 @@ class Detector(ServiceDetector):
         return {"metadata": {"backend": "ascent", "checkpoint_sha256": "test",
                              "components": {k: {"checkpoint_files": {v.filename: v.sha256}, "checkpoint_sha256": v.sha256,
                                                 "checkpoint_source": v.receipt()} for k, v in RELEASES.items()},
-                             "preprocessing": {"caption": self.caption, "open_vocab": {"captions": [self.caption],
+                             "preprocessing": {"caption": self.caption, "picture_retry": PICTURE_RETRY,
+                                               "open_vocab": {"captions": [self.caption],
                                  "backbone": self.backbone, "box_threshold": 0.35, "text_threshold": 0.25}},
                              "detector_config": {"conf_thresh": 0.4, "closed": {"conf_thresh": 0.8},
                                                  "open_vocab_backend": "grounding_dino",
@@ -97,6 +99,13 @@ def test_caption_and_filenames_do_not_prove_checkpoint_parity(services, monkeypa
     monkeypatch.setattr(Masks, "digest", "other checkpoint")
     with pytest.raises(RuntimeError, match="MobileSAM"):
         build("ascent")
+
+
+def test_old_native_detector_is_not_the_treatment():
+    identity = {"detector": Detector("local", ()).health(), "segmenter": Masks("local").health()}
+    del identity["detector"]["metadata"]["preprocessing"]["picture_retry"]
+    with pytest.raises(RuntimeError, match="scoped picture retry"):
+        check_ascent_services(identity, 0.4)
 
 
 @pytest.mark.parametrize("name", RELEASES)

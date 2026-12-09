@@ -1,6 +1,8 @@
 """ASCENT GroundingDINO inference (model_api/grounding_dino_out.py at 8f7bbf90)."""
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 
 from sparx_agency.core.common.math.bbox import clip_xyxy
@@ -68,24 +70,38 @@ class AscentGroundingDetector(DetectionModel):
             tensor = F.normalize(F.to_tensor(np.ascontiguousarray(image)), [0.485, 0.456, 0.406], [0.229, 0.224, 0.225])
             boxes, scores, phrases = self._predict(model, tensor, self.caption, BOX_GATE, TEXT_GATE, device=self.cfg.device)
             xyxy = box_convert(boxes, "cxcywh", "xyxy") * boxes.new_tensor([w, h, w, h])
-        return phrase_boxes(phrases, scores.tolist(), xyxy.tolist(), self._prompts, w, h)
+        self.decode_log, self.picture_hints = {}, []
+        return phrase_boxes(phrases, scores.tolist(), xyxy.tolist(), self._prompts, w, h,
+                            log=self.decode_log, picture_hints=self.picture_hints)
 
     def preprocessing(self):
         return dict(backbone="Swin-T OGC", size_override="native RGB; no resize", captions=[self.caption],
                     config=GROUNDING_DINO.config, bert_revision=BERT_REVISION,
-                    score="max token probability; exact decoded phrase", box_threshold=BOX_GATE,
+                    score="max token probability; exact phrase or photograph for framed photograph", box_threshold=BOX_GATE,
                     text_threshold=TEXT_GATE, nms="none; mask each retained target box")
 
 
-def phrase_boxes(phrases, scores, boxes, labels, width, height):
-    """Keep exact caption labels in detector order, one phrase per proposal."""
+def phrase_boxes(phrases, scores, boxes, labels, width, height, *, log=None, picture_hints=None):
+    """Never interpret mixed phrases, furniture names, or the adjective 'framed' as a goal."""
     out = []
+    rejected = Counter()
+    invalid = aliases = 0
     for phrase, score, box in zip(phrases, scores, boxes):
-        label = phrase.replace(".", "")
-        if label not in labels:
-            continue
+        label = phrase.strip().rstrip(".").strip()
         bound = tuple(round(v) for v in clip_xyxy(box, width, height))
-        if bound[0] < bound[2] and bound[1] < bound[3]:
-            out.append(Detection2D(label, float(score), bound, width, height))
+        if bound[0] >= bound[2] or bound[1] >= bound[3]:
+            invalid += 1
+            continue
+        if label == "photograph" and "framed photograph" in labels:
+            label = "framed photograph"
+            aliases += 1
+        if label == "framed" and "framed photograph" in labels and picture_hints is not None:
+            picture_hints.append(bound)  # may ask again; this is NOT a detection
+        if label not in labels:
+            rejected[label] += 1
+            continue
+        out.append(Detection2D(label, float(score), bound, width, height))
+    if log is not None:
+        log.update(raw=len(phrases), invalid_box=invalid, photograph_alias=aliases, rejected_labels=dict(rejected))
     return out
 

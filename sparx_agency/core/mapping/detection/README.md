@@ -51,8 +51,10 @@ constructing a detector, and staging prompts need no Torch or simulator.
   loaders. Both original GitHub release hashes and source records are required. The open branch
   runs on the complete fixed MP3D caption. Swin-T sees the native RGB dimensions
   and returns exact token-decoded phrases, not the standalone Base detector's
-  category means. Episode scope filters results *after* inference. The served
-  detector never loads a visual verifier.
+  category means. Episode scope filters results *after* main inference. For pictures only, the
+  exact phrase `photograph` maps to the caption label `framed photograph`; a local cue on a miss
+  can trigger one `picture`-only retry at the original score gate, vetoed on a competing box.
+  Mixed phrases are not semantic aliases. The served detector never loads a visual verifier.
   See the [benchmark preset](../../../tasks/planning/objnav_benchmark_runtime/presets/README.md#source-and-parity).
 
 See the [service runbook and measured evidence](../../../tasks/mapping/scene_graph/serve/README.md)

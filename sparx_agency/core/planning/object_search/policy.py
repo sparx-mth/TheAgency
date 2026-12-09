@@ -444,6 +444,8 @@ class _ObservedSearchPolicy:
             spawn_priority = self._spawn_priority(observation)
         if not spawn_priority or (hasattr(self.closing, "forces_last_stop") and self.closing.forces_last_stop(observation.step)):
             self.closing.observe(observation)
+        elif hasattr(self.closing, "record_skipped"):
+            self.closing.record_skipped(observation, "spawn_priority")
         if self.closing.active:
             if self.uses_room_loop:
                 self.pursuit.notify_takeover(observation)
@@ -468,12 +470,18 @@ class _ObservedSearchPolicy:
                 # the closer frames on the map, and until 2026-10-05 nothing fed them.
                 if self.uses_room_loop:
                     self._perceive(observation)
-                return self.closing.plan(observation, world)
+                command = self.closing.plan(observation, world)
             except Exception as exc:
                 self.closing.phase = "FAILED"
                 if self.closing.failure is None:
                     self.closing.failure = "%s: %s" % (type(exc).__name__, exc)
                 raise
+            if command is not None or self.closing.active or self.settings.target_closing.method != "ascent":
+                return command
+            # ASCENT's alternative viewpoint has no route on the map just integrated. The closing
+            # released it. Neither integrate a second frame nor convert a release hold into a turn.
+            self._action_owner = "search"
+            return self._decision_with_fallback(observation, world, False)
         if self.building and self.uses_room_loop:
             self.building.prepare_observation(observation)
         started = time.monotonic()
@@ -505,6 +513,9 @@ class _ObservedSearchPolicy:
             self.sight.observe(observation, world)
         confirmed = self._perceive(observation) if self.uses_room_loop else False
         self._observe_search(observation, world)
+        return self._decision_with_fallback(observation, world, confirmed)
+
+    def _decision_with_fallback(self, observation, world, confirmed):
         try:
             return self._decide(observation, world, confirmed)
         except ObjNavInternalError:

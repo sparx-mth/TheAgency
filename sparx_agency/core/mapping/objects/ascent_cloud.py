@@ -1,4 +1,4 @@
-"""One floor's target cloud (ASCENT object_point_cloud_map.py, 8f7bbf90).
+"""One candidate's target cloud (ASCENT object_point_cloud_map.py, 8f7bbf90).
 
 World coordinates are metres. Separate arrays per sighting replace upstream's
 random floating-point IDs; pruning still removes the whole provisional group.
@@ -21,17 +21,22 @@ class AscentCloud:
         self.marked = set()
         self.disabled = set()
         self.previous_goal = None
+        self.terminal_xyz = self.terminal_source = None
+        self.last_admission = None
+        self._sources = {}
         self._next_id = 0
 
-    def add(self, points, provisional, camera_xyz):
+    def add(self, points, provisional, camera_xyz, *, source=None):
         """Append one clustered mask. Never remap a disabled cell, even from a new view."""
         if not len(points):
+            self.last_admission = "empty"
             return False
         keys = np.rint(points[:, :2] * self.pixels_per_m).astype(np.int64)
         cells, inverse = np.unique(keys, axis=0, return_inverse=True)
         cells = [tuple(row) for row in cells]
         allowed = np.array([cell not in self.disabled for cell in cells])
         if not allowed.any():
+            self.last_admission = "disabled_cells"
             return False
         keep = allowed[inverse.reshape(-1)]
         points, provisional = points[keep], provisional[keep]
@@ -40,15 +45,20 @@ class AscentCloud:
         # Step 3.5 requests VLFM's 1 m gate for a first sighting; ASCENT
         # itself rejects updates at <= 0.5 m, including repeat sightings.
         if nearest < self.first_sighting_m and self.marked.isdisjoint(cells):
+            self.last_admission = "first_sighting_range"
             return False
         self.marked.update(cells)
         if nearest <= self.update_min_m:
+            self.last_admission = "refinement_range"
             return False
         if not provisional.all():
             self.trusted.append(points[~provisional])
+            self._sources[id(self.trusted[-1])] = source
         if provisional.any():
             self._next_id += 1
             self.provisional[self._next_id] = points[provisional]
+            self._sources[id(self.provisional[self._next_id])] = source
+        self.last_admission = "admitted"
         return True
 
     def prune(self, camera_xyz, yaw, hfov, max_depth):
@@ -63,7 +73,18 @@ class AscentCloud:
             theta = np.arctan2(delta[:, 1], delta[:, 0]) - yaw
             bearing = (theta + np.pi) % (2 * np.pi) - np.pi
             if np.any((np.linalg.norm(delta, axis=1) <= max_depth * 0.5) & (np.abs(bearing) <= hfov / 2)):
+                self._sources.pop(id(points), None)
                 del self.provisional[key]
+
+    def forget_before(self, step):
+        """Keep the recent approach geometry, not all historical surfaces ever associated."""
+        old = {key for key, source in self._sources.items() if source and source['step'] < step}
+        if old:
+            self.trusted = [pts for pts in self.trusted if id(pts) not in old]
+            self.provisional = {k: pts for k, pts in self.provisional.items() if id(pts) not in old}
+            for key in old:
+                del self._sources[key]
+            self.previous_goal = None
 
     def select(self, camera_xyz):
         """Return the hysteretic planar goal and *independent* raw terminal distance.
@@ -74,6 +95,7 @@ class AscentCloud:
         groups = self.trusted or self.provisional.values()
         if not groups:
             self.previous_goal = None
+            self.terminal_xyz = self.terminal_source = None
             return None
         # Each group is bounded by the 5,000-point observation sample. Keep
         # concatenation-order tie breaking without a map-sized scratch array.
@@ -88,6 +110,8 @@ class AscentCloud:
             j = int(np.argmin(dxyz))
             if dxyz[j] < best_xyz:
                 best_xyz, terminal_xy = dxyz[j], dxy[j]
+                self.terminal_xyz = tuple(map(float, points[j]))
+                self.terminal_source = self._sources.get(id(points))
         if self.previous_goal is not None:
             shift = np.linalg.norm(goal - self.previous_goal)
             if shift < 0.1 or (shift < 0.5 and best_xy > 4.0):
@@ -101,4 +125,6 @@ class AscentCloud:
         self.marked.clear()
         self.trusted.clear()
         self.provisional.clear()
+        self._sources.clear()
+        self.terminal_xyz = self.terminal_source = None
         self.previous_goal = None

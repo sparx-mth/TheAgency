@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-12-09 — A turn can trigger a false STOP without moving out of the zone
+
+**Symptom:** ASCENT reported a near-range stall immediately after turning, and a high VLM score sometimes survived a change of object. **Cause:** the stall compared two observations, not the action between them; the score belonged to a scene and the geometry to a floor. **Fix:** retain the emitted forward action, selected instance and measured point, and verify that instance's crop in context. Keep the independent verified ≤0.60 m STOP after a turn. **Don't** treat an out-of-zone STOP as proof of a class error, or infer net validation gains from recovery on a cohort selected to contain no original detector successes.
+
 ## 2026-12-08 — Matching a caption does not match the boxes
 
 **Symptom:** ASCENT passed the full-caption and chair STOP tests while its open-set branch used a different detector. **Cause:** HF Base scored query/category means on resized images; the authors' Swin-T OGC decodes one phrase per proposal on the native RGB frame. A chair tests the closed branch. **Fix:** pin both weight digests, check the actual decoder and resolution, and smoke a mixed table as well as a chair. Inspect the raw terminal detections separately from `target_visible`: in PIGEON that flag describes a fused sighting, not every box the detector returned.

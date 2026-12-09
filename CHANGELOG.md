@@ -5,6 +5,12 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Fixed (2026-12-09, MP3D ASCENT household ObjectNav)
+- Native picture decoding accepts the exact `photograph` phrase and can retry a local picture cue without lowering thresholds, rerouting stairs or accepting a competing same-region object.
+- Verification now uses the selected candidate's crop and marked scene; steering and STOP use that track's recent masked geometry. A missing next-frame box no longer prevents a check, and a turn cannot manufacture a near-band stall.
+- Depthless sightings get a bounded re-look. Repeated route failures, forward blocks or turns trigger a reachable side view or release to exploration; step records identify rejected stages and the measured point behind a STOP.
+- [Paired study tooling](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ASCENT_PAIR.md) freezes native pre-fix and corrected controls, exports failure IDs and reports signed gains/losses, native metrics and step use. The 24-start controlled comparison is prepared, **not scored**.
+
 ### Changed (2026-12-09, ASCENT checkpoint provenance)
 - Both MP3D ASCENT presets now load the original GitHub D-FINE-X and GroundingDINO Swin-T OGC `.pth` releases through ASCENT's pinned model code and reject converted or unverified checkpoints. [Sources and SHA-256s](sparx_agency/tasks/mapping/scene_graph/serve/README.md#ascents-mp3d-detector-pair).
 

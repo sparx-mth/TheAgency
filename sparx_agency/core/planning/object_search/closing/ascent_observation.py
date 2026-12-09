@@ -1,16 +1,33 @@
 """One MP3D mask to one world cloud: ASCENT's erosion, sampling, DBSCAN and edge test."""
 from __future__ import annotations
 
+from collections import Counter
+import math
+
 import numpy as np
 
 from sparx_agency.core.mapping.objects.pointcloud_fusion.clustering import largest_dbscan_cluster
 from sparx_agency.core.mapping.objects.pointcloud_fusion.extraction import erode
 from sparx_agency.core.mapping.objects.pointcloud_fusion.voxels import random_subset
-from sparx_agency.core.planning.object_search.perception.cycle import PerBoxTargetStairCycle as AscentPerception
+from sparx_agency.core.planning.object_search.perception.cycle import PerBoxTargetStairCycle
 from sparx_agency.core.planning.objnav.camera_geometry import backproject_depth, world_T_camera_optical
 
 
 __all__ = ["AscentPerception", "add_mask", "at_image_edge"]
+
+
+class AscentPerception(PerBoxTargetStairCycle):
+    def _detections(self, detections):
+        raw = tuple(detections)
+        kept = super()._detections(raw)
+        discarded = Counter(d.cls for d in raw) - Counter(d.cls for d in kept)
+        self.scope_drops = self.step, dict(discarded)
+        self.counts['label_filtered'] += sum(discarded.values())
+        return kept
+
+    def diagnostics(self):
+        step, dropped = getattr(self, 'scope_drops', (None, {}))
+        return dict(super().diagnostics(), label_filtered=dropped if step == self.step else {})
 
 
 def at_image_edge(mask):
@@ -24,14 +41,81 @@ def at_image_edge(mask):
                 (left >= 2 * (width // 3) and right >= int(0.95 * width)))
 
 
-def add_mask(cloud, obs, mask, rng):
-    """Only actual metric depth, in the capture camera's pose. No bbox-depth fallback."""
-    depth = np.where(erode(mask, 5), obs.depth_m, np.nan)
+def mask_cluster(obs, mask, rng, record):
+    """Return measured points and their reliability, or record the first failed stage."""
+    if mask is None:
+        record["drop"] = "mask_missing"
+        return None
+    inner = erode(mask, 5)
+    record.update(mask_px=int(np.count_nonzero(mask)), eroded_px=int(np.count_nonzero(inner)))
+    if not record["eroded_px"]:
+        record["drop"] = "mask_erosion"
+        return None
+    depth = np.where(inner, obs.depth_m, np.nan)
     world = backproject_depth(depth, obs.camera, obs.pose)
+    record["depth_points"] = len(world)
+    if not len(world):
+        record["drop"] = "depth"
+        return None
     points = largest_dbscan_cluster(random_subset(world, 5000, rng), eps_m=0.2, min_samples=100, first_seed=True)
+    record["cluster_points"] = len(points)
+    if not len(points):
+        record["drop"] = "clustering"
+        return None
     transform = world_T_camera_optical(obs.pose, obs.camera)
     origin = transform[:3, 3]
     # Optical Z, not slant range or distance to the world origin.
     forward = (points - origin) @ transform[:3, 2]
     provisional = (forward > 0.95 * obs.camera.max_depth_m) | at_image_edge(mask)
-    return cloud.add(points, provisional, origin)
+    return points, provisional, origin
+
+
+def add_mask(cloud, obs, mask, rng):
+    """Single-cloud adapter for geometry tests; no box-depth fallback."""
+    cluster = mask_cluster(obs, mask, rng, {})
+    return cluster is not None and cloud.add(*cluster)
+
+
+def observe_boxes(closing, obs, origin):
+    """The strongest unplaceable target box, if any. An unanswered service is not negative evidence."""
+    p, bank, trace = closing.policy, closing.bank, closing.trace
+    cycle = p.perception
+    if cycle.step != obs.step or any(k in cycle.detector_evidence for k in ("skipped", "failed")):
+        trace["boxes_status"] = "detector_unanswered"
+        closing.counts["blind_frames"] += 1
+        return None
+    missing, unplaced, admitted = False, [], {}
+    for d in cycle.detections:
+        record = {"bbox": tuple(map(float, d.xyxy)), "label": d.cls, "score": float(d.conf)}
+        trace["boxes"].append(record)
+        if not p.target.accepts(d.cls):
+            record["drop"] = "label"
+        elif d.conf < closing.threshold:
+            record["drop"] = "threshold"
+        else:
+            mask = (cycle.masks or {}).get(d)
+            missing |= mask is None
+            cluster = mask_cluster(obs, mask, closing.rng, record)
+            if cluster is not None:
+                bank.admit(obs, d, cluster, record)
+                if record.get("admission") == "admitted":
+                    admitted[record["track_id"]] = (d, record)
+            if record.get("drop") in ("mask_missing", "mask_erosion", "depth", "clustering", "cloud_first_sighting_range"):
+                unplaced.append(d)
+        closing.counts[record.get("drop", "cloud_admitted")] += 1
+    trace["boxes_status"] = "mask_missing" if missing else "answered"
+    if missing:
+        closing.counts["blind_frames"] += 1
+    else:
+        k = obs.camera.intrinsics
+        for t in bank.tracks.values():
+            before = len(t.cloud.provisional)
+            t.cloud.prune(origin, obs.pose.yaw, 2 * math.atan(k.width / (2 * k.fx)), obs.camera.max_depth_m)
+            if before != len(t.cloud.provisional):
+                trace.setdefault("pruned", {})[str(t.id)] = before - len(t.cloud.provisional)
+                closing.counts["provisional_pruned"] += before - len(t.cloud.provisional)
+                if not (t.cloud.trusted or t.cloud.provisional) and t.id in admitted:
+                    d, record = admitted[t.id]
+                    record["drop"] = "cloud_pruned"
+                    unplaced.append(d)
+    return max(unplaced, key=lambda d: d.conf) if unplaced else None

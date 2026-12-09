@@ -4,6 +4,7 @@ ROS-free geometry and persistent object bookkeeping, shared by the scene-graph
 runtime and simulator adapters. Inputs are predictions and measured geometry,
 not privileged scene annotations.
 
+- `ascent_cloud.py`: recent measured points of **one** MP3D candidate, including the source frame, box and XYZ point behind its terminal range. Floor association, view freshness and verification belong to the closing, not to this geometry class.
 - `geometry.py`: camera-intrinsic box transforms, robust box depth and world
   projection. Camera optical and body/world frame conventions are documented
   there; do not substitute unrotated image coordinates. `robust_mask_depth`

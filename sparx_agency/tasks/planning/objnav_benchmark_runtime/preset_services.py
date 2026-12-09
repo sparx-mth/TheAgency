@@ -82,6 +82,7 @@ def configure_pigeon(policy, info):
 
 
 def check_ascent_services(identities, mask_floor):
+    from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
     from sparx_agency.core.mapping.detection.ascent_grounding import BOX_GATE, TEXT_GATE
     from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 
@@ -98,6 +99,8 @@ def check_ascent_services(identities, mask_floor):
     if (open_prep.get("backbone") != "Swin-T OGC" or open_prep.get("box_threshold") != BOX_GATE
             or open_prep.get("text_threshold") != TEXT_GATE):
         raise RuntimeError("ascent requires the Swin-T OGC phrase decoder")
+    if prep.get("picture_retry") != PICTURE_RETRY:
+        raise RuntimeError("ascent requires the scoped picture retry service; do not reuse an old running detector")
     for name, release in RELEASES.items():
         identity = components.get(name, {})
         if (identity.get("checkpoint_files") != {release.filename: release.sha256}
@@ -111,18 +114,24 @@ def check_ascent_services(identities, mask_floor):
 
 
 def configure_ascent(policy, info):
+    from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
     from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
+    from sparx_agency.core.planning.object_search.closing.ascent_motion import ApproachMotion
     from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
     from sparx_agency.core.planning.object_search.closing.ascent_verifier import MATCH_THRESHOLD
+    from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
 
     policy.perception_type = AscentPerception  # selected before episode reset, never inside exploration
     info["ascent_perception"] = {"source": "Zeying-Gong/ascent@8f7bbf906c84", "caption": CAPTION + " stair .",
                                 "episode_scope": "post-inference output filter", "mixed_fallback_caption": CAPTION,
-                                "closed_threshold": COCO_SCORE, "open_threshold": OPEN_SCORE}
+                                "closed_threshold": COCO_SCORE, "open_threshold": OPEN_SCORE, "picture_retry": PICTURE_RETRY}
     if policy.settings.target_closing.method == "ascent":
-        info["perception_fusion"] = "ASCENT floor-local cloud; shared VLM image-text check"
+        info["perception_fusion"] = "ASCENT floor-local instance tracks; shared VLM crop and scene check"
         info["segmentation"].update(scope="each emitted target box", depth="eroded mask to largest 3D DBSCAN cluster")
-        info["ascent_closing"] = {"verification": "shared VLM image-text score (not BLIP-2 cosine)",
+        info["ascent_closing"] = {"verification": "candidate crop + marked scene (not BLIP-2 cosine)",
+                                 "association_m": AscentTracks.association_m, "max_gap_steps": AscentTracks.max_gap,
+                                 "cooldown_steps": AscentTracks.cooldown, "no_route_limit": ApproachMotion.no_route_limit,
+                                 "block_limit": ApproachMotion.blocked_limit, "in_place_limit": ApproachMotion.in_place_limit,
                                  "match_threshold": MATCH_THRESHOLD, "timeout_steps": AscentClosing.timeout_steps,
                                  "stop_m": AscentClosing.stop_m, "near_m": AscentClosing.near_m,
                                  "stalled_delta_m": AscentClosing.progress_m}

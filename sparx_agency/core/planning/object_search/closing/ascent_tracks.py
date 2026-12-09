@@ -1,0 +1,122 @@
+"""Short-lived household object hypotheses. No annotations, global object pool or scene history."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+import math
+from typing import Optional
+
+import numpy as np
+
+from sparx_agency.core.common.math.bbox import iou
+from sparx_agency.core.mapping.objects.ascent_cloud import AscentCloud
+from sparx_agency.core.planning.object_search.closing.ascent_verifier import MATCH_THRESHOLD, candidate_view
+from sparx_agency.core.planning.objnav.camera_geometry import project_to_image
+
+
+@dataclass
+class Candidate:
+    id: int
+    anchor: np.ndarray  # fixed robust centre: a chain of adjacent boxes cannot walk the identity across a room
+    cloud: AscentCloud = field(default_factory=AscentCloud)
+    seen: int = -1
+    bbox: tuple = ()
+    view_xy: tuple = ()
+    confidence: float = 0.0
+    jpeg: Optional[bytes] = None
+    checked: int = -1             # capture step, NOT the step at which the stored view was queried
+    score: Optional[float] = None
+    rejected_views: int = 0
+    retry_after: int = -1
+    retired_from: Optional[tuple] = None
+
+    @property
+    def verified(self):
+        return self.score is not None and self.score >= MATCH_THRESHOLD
+
+    def invalidate(self):
+        self.checked, self.score, self.rejected_views = -1, None, 0
+
+
+class AscentTracks:
+    """One association bank per floor. Only the chosen track supplies a goal and a range."""
+    association_m = 0.45
+    continuity_steps = 2
+    max_gap = 6
+    cooldown = 16
+
+    def __init__(self):
+        self.tracks = {}
+        self.next_id = 1
+
+    def expire(self, step):
+        for key, t in list(self.tracks.items()):
+            if t.retired_from is None and step - t.seen > self.max_gap:
+                del self.tracks[key]
+            else:
+                t.cloud.forget_before(step - self.max_gap)
+
+    def _associate(self, centre, obs, box):
+        near = [(float(np.linalg.norm(t.anchor - centre)), t) for t in self.tracks.values()]
+        for distance, t in sorted(near, key=lambda pair: (pair[0], pair[1].id)):
+            if distance > self.association_m:
+                break
+            pixels, z = project_to_image(t.anchor[None, :], obs.camera, obs.pose)
+            u, v = pixels[0]
+            if z[0] <= 0 or not (box[0] <= u <= box[2] and box[1] <= v <= box[3]):
+                continue
+            if t.seen != obs.step or (distance <= .15 and iou(t.bbox, box) >= .85):
+                return t
+        return None
+
+    def admit(self, obs, detection, cluster, record):
+        points, provisional, origin = cluster
+        centre = np.median(points, axis=0)
+        box = tuple(map(float, detection.xyxy))
+        t = self._associate(centre, obs, box)
+        if t is None:
+            t = Candidate(self.next_id, centre)
+        if t.retired_from is not None:
+            if t.retry_after > obs.step or math.dist(t.retired_from, (obs.pose.x, obs.pose.y)) < .5:
+                record.update(track_id=t.id, drop="candidate_cooldown")
+                return
+            t.cloud, t.retired_from = AscentCloud(), None
+        if t.seen == obs.step:
+            record.update(track_id=t.id, drop="duplicate_view")
+            return
+        source = {"step": int(obs.step), "bbox": box}
+        if not t.cloud.add(points, provisional, origin, source=source):
+            record.update(drop="cloud_" + t.cloud.last_admission)
+            if t.cloud.last_admission != 'refinement_range' or not (t.cloud.trusted or t.cloud.provisional):
+                return
+            record['admission'] = 'associated_view_only'
+        else:
+            record['admission'] = 'admitted'
+        if t.id not in self.tracks:
+            self.tracks[t.id] = t
+            self.next_id += 1
+        t.seen, t.bbox, t.confidence = int(obs.step), box, float(detection.conf)
+        t.view_xy = float(obs.pose.x), float(obs.pose.y)
+        t.jpeg = candidate_view(obs.rgb, box)
+        record.update(track_id=t.id, provisional_points=int(provisional.sum()))
+
+    def choices(self, origin, step, current):
+        choices = []
+        for t in self.tracks.values():
+            if t.retired_from is not None or step - t.seen > self.max_gap:
+                continue
+            selected = t.cloud.select(origin)
+            if selected is not None:
+                xy, distance = selected
+                # Do not switch a verified approach on one flicker; beyond that grace a
+                # real new sighting beats a stale goal and must earn a new verdict.
+                keep = t is current and t.verified and step - t.seen <= self.continuity_steps and step - t.checked <= self.max_gap
+                rank = (not keep, t.seen != step, t is not current, not bool(t.cloud.trusted), distance, -t.confidence, t.id)
+                choices.append((rank, t, xy, distance))
+        return min(choices, key=lambda c: c[0])[1:] if choices else None
+
+    def retire(self, track, step, xy):
+        track.cloud.suppress()  # only this candidate; other objects on the floor survive
+        track.invalidate()
+        track.jpeg = None
+        track.retry_after = step + self.cooldown
+        track.retired_from = xy

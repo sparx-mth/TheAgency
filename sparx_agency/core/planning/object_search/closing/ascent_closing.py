@@ -1,20 +1,23 @@
 """ASCENT target closing on the visual ObjectNav policy's existing approach planner.
 
-All release decisions happen in observe(), before the policy selects its
-action owner. An abandoned target therefore consumes no exploration action.
+Release during observation, or yield the already-integrated frame when the
+planner finds no alternate view. An abandoned target needs no release turn.
 """
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import replace
 import math
 
 import numpy as np
 
 from sparx_agency.core.mapping.detection.ascent_vocabulary import GOALS, target_floor
-from sparx_agency.core.mapping.objects.ascent_cloud import AscentCloud
-from sparx_agency.core.planning.object_search.closing.ascent_observation import add_mask
+from sparx_agency.core.common.types import normalize_angle
+from sparx_agency.core.planning.object_search.closing.ascent_motion import ApproachMotion, alternative_view, box_bearing
+from sparx_agency.core.planning.object_search.closing.ascent_observation import observe_boxes
+from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
 from sparx_agency.core.planning.object_search.closing.ascent_verifier import AscentVerifier
-from sparx_agency.core.planning.object_search.closing.pigeon_frame import target_detections
+from sparx_agency.core.planning.object_search.closing.map_sight import MEMORY_SIGHT_MARGIN_M, map_sight_clear
 from sparx_agency.core.planning.object_search.closing.pigeon_handover import take_over
 from sparx_agency.core.planning.object_search.closing.pigeon_pursuit import GoalWalk
 from sparx_agency.core.planning.object_search.closing.pigeon_settings import PigeonClosingSettings
@@ -42,83 +45,184 @@ class AscentClosing:
         self.walk = GoalWalk(policy, PigeonClosingSettings(stop_distance_m=self.stop_m))
         self.rng = np.random.default_rng(policy.settings.seed)
         self.floor = policy.mapping.floor_id
-        self.clouds = {self.floor: AscentCloud()}
-        self.observed_floors = set()
+        self.banks = {}
         self.processed = -1
-        self.counts = dict.fromkeys(("takeovers", "releases", "stops", "timeouts", "unverified", "blind_frames"), 0)
+        self.observer_xy = None
+        self.counts = Counter(dict.fromkeys(("takeovers", "releases", "stops", "timeouts", "unverified", "blind_frames"), 0))
         self.active = self.locked = self.terminal = False
         self.phase, self.failure, self.last_release = "SEARCH", None, None
         self.steps = 0
-        self.goal_xy = self.distance = self.last_near = None
-        self._previous_rgb = None
+        self.goal_xy = self.distance = self.track = None
+        self.motion = ApproachMotion()
+        self.relook = self.last_relook = self.view = None
+        self.tried_view = False
+        self.min_view_step = -1
+        self.failed_position = None
+        self.trace = {}
 
     @property
-    def cloud(self):
-        return self.clouds[self.floor]
+    def bank(self):
+        return self.banks[self.floor]
 
     def observe(self, obs):
         if self.processed == obs.step:
             return
-        consecutive = self.processed == obs.step - 1
         self.processed = obs.step
+        self.observer_xy = (float(obs.pose.x), float(obs.pose.y))
+        self.trace = {"step": obs.step, "boxes": [], "verification": "not_called", "stop": "not_eligible"}
         if self.floor != self.policy.mapping.floor_id:
             self._release("floor changed")
             self.floor = self.policy.mapping.floor_id
-            self.clouds.setdefault(self.floor, AscentCloud())
-        if self.floor not in self.observed_floors:
-            # map_controller.py:734: the first frame initializes the floor.
-            self.observed_floors.add(self.floor)
-            return
+        new_floor = self.floor not in self.banks
+        if new_floor:
+            self.banks[self.floor] = AscentTracks()
+        self.bank.expire(obs.step)
         origin = camera_position_world(obs.pose, obs.camera)
-        rows = target_detections(self.policy, obs, self.threshold, top_first=False)
-        if rows is not None:
-            for mask, _, _ in rows:
-                add_mask(self.cloud, obs, mask, self.rng)
-            k = obs.camera.intrinsics
-            self.cloud.prune(origin, obs.pose.yaw, 2 * math.atan(k.width / (2 * k.fx)), obs.camera.max_depth_m)
-        else:
-            self.counts["blind_frames"] += 1
-        selected = self.cloud.select(origin)
-        if selected is None:
-            self._release("no target cloud")
+        box = observe_boxes(self, obs, origin)
+        if new_floor and box is None:
+            self.trace["takeover"] = "floor_initialization"  # cache any sighting; leave search its initialization action
             return
-        # Upstream checks the cached cosine in update_object_map (policy:412),
-        # before update_value_map computes this frame's cosine (policy:433).
-        if self.active and rows and consecutive and self._previous_rgb is not None:
-            self.verifier.observe(self._previous_rgb)
-        if not self.active:
+        selected = self.bank.choices(origin, obs.step, self.track)
+        if selected is None:
+            self.trace["takeover"] = "no_usable_cloud"
+            self.counts["no_usable_cloud_frames"] += 1
+            self._release("sighting_gap" if self.track and obs.step - self.track.seen > self.bank.max_gap
+                          else "no target cloud")
+            if box is not None:
+                self._reacquire(obs, box)
+            return
+        t, xy, distance = selected
+        switched = self.track is not None and self.track is not t
+        if t is not self.track:
+            self._release("switch track" if switched else "depth acquired")
             take_over(self, obs)
-            self.phase = "CLOSE"
-        self.goal_xy, self.distance = selected
-        self.locked = self.verifier.confirmed
-        self._previous_rgb = None if self.locked else obs.rgb.copy()
+            self.track, self.phase = t, "CLOSE"
+            t.invalidate()
+            self.trace["takeover"] = "switched" if switched else "acquired"
+        else:
+            self.trace["takeover"] = "retained"
+        was_far = self.distance is None or self.distance >= self.near_m
+        self.goal_xy, self.distance = xy, distance
         self.steps += 1
-        near = self.distance < self.near_m
-        stalled = near and self.last_near is not None and abs(self.distance - self.last_near) < self.progress_m
-        self.terminal = self.distance <= self.stop_m or stalled
-        if self.terminal and not self.locked:
-            self._reject("unverified")
-        elif not self.terminal and self.steps >= self.timeout_steps:
+        self.motion.arrived()
+        self.walk.blocked = self.motion.blocks
+        stalled = self.motion.stalled(obs.step, t.id, distance, origin[:2], self.near_m, self.progress_m)
+        reason = "close_range" if distance <= self.stop_m else "forward_stall" if stalled else None
+        self.trace.update(track_id=t.id, seen=t.seen, prior_forward=self.motion.forward,
+                          previous_action=getattr(self.motion.last_action, "name", None))
+        self._verify(obs, switched, reason, was_far and distance < self.near_m)
+        if t.rejected_views >= 2:
+            self._reject("rejected_views")
+            return
+        self.terminal = bool(reason and self.locked)
+        if reason:
+            self.trace.update(stop=reason, stop_xyz=t.cloud.terminal_xyz, range_source=t.cloud.terminal_source)
+            if not self.locked and self.view is None:
+                self.trace["stop"] = "veto_unverified"
+                self._reject("unverified")
+                return
+            world = self.policy.last_world
+            if self.terminal and t.seen != obs.step and world is not None and not map_sight_clear(
+                    world, (obs.pose.x, obs.pose.y), t.cloud.terminal_xyz[:2], skip_to_m=MEMORY_SIGHT_MARGIN_M):
+                self.trace["stop"] = "veto_occluded_memory"
+                self._reject("occluded_memory")
+                return
+        if not self.terminal and self.steps >= self.timeout_steps:
             self._reject("timeouts")
-        elif near:
-            self.last_near = self.distance
+        elif not self.terminal and self.motion.exhaustion() and self.tried_view:
+            self._reject(self.motion.exhaustion())
+
+    def _verify(self, obs, switched, terminal_reason, entered_near):
+        t = self.track
+        # A first far sighting can be verified on the NEXT action even if the detector misses then.
+        due = (self.steps > 1 or t.seen < obs.step or switched or terminal_reason) and (
+            not t.verified or entered_near or terminal_reason or obs.step - t.checked > self.bank.max_gap)
+        displaced = self.failed_position is None or math.dist(t.view_xy, self.failed_position) >= .3
+        if due and t.seen != t.checked and t.seen >= self.min_view_step and displaced:
+            t.checked, t.score = t.seen, self.verifier.score_view(t.jpeg)
+            if t.verified:
+                t.rejected_views = 0
+            elif t.score is not None:
+                t.rejected_views += 1
+            result = "error" if t.score is None else "accepted" if t.verified else "rejected"
+            self.counts["verification_" + result] += 1
+            self.trace["verification"] = {"track_id": t.id, "capture_step": t.seen, "bbox": t.bbox,
+                                          "stored": t.seen != obs.step, "score": t.score, "result": result}
+        self.locked = t.verified and obs.step - t.checked <= self.bank.max_gap and t.checked >= self.min_view_step
+
+    def _reacquire(self, obs, box):
+        # One bearing-only look. Neither depth nor a STOP distance is invented. Do not steal
+        # the same action back from exploration at the same spot on every subsequent frame.
+        yaw = box_bearing(obs, box.xyxy)
+        xy = obs.pose.x, obs.pose.y
+        turn = self.policy.episode.action_spec.turn_angle_rad
+        if self.last_relook:
+            step, floor, spot, bearing = self.last_relook
+            if (self.floor == floor and obs.step - step < self.bank.cooldown and math.dist(spot, xy) < .5
+                    and abs(normalize_angle(bearing - yaw)) <= turn + 1e-6):
+                self.trace["relook"] = "cooldown"
+                return
+        self.last_relook = obs.step, self.floor, xy, yaw
+        offset = normalize_angle(yaw - obs.pose.yaw)
+        self.relook = yaw if abs(offset) > turn / 2 else obs.pose.yaw + math.copysign(turn, offset)
+        self.phase = "RELOOK"
+        take_over(self, obs)
+        self.counts["box_relooks"] += 1
+        self.trace.update(takeover="box_relook", bearing=yaw, bbox=tuple(box.xyxy))
 
     def plan(self, obs, world):
         if not self.active:
             raise RuntimeError("inactive ascent closing must not own an action")
-        info = {"closing_method": self.method, "range_m": self.distance, "approach_steps": self.steps}
+        if self.floor != self.policy.mapping.floor_id:
+            self._release("floor changed during map update")
+            return None
+        info = {"closing_method": self.method, "range_m": self.distance, "approach_steps": self.steps,
+                "track_id": self.track.id if self.track else None}
+        if self.relook is not None:
+            return NavigationCommand.hold(final_yaw=normalize_angle(self.relook), info=dict(info, kind="target_box_relook"))
         if self.terminal:
             self.phase = "STOP"
             self.counts["stops"] += 1
-            return NavigationCommand.stop_here(dict(info, kind="target_stop", phase=self.phase))
+            return NavigationCommand.stop_here(dict(info, kind="target_stop", phase=self.phase, gate=self.trace["stop"],
+                                                    point_xyz=self.track.cloud.terminal_xyz, verified_view=self.track.checked))
+        exhausted = self.motion.exhaustion()
+        if exhausted and not self.tried_view:
+            self.counts["recovery_" + exhausted] += 1
+            self.trace["recovery"] = exhausted
+            self.policy.route_memory.clear("target_alternate_view")
+            self.policy._route = self.policy._goal = None
+            self.walk.reset()
+            self.motion = ApproachMotion()
+            self.tried_view, self.min_view_step = True, obs.step + 1
+            self.failed_position = (obs.pose.x, obs.pose.y)
+            self.track.invalidate()
+            self.locked = False
+            self.view = alternative_view(self, obs, world)
+        if self.view is not None:
+            view = self.view
+            yaw = math.atan2(self.goal_xy[1] - obs.pose.y, self.goal_xy[0] - obs.pose.x)
+            command = view.advance(self.walk.target, obs, world, yaw, lambda xy: math.dist(xy, view.origin) >= .3)
+            self.trace["viewpoint"] = view.goal
+            if command is not None:
+                return replace(command, info=dict(command.info, **info))
+            self.view = None
+            if view.finished != "observed alternative view" or self.track.seen < self.min_view_step:
+                self.trace["recovery"] = view.finished
+                self._reject("alternate_view_failed")
+                return None
         command = self.walk.to_target(obs, world, self.goal_xy, self.distance)
+        self.motion.offer(obs, self.track.id, self.distance, self.goal_xy, self.track.cloud.terminal_xyz[:2],
+                          command, self.policy.episode.action_spec.turn_angle_rad)
         if command is None:
+            self.trace["route"] = "verified_no_route" if self.locked else "unverified_no_route"
+            self.counts[self.trace["route"]] += 1
             return NavigationCommand.hold(info=dict(info, kind="target_no_route"))
+        self.trace["route"] = "available"
         return replace(command, info=dict(command.info, **info))
 
     def _reject(self, reason):
         self.counts[reason] += 1
-        self.cloud.suppress()
+        self.bank.retire(self.track, self.processed, self.observer_xy)
         self._release(reason)
 
     def _release(self, reason):
@@ -126,28 +230,43 @@ class AscentClosing:
             return
         self.counts["releases"] += 1
         self.last_release = reason
+        self.trace["release"] = {"reason": reason, "track_id": self.track.id if self.track else None}
         self.policy._route = self.policy._goal = None
         self.policy.route_memory.clear("target_released")
         self.walk.reset()
-        self.verifier.reset()
         self.active = self.locked = self.terminal = False
         self.phase, self.steps = "RELEASED", 0
-        self.last_near = self.goal_xy = self.distance = None
-        self._previous_rgb = None
+        if self.track is not None:
+            self.track.invalidate()
+        self.track = self.goal_xy = self.distance = self.relook = self.view = None
+        self.tried_view, self.min_view_step = False, -1
+        self.failed_position = None
+        self.motion = ApproachMotion()
 
     def interrupt_for_spawn(self, obs):
         self._release("stair spawn recovery")
 
+    def record_skipped(self, obs, reason):
+        self.trace = {"step": obs.step, "takeover": reason, "verification": "not_called", "stop": "not_eligible"}
+        self.counts[reason] += 1
+
     def note_action(self, action):
-        """The budget counts distinct observed approach steps, not notification callbacks."""
+        self.motion.emitted(action)
 
     def note_blocked(self):
         self.walk.blocked += 1
+        self.motion.blocked()
+        self.counts["blocked_forward"] += 1
 
     def diagnostics(self):
+        tracks = self.banks[self.floor].tracks.values() if self.floor in self.banks else ()
+        t = self.track
         return {"method": self.method, "phase": self.phase, "active": self.active, "locked": self.locked,
+                "track_id": t.id if t else None, "floor_id": self.floor, "last_seen_step": t.seen if t else -1,
+                "visible": bool(t and t.seen == self.processed), "bbox": t.bbox if t else None,
+                "confidence": t.confidence if t else None, "checked_view": t.checked if t else None,
                 "goal_xy": self.goal_xy, "range_m": self.distance, "approach_steps": self.steps,
                 "failure": self.failure, "last_release": self.last_release, "counts": dict(self.counts),
-                "disabled_cells": len(self.cloud.disabled), "marked_cells": len(self.cloud.marked),
-                "provisional_groups": len(self.cloud.provisional), "verifier_calls": self.verifier.calls,
-                "verifier_errors": self.verifier.errors, "match_score": self.verifier.score}
+                "disabled_cells": sum(len(v.cloud.disabled) for v in tracks), "marked_cells": sum(len(v.cloud.marked) for v in tracks),
+                "provisional_groups": sum(len(v.cloud.provisional) for v in tracks), "verifier_calls": self.verifier.calls,
+                "verifier_errors": self.verifier.errors, "match_score": t.score if t else None, "trace": self.trace.copy()}

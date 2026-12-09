@@ -127,6 +127,9 @@ and the fallback's list of classes that hide no floor
 objects, not beliefs about where a target is; they are still tables a paper
 must name.
 
+## MP3D ASCENT closing
+The optional `ascent` closing keeps a masked cloud and a crop with its scene context per candidate on the observed floor. A short missed detection is not a lost view; a new instance is not a verified one. Its step trace links the verification capture, steering goal and measured terminal point to the selected ID. `ascent-legacy-closing` uses the same detector and masks but not this logic. See the [preset contract](../../../tasks/planning/objnav_benchmark_runtime/presets/README.md#ascent-and-ascent-legacy-closing).
+
 ## No privileged geometry
 Since 2026-11-15 the agent is given nothing of the scene but its observations.
 Two things used to reach it from the simulator, and ASCENT, ApexNav, VLFM and

@@ -1,6 +1,8 @@
 """ASCENT's native D-FINE-X behind the existing pixel-box detector interface."""
 from __future__ import annotations
 
+from collections import Counter
+
 import numpy as np
 
 from sparx_agency.core.mapping.detection.ascent_releases import DFINE
@@ -42,6 +44,7 @@ class AscentDFineDetector(DFineDetector):
         with torch.inference_mode():
             labels, boxes, scores = self._processor(model(pixels), torch.tensor([[w, h]], device=self.cfg.device))
         keep = scores >= self.cfg.conf_thresh
+        self.below_gate = dict(Counter(_LABELS.get(int(i), "unmapped") for i in labels[~keep].tolist()))
         raw = {"labels": labels[keep], "boxes": boxes[keep], "scores": scores[keep]}
         return self._decode_detections(raw, _LABELS, w, h)
 
