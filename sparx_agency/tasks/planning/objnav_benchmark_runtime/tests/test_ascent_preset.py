@@ -3,15 +3,16 @@ from pathlib import Path
 
 import pytest
 
+from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION
 from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
 from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
 from sparx_agency.core.planning.objnav.types.episode import ObjNavEpisode
-from sparx_agency.tasks.mapping.scene_graph.serve.provision_ascent import WEIGHT_DIGESTS
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import method_defaults
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import build_policy
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.preset_services import check_ascent_services
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.services import http_detector, http_segmenter, llm
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_ground_truth_filter_scope import (
     ServiceDetector, ServiceSegmenter, VerifiedModel)
@@ -28,8 +29,8 @@ class Detector(ServiceDetector):
 
     def health(self):
         return {"metadata": {"backend": "ascent", "checkpoint_sha256": "test",
-                             "components": {k: {"checkpoint_files": {"model.safetensors": v}}
-                                            for k, v in WEIGHT_DIGESTS.items()},
+                             "components": {k: {"checkpoint_files": {v.filename: v.sha256}, "checkpoint_sha256": v.sha256,
+                                                "checkpoint_source": v.receipt()} for k, v in RELEASES.items()},
                              "preprocessing": {"caption": self.caption, "open_vocab": {"captions": [self.caption],
                                  "backbone": self.backbone, "box_threshold": 0.35, "text_threshold": 0.25}},
                              "detector_config": {"conf_thresh": 0.4, "closed": {"conf_thresh": 0.8},
@@ -74,8 +75,9 @@ def test_record_and_real_reset_agree_on_perception_and_closing(services, name, c
 
 
 def test_ordinary_closed_open_cannot_masquerade_as_ascent(services, monkeypatch):
-    with pytest.raises(ValueError, match="requires the ascent detector"):
-        build("ascent", "closed_open")
+    for arm in ("ascent", "ascent-legacy-closing"):
+        with pytest.raises(ValueError, match="requires the ascent detector"):
+            build(arm, "closed_open")
     monkeypatch.setattr(Detector, "caption", "chair .")
     with pytest.raises(RuntimeError, match="fixed MP3D caption"):
         build("ascent")
@@ -95,3 +97,21 @@ def test_caption_and_filenames_do_not_prove_checkpoint_parity(services, monkeypa
     monkeypatch.setattr(Masks, "digest", "other checkpoint")
     with pytest.raises(RuntimeError, match="MobileSAM"):
         build("ascent")
+
+
+@pytest.mark.parametrize("name", RELEASES)
+@pytest.mark.parametrize("difference", ["format", "bytes", "source", "code"])
+def test_native_service_requires_original_artifact_and_provenance(name, difference):
+    identity = {"detector": Detector("local", ()).health(), "segmenter": Masks("local").health()}
+    component = identity["detector"]["metadata"]["components"][name]
+    release = RELEASES[name]
+    if difference == "format":
+        component["checkpoint_files"] = {"model.safetensors": release.sha256}
+    elif difference == "bytes":
+        component["checkpoint_files"][release.filename] = "different bytes"
+    elif difference == "source":
+        component["checkpoint_source"]["url"] = "https://example.org/" + release.filename
+    else:
+        component["checkpoint_source"]["commit"] = "another native revision"
+    with pytest.raises(RuntimeError, match=release.filename):
+        check_ascent_services(identity, 0.4)

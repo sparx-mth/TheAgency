@@ -26,12 +26,15 @@ def _require_mobile_sam(identities):
 def check_selection(settings, args, mapper, oracle):
     backend = getattr(args, "detector_backend", None)
     method = settings.target_closing.method
-    ablation = Path(__file__).with_name("presets") / "pigeon-legacy-closing.json"
-    pigeon_arm = method == "pigeon" or bool(args.policy_config and Path(args.policy_config).resolve() == ablation.resolve())
+    presets = Path(__file__).resolve().with_name("presets")
+    selected = Path(args.policy_config).resolve() if args.policy_config else None
+    pigeon_arm = method == "pigeon" or selected == presets / "pigeon-legacy-closing.json"
     if method in ("ascent", "pigeon") and method != backend:
         raise ValueError(f"{method} closing requires the {method} detector backend")
     if pigeon_arm and backend != "pigeon":
         raise ValueError("pigeon comparison requires the pigeon detector backend")
+    if selected == presets / "ascent-legacy-closing.json" and backend != "ascent":
+        raise ValueError("ascent comparison requires the ascent detector backend")
     if (backend == "ascent" or pigeon_arm) and (args.agent != "rpt" or oracle or not settings.segmentation
                                               or mapper.name != "mp3d" or method not in (backend, "legacy")):
         raise ValueError(f"{backend} perception requires MP3D visual RPT, MobileSAM and {backend} or legacy closing")
@@ -80,7 +83,7 @@ def configure_pigeon(policy, info):
 
 def check_ascent_services(identities, mask_floor):
     from sparx_agency.core.mapping.detection.ascent_grounding import BOX_GATE, TEXT_GATE
-    from sparx_agency.tasks.mapping.scene_graph.serve.provision_ascent import WEIGHT_DIGESTS
+    from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 
     meta = identities["detector"]["metadata"]
     cfg = meta["detector_config"]
@@ -93,10 +96,14 @@ def check_ascent_services(identities, mask_floor):
         raise RuntimeError("ascent needs the fixed MP3D caption and the 0.80/0.40 detector gates")
     components = meta.get("components", {})
     if (open_prep.get("backbone") != "Swin-T OGC" or open_prep.get("box_threshold") != BOX_GATE
-            or open_prep.get("text_threshold") != TEXT_GATE or any(
-                components.get(name, {}).get("checkpoint_files", {}).get("model.safetensors") != digest
-                for name, digest in WEIGHT_DIGESTS.items())):
-        raise RuntimeError("ascent needs the released D-FINE-X and Swin-T OGC weights and phrase decoder")
+            or open_prep.get("text_threshold") != TEXT_GATE):
+        raise RuntimeError("ascent requires the Swin-T OGC phrase decoder")
+    for name, release in RELEASES.items():
+        identity = components.get(name, {})
+        if (identity.get("checkpoint_files") != {release.filename: release.sha256}
+                or identity.get("checkpoint_sha256") != release.sha256
+                or identity.get("checkpoint_source") != release.receipt()):
+            raise RuntimeError(f"ascent requires {release.filename} from {release.url}; no converted snapshots")
     _require_mobile_sam(identities)
     if mask_floor > OPEN_SCORE:
         raise RuntimeError("ascent needs MobileSAM masks for all emitted target boxes")
