@@ -16,6 +16,7 @@ import pytest
 from sparx_agency.core.planning.exploration.frontier_partitions import LOCAL, PARTITIONS
 from sparx_agency.core.planning.exploration.frontier_ranking import accessible_frontiers
 from sparx_agency.core.planning.object_search.frontier_views.tests.rig import Plan, VALUES, pose
+from sparx_agency.tasks.planning.objnav_benchmark_runtime import frontier_partition_measures as measures
 from sparx_agency.tasks.planning.objnav_benchmark_runtime import frontier_partition_survey as survey_tool
 from sparx_agency.tasks.planning.objnav_benchmark_runtime import frontier_view_replay as replay_tool
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_frontier_view_replay import STEPS, write_run
@@ -80,7 +81,7 @@ def test_the_baseline_is_measured_on_its_nodes_and_every_other_rule_on_its_clust
     for name in ("baseline", "cognav_cc") + LOCAL:
         inventory = accessible_frontiers(world, cost, None, (1.05, 0.05), 0.0, partition=name)
         assert len(inventory.clusters) == 2 and all(cluster.size == 5 for cluster in inventory.clusters)
-        asked[name] = survey_tool.questions(world, inventory, name)
+        asked[name] = measures.questions(world, inventory, name)
     # The baseline merges clusters within 1.5 m of the longest into one node: one question, ten cells.
     assert [rows.size for rows, _, _ in asked["baseline"]] == [10]
     # A wall stands between the two doorways: the rules that reach the registry unmerged ask about each.
@@ -95,8 +96,8 @@ def decision(plan, name, here=(0.05, 0.05), impassable=None):
     if impassable is not None:
         cost[plan.cells(*impassable)] = np.inf
     inputs = replay_tool.PlanningInputs(world, np.zeros(world.grid.shape, dtype=bool), None, world, cost, cost)
-    tally = survey_tool.new_tally()
-    survey_tool.tally_decision(tally, name, inputs, pose(*here), survey_tool.reachable_frontier(inputs, pose(*here)))
+    tally = measures.new_tally()
+    measures.tally_decision(tally, name, inputs, pose(*here), measures.reachable_frontier(inputs, pose(*here)))
     return tally
 
 
@@ -117,7 +118,7 @@ def test_frontier_that_is_not_asked_about_is_accounted_for():
     # With all of it out of the planner's reach no rule can ask about it: unreached, and no rule's doing.
     for name in ("opening_visit", "opening_view", "baseline"):
         assert counts(decision(room, name, impassable=(-2.4, 0.8, 2.4, 2.0))) == (48, 48, 0, 0, 48)
-    summary = survey_tool.summarise_maps(decision(room, "opening_visit", impassable=middle))
+    summary = measures.summarise_maps(decision(room, "opening_visit", impassable=middle))
     assert (summary["assigned"], summary["stranded"], summary["unreached"], summary["left_out"]) == (0.0, 1.0, 0.0, 0.0)
     assert summary["under_node_floor"] == 0.0 and summary["per_100_cells"] is None
 
@@ -142,9 +143,9 @@ def test_redundancy_reads_zero_along_a_wall_and_two_round_an_island():
     unknown[2:8, 3:9] = True
     rows, cols = np.full(6, 8), np.arange(3, 9)                 # the floor under the block looks up into it
     facing = np.tile((0.0, -1.0), (6, 1))
-    region = survey_tool.looked_into(unknown, rows, cols, facing, depth=4)
+    region = measures.looked_into(unknown, rows, cols, facing, depth=4)
     assert sorted(region.tolist()) == [r * 12 + c for r in range(4, 8) for c in range(3, 9)]
-    assert survey_tool.looked_into(unknown, rows, cols, np.zeros((6, 2)), depth=4).size == 0   # no facing, no look
+    assert measures.looked_into(unknown, rows, cols, np.zeros((6, 2)), depth=4).size == 0   # no facing, no look
 
 
 def test_a_box_already_shown_in_the_same_picture_is_a_repeated_question():
@@ -152,15 +153,15 @@ def test_a_box_already_shown_in_the_same_picture_is_a_repeated_question():
         view = SimpleNamespace(name=frame, window=window)
         return SimpleNamespace(step=step, node=SimpleNamespace(node_id=node), views=SimpleNamespace(views=(view,)))
 
-    assert survey_tool._overlap((0, 0, 9, 9), (0, 0, 9, 9)) == 1.0
-    assert survey_tool._overlap((0, 0, 9, 9), (10, 0, 19, 9)) == 0.0
-    assert survey_tool._overlap((0, 0, 9, 9), (5, 0, 14, 9)) == pytest.approx(50 / 150)
+    assert measures._overlap((0, 0, 9, 9), (0, 0, 9, 9)) == 1.0
+    assert measures._overlap((0, 0, 9, 9), (10, 0, 19, 9)) == 0.0
+    assert measures._overlap((0, 0, 9, 9), (5, 0, 14, 9)) == pytest.approx(50 / 150)
     events = [event(3, 1, "step_000003.jpg", (100, 200, 140, 300)),
               event(3, 2, "step_000003.jpg", (104, 200, 144, 300)),     # the same doorway, four pixels over
               event(5, 3, "step_000003.jpg", (400, 200, 440, 300)),     # the same picture, another doorway
               event(7, 4, "step_000007.jpg", (100, 200, 140, 300))]     # the same box in another picture
-    assert survey_tool.repeated_questions(events) == 1
-    assert survey_tool.repeated_questions(list(reversed(events))) == 1 and survey_tool.repeated_questions([]) == 0
+    assert measures.repeated_questions(events) == 1
+    assert measures.repeated_questions(list(reversed(events))) == 1 and measures.repeated_questions([]) == 0
 
 
 def test_a_sample_is_named_by_a_root_and_a_number(tmp_path):
@@ -175,7 +176,6 @@ def test_a_sample_is_named_by_a_root_and_a_number(tmp_path):
     with pytest.raises(ValueError, match="unknown frontier partition"):
         survey_tool.survey(chosen, ("made-up",))
     assert set(survey_tool.build_parser().parse_args(["x"]).partitions) == set(PARTITIONS)
-
 
 
 
