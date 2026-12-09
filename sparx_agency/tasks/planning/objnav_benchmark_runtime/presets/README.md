@@ -58,11 +58,11 @@ LLM_MODEL=qwen2.5vl:3b mp3d/run_benchmark.sh --preset ascent --allow-shared-gpu 
 
 Run from `objnav_benchmark_runtime/`. Point `LLM_BASE_URL` and `LLM_MODEL` at the **existing** vision service.
 For Ollama the preset checks the external server; it neither starts a replica nor loads a separate BLIP-2 model.
-`DFINE_MODEL`, `OPEN_MODEL` and `SAM_WEIGHTS` default to `dfine-xlarge-obj2coco/`, `grounding-dino-tiny/`
-and `mobile_sam.pt` under `MODELS`. Supply local HF safetensors snapshots for both detectors. `--allow-shared-gpu`
+`DFINE_MODEL`, `OPEN_MODEL` and `SAM_WEIGHTS` default to `native-vision/dfine_x_obj2coco.pth`,
+`native-vision/groundingdino_swint_ogc.pth` and `mobile_sam.pt` under `MODELS`. `--allow-shared-gpu`
 applies to the services as well as Habitat. The run record pins the checkpoints, actual inference caption,
 closing method and VLM identity. Episode request labels are **output filters**, not the grounding caption.
-Use the service's `provision_ascent` module to provision the pinned conversions (or `--model grounding-dino-tiny` if D-FINE-X is already installed). The Swin-T OGC branch runs on the native RGB dimensions: max-token box score >0.35, phrase tokens >0.25, exact decoded caption label, no category averaging, extra top-k or NMS. The factory checks both weight digests, the loaded caption/decoder and MobileSAM, not just filenames. HF inference, integer wire boxes, JPEG transport and the shared VLM are not a claim of bit-identical native outputs.
+See the detector runbook for the [original download URLs, SHA-256 values and native runtime setup](../../../mapping/scene_graph/serve/README.md#ascents-mp3d-detector-pair). Both ASCENT presets require those `.pth` releases and ASCENT's pinned model configs; a service using the previous HF conversions is refused. Start a new output directory rather than resuming or relabeling historical runs. Swin-T OGC runs on the native RGB dimensions: max-token box score >0.35, phrase tokens >0.25, exact decoded caption label, no category averaging, extra top-k or NMS. Identical checkpoint bytes do not imply identical end-to-end predictions: integer wire boxes, JPEG transport and the shared VLM remain repository choices.
 
 ### Source and parity
 

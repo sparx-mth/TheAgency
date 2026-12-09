@@ -201,8 +201,13 @@ PY
     say "detector already up at $DETECTOR_URL with this benchmark's vocabulary (left running)" | tee -a "$LOG"
   else
     objnav_detector_args
+    local detector_py="$DETECT_PY"
+    if [[ "$DETECTOR_BACKEND" == ascent ]]; then
+      detector_py="${ASCENT_PY:-$MODELS/native-vision/env-ascent/bin/python}"
+      [[ -x "$detector_py" ]] || die "No native ASCENT detector interpreter at $detector_py (set ASCENT_PY; see serve/README.md)"
+    fi
     say "starting the $DETECTOR_BACKEND detector on $DETECTOR_DEVICE at $DETECTOR_URL" | tee -a "$LOG"
-    CUDA_VISIBLE_DEVICES="$DETECTOR_CUDA_VISIBLE_DEVICES" "$DETECT_PY" -u -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \
+    CUDA_VISIBLE_DEVICES="$DETECTOR_CUDA_VISIBLE_DEVICES" "$detector_py" -u -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \
       "${DETECTOR_ARGS[@]}" > "$SERVICE_DIR/detector.log" 2>&1 &
     DETECTOR_PID=$!
     objnav_wait_for_url "$DETECTOR_URL/health" 300 "the detector"
