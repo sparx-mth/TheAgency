@@ -1,15 +1,17 @@
-"""ASCENT's MP3D detection protocol, using the existing local D-FINE and GroundingDINO models."""
+"""ASCENT's MP3D detection protocol with its original native detector releases."""
 from __future__ import annotations
 
 from dataclasses import replace
+import os
+from pathlib import Path
 
-import numpy as np
-
+from sparx_agency.core.mapping.detection.ascent_dfine import AscentDFineDetector
 from sparx_agency.core.mapping.detection.ascent_grounding import AscentGroundingDetector
+from sparx_agency.core.mapping.detection.ascent_releases import DFINE, GROUNDING_DINO, NATIVE_DIR
 from sparx_agency.core.mapping.detection.ascent_vocabulary import (
     CAPTION, COCO, COCO_SCORE, GOALS, LABELS, OPEN_SCORE, STAIR_SCORE)
 from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig, ClosedOpenDetector
-from sparx_agency.core.mapping.detection.dfine import DFineConfig, DFineDetector
+from sparx_agency.core.mapping.detection.dfine import DFineConfig
 from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConfig
 from sparx_agency.core.mapping.detection.llmdet_postprocess import validate_prompts
 
@@ -24,9 +26,10 @@ class AscentDetector(ClosedOpenDetector):
 
     def __init__(self, config=None, *, closed_detector=None, open_detector=None):
         if config is None:
-            closed = DFineConfig(model_path="models/objnav/dfine-xlarge-obj2coco", conf_thresh=COCO_SCORE)
+            root = Path(os.environ.get("MODELS") or Path.home() / "models" / "objnav") / NATIVE_DIR
+            closed = DFineConfig(model_path=str(root / DFINE.filename), conf_thresh=COCO_SCORE)
             config = ClosedOpenConfig(closed, open_vocab_config=GroundingDinoConfig(
-                model_path="models/objnav/grounding-dino-tiny", device=closed.device, conf_thresh=OPEN_SCORE))
+                model_path=str(root / GROUNDING_DINO.filename), device=closed.device, conf_thresh=OPEN_SCORE))
         # D-FINE's published postprocessor keeps up to 300 queries, not the
         # generic detector service's 100-box cap. DINO has no extra top-k.
         config = replace(config, closed=replace(config.closed, max_det=300))
@@ -35,11 +38,10 @@ class AscentDetector(ClosedOpenDetector):
             raise ValueError("ascent requires D-FINE at 0.80 and GroundingDINO at 0.40")
         if config.open_vocab_config.chunk_size < len(LABELS) + 1:
             raise ValueError("the ascent caption must fit in one GroundingDINO query")
+        if config.closed.dtype != "float32" or config.open_vocab_config.dtype != "float32":
+            raise ValueError("ASCENT's native detectors run in float32; no weight casting")
         if closed_detector is None:
-            # HF postprocessing uses > rather than >= on tensor scores. Decode
-            # the boundary value too; apply the inclusive gate below.
-            lower = float(np.nextafter(np.float32(COCO_SCORE), np.float32(0)))
-            closed_detector = DFineDetector(replace(config.closed, conf_thresh=lower))
+            closed_detector = AscentDFineDetector(config.closed)
         if open_detector is None:
             open_detector = AscentGroundingDetector(config.open_vocab_config)
         super().__init__(config, closed_detector=closed_detector, open_detector=open_detector)
