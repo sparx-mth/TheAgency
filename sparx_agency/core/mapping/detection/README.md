@@ -46,8 +46,10 @@ constructing a detector, and staging prompts need no Torch or simulator.
   ASCENT pattern) sending COCO prompts exclusively to `DFineDetector` and
   non-COCO prompts exclusively to the selected open-vocabulary backend
   (`grounding_dino`, `llmdet`, or `yolo_world`).
-- **`AscentDetector`** — `ascent` runs D-FINE-X and GroundingDINO Swin-T OGC
-  on the complete fixed MP3D caption. Swin-T sees the native RGB dimensions
+- **`AscentDetector`** — `ascent` loads `dfine_x_obj2coco.pth` and `groundingdino_swint_ogc.pth`
+  with ASCENT's pinned native D-FINE-X and Swin-T OGC code, not the standalone Transformers
+  loaders. Both original GitHub release hashes and source records are required. The open branch
+  runs on the complete fixed MP3D caption. Swin-T sees the native RGB dimensions
   and returns exact token-decoded phrases, not the standalone Base detector's
   category means. Episode scope filters results *after* inference. The served
   detector never loads a visual verifier.

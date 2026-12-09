@@ -184,7 +184,20 @@ Failures are recorded, not replaced with a successful weaker configuration.
 
 ## ASCENT's MP3D detector pair
 
-`"$DETECT_PY" -m sparx_agency.tasks.mapping.scene_graph.serve.provision_ascent --output "$MODELS"` installs the pinned D-FINE-X obj2coco and Swin-T OGC safetensors snapshots. If D-FINE-X is already installed, add `--model grounding-dino-tiny`. Do not substitute GroundingDINO Base. The preset's [caption, gates and verification contract](../../../planning/objnav_benchmark_runtime/presets/README.md#source-and-parity) is checked against the live service metadata.
+`--backend ascent` loads the **original GitHub release files**, not the Hugging Face detector conversions used in earlier runs.
+[ASCENT's weight table](https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c8433a47c4d2c46a268cd1258c4057c/README.md#L131-L142) links the D-FINE asset directly. For GroundingDINO it names the file and links the project; the [pinned project's installation command](https://github.com/IDEA-Research/GroundingDINO/blob/856dde20aee659246248e20734ef9ba5214f5e44/README.md#L182-L187) selects the GitHub asset below.
+ASCENT does not publish hashes or the authors' transfer logs. The SHA-256 values below were measured on the official downloads. GroundingDINO's [other published raw `.pth` mirror](https://huggingface.co/ShilongLiu/GroundingDINO/blob/a94c9b567a2a374598f05c584e96798a170c56fb/groundingdino_swint_ogc.pth) has the same LFS SHA-256 and length (693,997,677 bytes); it is **not** a download source here.
+
+| Original file and download source | SHA-256 | Native model config (ASCENT submodule revision) |
+|---|---|---|
+| [dfine_x_obj2coco.pth](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_x_obj2coco.pth) | `39361855c21f8c4757a9bb777a7ff134ae8aa110d0db67a374f081e44c2ce04b` | `configs/dfine/objects365/dfine_hgnetv2_x_obj2coco.yml` (`d6694750`) |
+| [groundingdino_swint_ogc.pth](https://github.com/IDEA-Research/GroundingDINO/releases/download/v0.1.0-alpha/groundingdino_swint_ogc.pth) | `3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799` | `groundingdino/config/GroundingDINO_SwinT_OGC.py` (`856dde20`) |
+
+**Weights only:** run `python -m sparx_agency.tasks.mapping.scene_graph.serve.provision_ascent --weights-only` from the repo root with the project interpreter (no Torch needed). It installs both under `$MODELS/native-vision/` (`MODELS` defaults to `~/models/objnav`); `--output` overrides `MODELS`, and `--model dfine` or `--model grounding_dino` selects just one. Each `.source.json` records URL, byte length, hash, and model/config revision. A valid file without a receipt is fetched again from the specified URL. A conflicting file or receipt is refused, not silently replaced.
+
+**For inference**, omit `--weights-only` to provision the pinned `dfine/` and `grounding/` source trees and GroundingDINO's `bert-base-uncased/` tokenizer/bootstrap. Only this auxiliary BERT bundle comes from the Hub; all learned detector parameters, including DINO's text encoder, are loaded from the `.pth` releases. Nothing is downloaded by the service.
+
+Use a separate native environment (`ASCENT_PY`, default `$MODELS/native-vision/env-ascent/bin/python`). Install device-appropriate PyTorch 2.1.0/torchvision 0.16.0 there, then `requirements-ascent.txt`, and run the full provisioner with that interpreter. For CUDA, build GroundingDINO's extension **in its provisioned `grounding/` checkout** with `"$ASCENT_PY" setup.py build_ext --inplace` and a matching CUDA toolkit; CPU inference does not require the extension. `DETECT_PY` still serves MobileSAM. The [preset](../../../planning/objnav_benchmark_runtime/presets/README.md#source-and-parity) checks the source records and raw weight hashes from the live service, not just its name or caption.
 
 ## PIGEON's detector pair (`--backend pigeon`)
 
