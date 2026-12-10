@@ -47,6 +47,12 @@ optional = true
 faster-whisper = "1.2.1"
 pysilero-vad = "3.4.1"
 
+[tool.poetry.group.hebrew-asr-ui]
+optional = true
+
+[tool.poetry.group.hebrew-asr-ui.dependencies]
+PyQt5 = "^5.15.10"
+
 [tool.poetry.scripts]
 benchmark = "sparx_agency.core.planning.evaluation.benchmark_runner:main"
 analyze = "sparx_agency.core.planning.evaluation.analyze_results:main"

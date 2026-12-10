@@ -2,24 +2,46 @@
 
 import argparse
 import json
+import os
+import select
 import subprocess
 import time
 from contextlib import closing
+from threading import Event
 
 from sparx_agency.core.audio.hebrew_asr import FRAME, RATE, load_recognizer, transcribe, utterances, wav_blocks
 
 
-def microphone_blocks():
-    """Keep capturing with ALSA during decoding; fail rather than skip audio on overrun."""
+def microphone_blocks(stop=None):
+    """Stream ALSA PCM; poll for cancellation even when the device produces no samples."""
+    stop = stop if stop is not None else Event()
+    if stop.is_set():
+        return
     cmd = ["arecord", "-q", "--fatal-errors", "-t", "raw", "-f", "S16_LE", "-r", str(RATE), "-c", "1"]
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, pipesize=131072) as recorder:  # ~4 s backlog
         try:
-            while block := recorder.stdout.read(2 * FRAME):
-                yield block
-            if recorder.wait():
-                raise RuntimeError("arecord failed; check the default ALSA input")
+            fd = recorder.stdout.fileno()
+            buffer = bytearray()
+            while not stop.is_set():
+                if not select.select([fd], [], [], 0.05)[0]:
+                    continue
+                data = os.read(fd, 2 * FRAME - len(buffer))
+                if not data:
+                    if recorder.wait():
+                        raise RuntimeError("arecord failed; check the default ALSA input")
+                    break
+                buffer.extend(data)
+                if len(buffer) == 2 * FRAME:
+                    yield bytes(buffer)
+                    buffer.clear()
+            if len(buffer) >= 2:
+                yield bytes(buffer[:len(buffer) // 2 * 2])
         finally:
             recorder.terminate()
+            try:
+                recorder.wait(timeout=1)
+            except subprocess.TimeoutExpired:
+                recorder.kill()
 
 
 def main(argv=None):

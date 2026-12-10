@@ -31,34 +31,55 @@ def wav_blocks(path, started):
             yield block
 
 
+class CommandSegmenter:
+    """One stream's Silero state, current PCM, and pause/window endpoints."""
+
+    def __init__(self, vad):
+        self.vad = vad
+        self.pcm = bytearray()
+        self.speaking = False
+        self._lead = deque(maxlen=6)  # 192 ms of pre-roll preserves initial consonants.
+        self._quiet = 0
+
+    def feed(self, block):
+        """Consume one PCM16 block and return a final command only at an endpoint."""
+        self.speaking = self.vad(block.ljust(2 * FRAME, b"\0")) >= (0.35 if self.pcm else 0.5)
+        if not self.pcm:
+            self._lead.append(block)
+            if not self.speaking:
+                return None
+            self.pcm.extend(b"".join(self._lead))
+            self._lead.clear()
+        else:
+            self.pcm.extend(block)
+        self._quiet = 0 if self.speaking else self._quiet + 1
+        if self._quiet >= 12 or len(self.pcm) >= 28 * RATE * 2:
+            return self.finish()
+        return None
+
+    def finish(self):
+        """Flush remaining speech once, including on an explicit stop."""
+        result = bytes(self.pcm) if self.pcm else None
+        self.pcm.clear()
+        self._quiet = 0
+        return result
+
+
 def utterances(blocks, vad):
     """Yield complete commands on a pause, at the window limit, or at EOF."""
-    lead = deque(maxlen=6)  # 192 ms of pre-roll preserves initial consonants.
-    audio = bytearray()
-    quiet = 0
+    segment = CommandSegmenter(vad)
     for block in blocks:
-        speech = vad(block.ljust(2 * FRAME, b"\0")) >= (0.35 if audio else 0.5)
-        if not audio:
-            lead.append(block)
-            if not speech:
-                continue
-            audio.extend(b"".join(lead))
-            lead.clear()
-        else:
-            audio.extend(block)
-        quiet = 0 if speech else quiet + 1
-        if quiet >= 12 or len(audio) >= 28 * RATE * 2:  # 384 ms pause or Whisper window limit
-            yield bytes(audio)
-            audio.clear()
-    if audio:
-        yield bytes(audio)
+        if pcm := segment.feed(block):
+            yield pcm
+    if pcm := segment.finish():
+        yield pcm
 
 
-def transcribe(model, pcm):
+def transcribe(model, pcm, *, beam_size=5):
     """Decode one independent command, forcing Hebrew rather than autodetection."""
     audio = np.frombuffer(pcm, dtype="<i2").astype(np.float32) / 32768
     segments, _ = model.transcribe(
-        audio, language="he", task="transcribe", beam_size=5,
+        audio, language="he", task="transcribe", beam_size=beam_size,
         temperature=0.0, condition_on_previous_text=False,
     )
     return " ".join(s.text.strip() for s in segments).strip()
