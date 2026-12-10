@@ -2,6 +2,8 @@
 
 **Goal:** convert detector evidence into an approach to the same household object. No training, hardware changes, stair-policy changes or evaluator changes.
 
+**Follow-up: corrected-only loss698.** `exp/mp3d-ascent-fixed698` is a separate worktree based on `3a2801f6`. It starts the corrected `ascent` arm from zero after the native reference and GPU are idle; no legacy, GT or other off-cohort episodes are scheduled. Private service ports: 11471/18293/18296. `runs/ascent-fixed698/status.json` and `still_failed_ids.txt` in **that worktree** report committed rows. Only the complete [result bundle](../../../sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/results/mp3d_ascent_fixed698/) is for publication. The 120-start weights-only cut is frozen before launch; its other 578 starts have no snapshot outcome. The preparation notes and counts below describe the earlier stage, not results from this follow-up.
+
 - [x] Test strict picture decoding and a selective same-view retry against distractors. Archived native proposal `oLBMNvg9in8/000120`, step 1, now passes the decoder; this is a fixed-box test, **not** a recovered episode.
 - [x] Associate mask clouds, verification views and terminal geometry per candidate; expire stale points and recheck a newer terminal view.
 - [x] Test actual action attribution, depthless re-look, blocked/no-route release, reachable side views and diagnostic stages.

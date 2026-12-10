@@ -138,9 +138,11 @@ def tag_digest(tag, *, port=PORT):
 
 
 @contextmanager
-def private_server(src, tag, env, log):
+def private_server(src, tag, env, log, *, port=PORT):
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.gpu_plan import llm_need_mib, VLM_VISION_WORKSPACE_MIB
-    require_idle_ports((PORT,))
+    if env['OLLAMA_HOST'] != f'127.0.0.1:{port}':
+        raise ValueError('private server host differs from its readiness probe')
+    require_idle_ports((port,))
     total, _, free = memory()
     estimate = llm_need_mib([tag], STORE, parallel=slots(tag))[0] + VLM_VISION_WORKSPACE_MIB
     if total < 23 * 1024 or free < estimate + RESERVE:
@@ -150,7 +152,7 @@ def private_server(src, tag, env, log):
             if server.poll() is not None:
                 raise RuntimeError(f"private Ollama exited {server.returncode}; see {log.name}")
             try:
-                version = api("/api/version")["version"]
+                version = api("/api/version", port=port)["version"]
                 break
             except (OSError, URLError):
                 time.sleep(1)

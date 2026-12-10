@@ -11,6 +11,10 @@ Format per entry:
 
 ---
 
+## 2026-12-09 — A journal can exist before its worker manifest
+
+**Symptom:** a healthy cohort run lost its workers during a progress heartbeat (`FileNotFoundError: run.json`). **Cause:** the logger claims `episodes.jsonl` by exclusive creation before installing the manifest atomically. **Fix:** treat only the empty, unfinished worker as pending; if a row or finish marker appears, read its manifest again and verify it. Never fabricate zeros or suppress malformed manifests on finished workers.
+
 ## 2026-12-09 — A turn can trigger a false STOP without moving out of the zone
 
 **Symptom:** ASCENT reported a near-range stall immediately after turning, and a high VLM score sometimes survived a change of object. **Cause:** the stall compared two observations, not the action between them; the score belonged to a scene and the geometry to a floor. **Fix:** retain the emitted forward action, selected instance and measured point, and verify that instance's crop in context. Keep the independent verified ≤0.60 m STOP after a turn. **Don't** treat an out-of-zone STOP as proof of a class error, or infer net validation gains from recovery on a cohort selected to contain no original detector successes.

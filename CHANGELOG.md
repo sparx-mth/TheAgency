@@ -5,6 +5,9 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Fixed (MP3D loss-cohort reporting)
+- Live ASCENT progress tolerates the empty journal that precedes `run.json`, but never counts a score without validated metadata. The isolated 698-run workflow compares the corrected arm to both the original losses and the exact matched weights-only snapshot.
+
 ### Fixed (2026-12-09, MP3D ASCENT household ObjectNav)
 - Native picture decoding accepts the exact `photograph` phrase and can retry a local picture cue without lowering thresholds, rerouting stairs or accepting a competing same-region object.
 - Verification now uses the selected candidate's crop and marked scene; steering and STOP use that track's recent masked geometry. A missing next-frame box no longer prevents a check, and a turn cannot manufacture a near-band stall.

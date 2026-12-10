@@ -63,6 +63,16 @@ def common_config(cfg, plan, arm, scene, ids):
             m['adaptation']['multifloor'] == plan['multifloor'] and m['allow_stair_traversal'] == plan['stairs'] and
             m['pipeline_variant'] == 'rpt', f'{arm}: wrong detector, masks, VLM or policy')
     require(cfg['recording']['enabled'] and not cfg['recording']['video'], 'need log-only recordings')
+    if 'detector_receipt' in plan:
+        receipt, prep, conf = plan['detector_receipt'], det['preprocessing'], det['detector_config']
+        require(cfg.get('checkpoint_protocol') == 'artifacts-before-score/v1' and not cfg['lean_records'] and
+                m['detector']['device'] == 'cuda:0' and m['segmenter']['device'] == 'cpu' and
+                [conf['closed']['conf_thresh'], conf['open_vocab_config']['conf_thresh'], prep['stair_threshold']] == receipt['gates'] and
+                prep['caption'] == receipt['caption'] and prep['goal_names'] == receipt['categories'] and
+                prep['closed_prompts'] == receipt['closed_prompts'] and prep['open_prompts'] == receipt['open_prompts'] and
+                [conf['closed']['model_path'], conf['open_vocab_config']['model_path']] == plan['weight_paths'] and
+                [m['llm']['base_url'], m['detector_url'], m['segmenter_url']] == plan['endpoints'] and
+                'ascent_closing' in m, f'{arm}/{scene}: wrong native inference or recording contract')
     # These are closing descriptions; the actual services, including mask configuration,
     # prompts, inference thresholds and their checkpoint/implementation receipts stay in m.
     for k in ('ascent_closing', 'perception_fusion'):
@@ -83,25 +93,64 @@ def compact(row):
                 termination=row.termination, dtg=row.distance_to_goal_m)
 
 
-def arm_scores(root: Path, plan: dict, arm: str, controls: dict):
+def worker_manifest(directory, *, final=False):
+    """MetricsLogger._start creates an EMPTY journal before installing run.json atomically.
+
+    Nothing is scored during that window. Never waive identity checks on a row
+    or on an allegedly finished worker. Re-read once if the writer advanced
+    between our failed read and our journal stat.
+    """
+    path = directory / 'run.json'
+    try:
+        return read(path)
+    except FileNotFoundError:
+        journal = directory / 'episodes.jsonl'
+        if not final and not (directory/'summary.json').exists() and (not journal.exists() or journal.stat().st_size == 0):
+            return None
+        return read(path)  # missing with scored data is an error; malformed metadata is never ignored
+
+
+def recorded_start(directory, i, scene, target):
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_diagnostics import POSE_FIELDS, recording
 
+    rec = recording(directory, i)
+    meta = read(rec/'episode.json')
+    with (rec/'trajectory.csv').open(newline='') as trajectory:
+        first = next(csv.DictReader(trajectory))
+    require(first['step'] == '0' and (meta['episode_id'], meta['scene'], meta['target']) ==
+            (i, scene, target), f'{rec}: mismatched reset recording')
+    return [float(first[k]) for k in POSE_FIELDS]
+
+
+def arm_scores(root: Path, plan: dict, arm: str, controls: dict, *, final=False):
     result = {}
-    for path in sorted((root / arm).glob('*/run.json')):
-        scene = path.parent.name
+    arm_root = root / arm
+    dirs = {p.parent for pattern in ('*/episodes.jsonl', '*/run.json', '*/summary.json') for p in arm_root.glob(pattern)}
+    if final:
+        dirs.update(arm_root / i.split('/')[0] for i in plan['ids'])
+    for directory in sorted(dirs):
+        path, scene = directory / 'run.json', directory.name
         ids = [i for i in plan['ids'] if i.split('/')[0] == scene]
         require(ids, f'unexpected scene {path}')
-        cfg = read(path)['config']
+        manifest = worker_manifest(directory, final=final)
+        if manifest is None:
+            continue
+        cfg = manifest['config']
         signature = common_config(cfg, plan, arm, scene, ids)
         require(controls.setdefault('common', signature) == signature, f'{path}: unpaired service/policy settings')
         nav = digest(cfg['navmesh_by_scene'][scene])
         require(controls.setdefault(scene, nav) == nav, f'{path}: unpaired navmesh')
         journal = path.with_name('episodes.jsonl')
-        if not journal.exists():
+        # Snapshot the finish marker BEFORE opening the journal (finish can race this scan).
+        finished = path.with_name('summary.json').is_file()
+        require(not final or finished, f'{path}: worker did not finish')
+        if not journal.is_file():
+            require(not finished, f'{path}: finished worker without journal')
             continue
         with journal.open('rb') as f:
             for n, line in enumerate(f):
-                if not line.endswith(b'\n') and not path.with_name('summary.json').exists():
+                if not line.endswith(b'\n'):
+                    require(not finished, f'{journal}: uncommitted final row')
                     break  # concurrent, uncommitted tail; never skip a corrupt committed row
                 row = EpisodeRecord.from_row(json.loads(line))
                 i = row.episode_id
@@ -110,15 +159,12 @@ def arm_scores(root: Path, plan: dict, arm: str, controls: dict):
                         row.split == 'val', f'{journal}: duplicate, foreign or reordered episode {i}')
                 result[i] = compact(row)
                 if 'error' not in result[i]:
-                    rec = recording(path.parent, i)
-                    meta = read(rec/'episode.json')
-                    with (rec/'trajectory.csv').open(newline='') as trajectory:
-                        first = next(csv.DictReader(trajectory))
-                    require(first['step'] == '0' and (meta['episode_id'], meta['scene'], meta['target']) ==
-                            (i, scene, row.target_category), f'{rec}: mismatched reset recording')
-                    result[i]['start'] = [float(first[k]) for k in POSE_FIELDS]
-        if path.with_name('summary.json').exists():
+                    result[i]['start'] = recorded_start(directory, i, scene, row.target_category)
+        if finished:
             require(all(i in result for i in ids), f'{path}: finished scene has missing scores')
+        if final:
+            require(manifest['finished_utc'] and manifest['n_episodes'] == len(ids) ==
+                    read(directory/'summary.json')['overall']['n_episodes'], f'{path}: unfinished worker metadata')
     return result
 
 
@@ -200,7 +246,10 @@ def native_snapshot(native, out, ids, original, provenance):
     scored = {i for i in ids if states[i] in ('recovered','still_failed')}
     rows = {}
     for path in sorted((native/'scores').glob('*/shard_*/episodes.jsonl')):
-        cfg = read(path.with_name('run.json'))['config']
+        manifest = worker_manifest(path.parent)
+        if manifest is None:
+            continue
+        cfg = manifest['config']
         require(cfg['source_sha256'] == experiment['source_sha256'] and cfg['seed'] == provenance['seed'] and
                 cfg['protocol_id'] == provenance['protocol'], f'{path}: wrong native reference')
         with path.open('rb') as f:

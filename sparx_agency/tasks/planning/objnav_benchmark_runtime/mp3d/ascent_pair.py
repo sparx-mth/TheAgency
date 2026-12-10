@@ -82,7 +82,8 @@ def dev_starts(failures, old, seed):
     return sorted(chosen + controls)
 
 
-def prepare(root, cohort, source, selection, history=None, population=None, pre_fix=False):
+def build_plan(cohort, source, selection, history=None, population=None, pre_fix=False):
+    """Freeze inputs without starting workers or assuming that both closing arms will run."""
     from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
     prov, cohort_ids, old, failures, dataset = load_reference(cohort, history, population)
     ids = (dev_starts(failures, old, prov['seed']) if selection == 'dev' else
@@ -97,7 +98,7 @@ def prepare(root, cohort, source, selection, history=None, population=None, pre_
     if pre_fix:
         reference = read(cohort.parent/'native_cbed01f9/experiment.json')
         require(fingerprint == reference['source_sha256'], '--pre-fix needs the frozen native weights-only source')
-    manifest = dict(selection=selection, source=str(source), source_sha256=fingerprint,
+    return dict(selection=selection, source=str(source), source_sha256=fingerprint,
                     launch_receipts=launch_receipts(source), picture_retry=None if pre_fix else PICTURE_RETRY,
                     native_lock=str((cohort.parent/'native_cbed01f9/run.lock').resolve()),
                     seed=prov['seed'], model=prov['model'], model_digest=prov['model_digest'], ids=ids,
@@ -106,16 +107,20 @@ def prepare(root, cohort, source, selection, history=None, population=None, pre_
                     evaluation=old_cfg['evaluation'], stairs=m['allow_stair_traversal'], multifloor=m['adaptation']['multifloor'],
                     mask_sha256=m['segmenter']['metadata']['checkpoint_sha256'],
                     files={Path(f['path']).name: f['sha256'] for f in dataset['files']})
+
+
+def prepare(root, cohort, source, selection, history=None, population=None, pre_fix=False):
+    manifest = build_plan(cohort, source, selection, history, population, pre_fix)
     root.mkdir(parents=True, exist_ok=False)  # never mix one change's journals with another
     save(root/'trial.json', manifest)
-    save(root/'episode_ids.json', ids)
-    write_ids(root/'original_failed_698_ids.txt', cohort_ids)
+    save(root/'episode_ids.json', manifest['ids'])
+    write_ids(root/'original_failed_698_ids.txt', manifest['cohort'])
     save(root/'commands.json', {arm: command(root, source, arm) for arm in ARMS})
     return publish(root)
 
 
-def command(root, source, arm):
-    return ['bash', str(source / LAUNCHER), '--preset', arm, '--agent', 'rpt', '--jobs', '1',
+def command(root, source, arm, *, jobs=1):
+    return ['bash', str(source / LAUNCHER), '--preset', arm, '--agent', 'rpt', '--jobs', str(jobs),
             '--record-log-only', '--episode-ids-file', str(root/'episode_ids.json'), '--output', str(root/arm),
             '--allow-shared-gpu']
 
