@@ -36,6 +36,7 @@ from __future__ import annotations
 from dataclasses import asdict
 import json
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.object_search.perception.target_prompts import target_mask_floor, target_stair_prompts
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
@@ -125,6 +126,20 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         raise ValueError("--policy-config must hold a JSON object")
     if not visual and 'frontier_lifecycle' in overrides:
         raise ValueError('frontier_lifecycle is only supported by --agent rpt')
+    clustering_block = getattr(args, "clustering_block", None)
+    if clustering_block is not None:
+        if clustering_block not in PARTITIONS:
+            raise ValueError("unknown frontier partition %r; choose from %s" % (clustering_block, ", ".join(PARTITIONS)))
+        if not visual:
+            raise ValueError("--clustering-block is only supported by --agent rpt")
+        lifecycle_overrides = overrides.get("frontier_lifecycle")
+        if lifecycle_overrides is not None and not isinstance(lifecycle_overrides, dict):
+            raise ValueError("--policy-config frontier_lifecycle must be a JSON object")
+        existing_partition = (lifecycle_overrides or {}).get("partition")
+        if existing_partition is not None and existing_partition != clustering_block:
+            raise ValueError("--clustering-block (%r) disagrees with --policy-config frontier_lifecycle.partition (%r)"
+                             % (clustering_block, existing_partition))
+        overrides["frontier_lifecycle"] = dict(lifecycle_overrides or {}, partition=clustering_block)
     baseline_overrides = overrides.pop("baseline", None)
     if baseline_overrides is not None and not baseline:
         raise ValueError("--policy-config holds a \"baseline\" object, which only --agent falcon-yolo reads")

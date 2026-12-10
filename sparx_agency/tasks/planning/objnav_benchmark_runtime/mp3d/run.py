@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import subprocess
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
     PERCEPTION_GROUND_TRUTH, STANDARD_DETECTOR, add_detector_options)
@@ -62,6 +63,8 @@ def parser():
     p.add_argument("--agent", choices=AGENT_CHOICES, default="rpt", help=AGENT_HELP)
     p.add_argument("--policy-config", type=Path,
                    help="JSON object of RPTSettings overrides")
+    p.add_argument("--clustering-block", choices=PARTITIONS, default=None,
+                   help="Frontier clustering block for --agent rpt (default: baseline; omitted keeps default)")
     p.add_argument("--explorer", choices=("frontier", "falcon"), default=None,
                    help="rpt uses frontier; rpt_room_llm supports frontier or falcon; falcon-yolo uses falcon")
     # The detector and the (off by default) segmenter: the same switches as gibson.run
