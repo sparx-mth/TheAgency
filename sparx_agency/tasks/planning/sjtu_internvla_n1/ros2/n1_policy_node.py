@@ -140,7 +140,8 @@ class N1PolicyNode(Node):
         self._yaw_goal_topic = topics.get("yaw_goal", "/simple_drone/n1/yaw_goal")
         self._blocked_topic = topics.get("blocked", "/simple_drone/n1/blocked")
 
-        self._instruction = pp.get("default_instruction", "explore the warehouse")
+        wait = self.declare_parameter("wait_for_instruction", False).value
+        self._instruction = None if wait else pp.get("default_instruction", "explore the warehouse")
         self._inference_rate = float(pp.get("inference_rate_hz", 4.0))
         self._control_rate = float(foll.get("control_rate_hz", 20.0))
 
@@ -478,7 +479,8 @@ class N1PolicyNode(Node):
     def _on_instruction(self, msg):
         text = msg.data.strip()
         if text:
-            self._instruction = text
+            with self._lock:
+                self._instruction = text
             self.get_logger().info("instruction: %r" % (text,))
 
     # ── the loop ─────────────────────────────────────────────────────
@@ -491,11 +493,13 @@ class N1PolicyNode(Node):
             # node dying at import useless.
             return
         with self._lock:
+            instruction = self._instruction
+            if not instruction:  # No route, turn or HTTP step on the YAML default in voice mode.
+                return
             pose = self._pose
             speed, yaw_rate = self._speed, self._yaw_rate
             rgb = None if self._rgb is None else self._rgb.copy()
             depth = None if self._depth is None else self._depth.copy()
-            instruction = self._instruction
             blocked = self._blocked
         if pose is None:
             return

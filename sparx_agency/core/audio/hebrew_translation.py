@@ -140,7 +140,7 @@ def translate_timed(text: str, *, draft: bool = False) -> Translation:
     """Time only text translation (including cold model load); drafts never load a model."""
     start = perf_counter_ns()
     try:
-        english = _translate(text, draft=draft)
+        english = _translate(text, draft=True) if draft else translate_he_to_en(text)
         error = None
     except TranslationUnavailable as exc:
         english, error = None, str(exc)

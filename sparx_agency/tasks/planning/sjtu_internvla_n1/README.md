@@ -607,6 +607,98 @@ not vendor the simulator or the model server:
   at `127.0.0.1:8087`; start it yourself (conda env `internnav`) or hand the
   script `N1_SERVER_CMD='<command>'` to start it. `~/GIT/InternNav` is not assumed.
 
+### Hebrew voice: Hospital workstation smoke
+
+`VOICE_INPUT=mic` or `VOICE_INPUT=/path/to/command.wav` replaces the typed order
+for **one mission per run**. Speak after the prompt and pause. On the ground, the
+[offline audio CLI](../../../core/audio/README.md) runs Silero → ivrit-ai Whisper
+(Hebrew transcription) → `translate_he_to_en` (English). The audio process exits
+before simulation starts. Only the **first final** is used, never a draft. No
+speech, missing weights on a needed backend, failed translation or a 120 s
+capture timeout aborts startup; there is no fallback to the default mission.
+
+After prewarm and confirmed takeoff, the ROS sender publishes the final as a
+`String` on `topics.instruction` from the binding YAML. The policy waits for it,
+passes it as `LanguageGoal.instruction` on the RGB-D `/agent/internvla_n1/step`
+request, and reports the decision on `topics.info`. The sender waits for **that
+exact text** in a decision (45 s limit); a matching recorder is not a receipt.
+Only N1 and its existing depth-braked follower produce routes and velocities.
+Supervisor and typed orders are mutually exclusive with voice. This is not a
+continuous cockpit mic or an emergency-stop interface.
+
+**8 GB laptop: no live run.** Inspection on 2026-12-10: RTX 5070 Laptop (SM120),
+8,151 MiB total, 95 MiB used, **7,614 MiB free** via `nvidia-smi` (free excludes
+driver reservations), no compute clients; `/proc/meminfo` reported **21.9 GiB
+available / 30.9 GiB total**. The disk inventory is not a runtime measurement:
+
+| Component | Evidence and budget |
+|---|---|
+| Slow + Fast | Four local DualVLN shards, 16.77 GB BF16 on disk, plus the 99 MB depth backbone. `~/trt/internnav/REPORT.md` measured **7.36 GiB** after an NF4 S2 + TRT S1 cycle (5.95 GiB at S2 load; 0.31 GiB for S1 engines/contexts). The live Torch-S1 server was observed around 7.2 GB; neither number is a worst-case bound. Reserve **9 GiB free VRAM** for the NF4 run. |
+| Speech + MT | Whisper snapshot `model.bin` 1.51 GiB; staged Qwen2.5-3B CT2 INT8 `model.bin` 2.88 GiB. CPU-only together: **9.86 GiB peak RSS** (`/usr/bin/time`, one synthetic Hospital WAV with neural MT); zero CUDA allocations. A GPU Whisper alongside N1 would add roughly 1.5 GiB just for FP16 weights before workspace; it is not launched. |
+| Scene + host | Headless Hospital, **llvmpipe**, no `--gpus`; render buffers, physics, ROS and recording use host RAM. Conservative *allowances*, not measured RSS: 16 GiB for checkpoint/load staging + 6 GiB for scene/rendering/nodes + 4 GiB reserve = **26 GiB MemAvailable**. Running audio concurrently would bring this planning budget to ~36 GiB. Staging it first avoids summing the two peaks. No swap is counted. |
+
+The three **Fast Head plans are local**, selected by `selected.json` under
+`../vlas/internvla_n1/trt/engines/nvidiageforcertx_sm120/` (230.4 MiB total;
+vision FP16, condition FP32, denoise FP16; sidecars: RTX 5070 Laptop, TRT
+11.1.0.106). **The flight server does not select these engines.** It uses Torch
+S1 `generate_traj` and an autoregressive NF4 S2; there is no missing S2 plan to
+download or S1 TRT launch flag to set. For conversion/target-specific builds see
+the [S1 adapter and runbook](../vlas/internvla_n1/trt/README.md) and
+[numpy TRT runtime](../../../core/planning/vlas/internvla_n1/trt/README.md).
+Do not copy laptop plans to a different GPU/TRT build. Audio has its own process
+and replaceable transcription/text-translation interfaces; neither was converted.
+
+**Workstation prerequisites:** local GPU 0 for N1 alone, a working X display,
+Docker/SJTU image and prebuilt external sim checkout, host Jazzy with its native
+`cv_bridge`, the offline `hebrew-asr` environment and complete local Whisper/MT
+bundles ([staging paths](../../../core/audio/README.md#text-api-and-model-staging)).
+For live capture also install ALSA `arecord`; for replay supply mono 16 kHz PCM16.
+Use the [patched InternNav checkout](../vlas/internvla_n1/upstream/README.md) with
+`checkpoints/InternVLA-N1-DualVLN/` and `checkpoints/depth_anything_v2_metric_hypersim_vits.pth`.
+Start with **no existing N1 server, SJTU world or active mission**. From the Agency repo root,
+in Bash (adjust checkout/interpreter paths if staged elsewhere):
+
+```bash
+task=sparx_agency/tasks/planning/sjtu_internvla_n1
+export SJTU_PROJECT_DIR="$HOME/GIT/sjtu_project" INTERNNAV_HOME="$HOME/trt/internnav/code"
+export N1_PYTHON="$HOME/miniconda3/envs/internnav/bin/python" VOICE_PYTHON="$PWD/.venv/bin/python"
+export N1_SERVER_CMD='cd "$INTERNNAV_HOME" && exec "$N1_PYTHON" scripts/eval/start_server.py --host 127.0.0.1 --port 8087'
+export ROS_DISTRO=jazzy ROS_DOMAIN_ID=20 DISPLAY="${DISPLAY:-:1}"
+export SJTU_SIM_GPU=0 SUPERVISE=0 KILL_STALE_NODES=0
+
+# Read-only. The launcher repeats this before and after voice capture.
+python3 "$task/scripts/check_gpu_free.py" --voice-budget
+VOICE_INPUT=mic RECORD=1 RECORD_SECONDS=90 bash "$task/scripts/run_sjtu_n1.sh" hospital
+# Replay instead: replace VOICE_INPUT=mic above with VOICE_INPUT=/absolute/path/command.wav.
+```
+
+The launcher sets `INTERNVLA_N1_4BIT=1 CUDA_VISIBLE_DEVICES=0` for the server it
+starts; do not override these in `N1_SERVER_CMD` or pass `--config`. Voice mode
+refuses to adopt a server of unknown precision. Prewarm must initialise and reset
+the agent. With the weights now resident, the last check requires **3 GiB VRAM
+and 10 GiB RAM still free** for first-step activations, the scene and reserve.
+Do not bypass a failed memory check. In `${SJTU_N1_LOG_DIR:-/tmp/sjtu_n1}/nodes.log`,
+look for the English instruction followed by `committed #... [curve]`. Check the
+recorded `/simple_drone/cmd_vel` and odometry for movement. A pure S2 turn, HTTP
+200 or just a published transcript is **not** evidence that S1 flew a curve.
+The launcher lands and stops the nodes, but leaves the server and world up;
+stop both before a new cold voice smoke.
+
+**Without Gazebo, Docker or CUDA:** the test reuses the kinematic drone, real
+policy/follower and the HTTP payload format. A mock S2 only returns a mock S1
+curve for the expected English; the test checks that no earlier default route
+was dispatched and that a real follower Twist moves the fake drone. The DDS graph
+is isolated and the control topic remapped. To include real ASR + MT, from the
+repo root (omit `N1_VOICE_SMOKE_WAV` for the weight-free case):
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export VOICE_PYTHON="$PWD/.venv/bin/python" N1_VOICE_SMOKE_WAV=/absolute/path/command.wav
+export N1_VOICE_SMOKE_EXPECTED='Enter the hospital room.'  # exact English for this recording
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES='' /usr/bin/python3 -m pytest -q -s \
+  sparx_agency/tasks/planning/sjtu_internvla_n1/tests/test_voice_dispatch.py
+```
+
 Verify the split at any time:
 
 ```bash

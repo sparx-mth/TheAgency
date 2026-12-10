@@ -21,6 +21,7 @@ import argparse
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 
 
 def _smi(query, extra=None):
@@ -28,7 +29,7 @@ def _smi(query, extra=None):
     cmd = ["nvidia-smi", query, "--format=csv,noheader,nounits"]
     if extra:
         cmd[1:1] = extra
-    out = subprocess.run(cmd, capture_output=True, text=True)
+    out = subprocess.run(cmd, capture_output=True, text=True, timeout=10)
     if out.returncode != 0:
         raise RuntimeError("nvidia-smi failed: %s" % (out.stderr.strip(),))
     rows = []
@@ -62,8 +63,34 @@ def _memory():
     return int(float(row[0])), int(float(row[1]))
 
 
+def _voice_budget(stage):
+    """Conservative free-memory floors, before loading N1 and again before creating the scene."""
+    # 7.36 GiB measured in the dual-head benchmark. Budget workspace/driver variation too.
+    # After prewarm ~6 GiB of weights are already resident, but the first step is still ahead.
+    gpu_floor = (9 if stage == "cold" else 3) * 1024
+    # 16 GiB checkpoint staging + 6 GiB scene/rendering/ROS + 4 GiB reserve.
+    # CPU ASR + fallback MT peaked at ~10 GiB, and exit before starting the sim.
+    ram_floor = (26 if stage == "cold" else 10) * 1024
+    try:
+        row, = _smi("--query-gpu=memory.free", ["--id=0"])
+        gpu_free = int(row[0])  # memory.total minus memory.used includes reserved memory!
+        lines = Path("/proc/meminfo").read_text().splitlines()
+        ram_free = int(next(s for s in lines if s.startswith("MemAvailable:")).split()[1]) // 1024
+    except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, IndexError, StopIteration) as exc:
+        print(f"[voice] Cannot verify memory headroom: {exc}", file=sys.stderr)
+        return 1
+    print(f"[voice] Free on GPU 0: {gpu_free} MiB (need {gpu_floor}); "
+          f"MemAvailable: {ram_free} MiB (need {ram_floor}).")
+    if gpu_free < gpu_floor or ram_free < ram_floor:
+        print("[voice] Insufficient headroom. Do not start Gazebo; use the offline smoke test.", file=sys.stderr)
+        return 1
+    return 0
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--voice-budget", nargs="?", choices=("cold", "scene"), const="cold",
+                        help="free VRAM on GPU 0 / available RAM floors: cold 9/26 GiB, after prewarm 3/10 GiB")
     parser.add_argument("--require-empty", action="store_true",
                         help="fail if ANY process holds the GPU (preflight).")
     parser.add_argument("--allow", action="append", default=[],
@@ -79,6 +106,10 @@ def main(argv=None):
               file=sys.stderr)
         return 3
 
+    if args.voice_budget:
+        status = _voice_budget(args.voice_budget)
+        if status or not (args.require_empty or args.allow):
+            return status
     total, used = _memory()
     apps = _compute_apps()
     print("[gpu] %d/%d MiB used, %d compute process(es)" % (used, total, len(apps)))

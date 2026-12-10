@@ -57,6 +57,9 @@ def generate_launch_description():
             "config_file", default_value=str(_DEFAULT_CONFIG),
             description="SJTU/InternVLA-N1 binding YAML both nodes read."),
         DeclareLaunchArgument(
+            "wait_for_instruction", default_value="false",
+            description="Do not request a route until an instruction arrives on the topic."),
+        DeclareLaunchArgument(
             "record", default_value="false",
             description="Also start the run recorder (camera + route + FPS -> MP4)."),
         DeclareLaunchArgument(
@@ -84,7 +87,8 @@ def generate_launch_description():
         # produces a full rosbag and no video at all.
         ExecuteProcess(
             cmd=["python3", "-m", _POLICY_MODULE,
-                 "--ros-args", "-p", ["config_file:=", config]],
+                 "--ros-args", "-p", ["config_file:=", config],
+                 "-p", ["wait_for_instruction:=", LaunchConfiguration("wait_for_instruction")]],
             name="n1_policy_node", output="screen", additional_env=env,
             on_exit=Shutdown()),
         ExecuteProcess(

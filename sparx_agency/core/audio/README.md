@@ -33,6 +33,13 @@ Each JSON line contains `text` (unchanged Hebrew), `english`, `decode_ms` (ASR o
 emission, including endpointing/queueing, excluding ASR model load). A miss retains
 the Hebrew, emits `english: null` and `translation_error`, and does not stop capture.
 
+For a one-shot consumer, add `--one-instruction --device cpu`. Stdout is **only
+the first final English text**; the Hebrew final and capture prompt go to stderr.
+Silence at EOF, an empty final or unavailable translation exits nonzero, not with
+a fallback command. Mic and `--wav` use the same path. The
+[Gazebo Hospital launcher](../../tasks/planning/sjtu_internvla_n1/README.md#hebrew-voice-hospital-workstation-smoke)
+uses this mode in a short-lived process; only the task layer knows about ROS.
+
 ## Text API and model staging
 
 - `sparx_agency.core.audio.translate_he_to_en(text: str) -> str` translates a complete

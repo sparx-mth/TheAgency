@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import re
 import select
 import subprocess
 import sys
@@ -50,12 +51,27 @@ def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--wav", metavar="PATH", help="replay a mono 16 kHz PCM16 WAV at 1x instead of the mic")
     parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto")
+    parser.add_argument("--one-instruction", action="store_true",
+                        help="print only the first final English instruction and exit; fail if unavailable")
     args = parser.parse_args(argv)
     model, vad = load_recognizer(args.device)
+    if args.one_instruction:
+        print("[voice] Replaying one command." if args.wav else "[voice] Speak one Hebrew command now, then pause.",
+              file=sys.stderr, flush=True)
     started = time.monotonic()  # Capture clock excludes model loading.
     with closing(wav_blocks(args.wav, started) if args.wav else microphone_blocks()) as source:
         for pcm in utterances(source, vad):
             transcript = transcribe_command(model, pcm)
+            if args.one_instruction:
+                mt = transcript.translation
+                english = (mt.english or "").strip()
+                if not transcript.text.strip() or mt.error or not english:
+                    parser.exit(1, f"[voice] No instruction: {mt.error or 'empty final'}.\n")
+                if re.search(r"[\u0590-\u05ff]", english) or not re.search(r"[A-Za-z]", english):
+                    parser.exit(1, "[voice] No instruction: translation contains Hebrew or no English words.\n")
+                print(f"[voice] Hebrew final: {transcript.text!r}", file=sys.stderr)
+                print(english, flush=True)
+                return
             if transcript.text:
                 mt = transcript.translation
                 result = {"text": transcript.text, "english": mt.english,
@@ -64,10 +80,12 @@ def main(argv=None):
                 if mt.error:
                     result["translation_error"] = mt.error
                 print(json.dumps(result, ensure_ascii=False), flush=True)
+    if args.one_instruction:
+        parser.exit(1, "[voice] No speech in input; no instruction.\n")
 
 
 if __name__ == "__main__":
     try:
         main()
     except KeyboardInterrupt:
-        pass
+        sys.exit(130)

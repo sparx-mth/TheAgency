@@ -141,6 +141,48 @@ def words(text):
     return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c)[0] not in "PM").split()
 
 
+def test_one_instruction_uses_first_final_only(monkeypatch, capsys):
+    from scripts import hebrew_asr as cli
+
+    model = Mock()
+    model.transcribe.return_value = ([SimpleNamespace(text="final transcript")], None)
+    translate = Mock(return_value="Enter the nurses' room: door two.")
+    monkeypatch.setattr(mt, "translate_he_to_en", translate)
+    monkeypatch.setattr(cli, "load_recognizer", lambda _: (model, vad))
+
+    def iter_blocks():
+        yield from [VOICE] + [SILENCE] * 12
+        pytest.fail("capture continued after a complete instruction")
+
+    monkeypatch.setattr(cli, "microphone_blocks", iter_blocks)
+    cli.main(["--one-instruction", "--device", "cpu"])
+    captured = capsys.readouterr()
+    assert captured.out == "Enter the nurses' room: door two.\n"
+    assert "final transcript" in captured.err
+    translate.assert_called_once_with("final transcript")
+    assert model.transcribe.call_args.kwargs["beam_size"] == 5
+
+
+@pytest.mark.parametrize("blocks, text, translated", [
+    ([SILENCE], "", None), ([VOICE], " ", None), ([VOICE], "unknown", None),
+    ([VOICE], "final", "..."), ([VOICE], "final", "Go to \u05d7\u05d3\u05e8."),
+])
+def test_one_instruction_fails_closed(monkeypatch, capsys, tmp_path, blocks, text, translated):
+    from scripts import hebrew_asr as cli
+
+    model = Mock()
+    model.transcribe.return_value = ([SimpleNamespace(text=text)], None)
+    monkeypatch.setenv("HEBREW_MT_MODEL_DIR", str(tmp_path / "missing"))
+    if translated is not None:
+        monkeypatch.setattr(mt, "translate_he_to_en", lambda _: translated)
+    monkeypatch.setattr(cli, "load_recognizer", lambda _: (model, vad))
+    monkeypatch.setattr(cli, "microphone_blocks", lambda: (b for b in blocks))
+    with pytest.raises(SystemExit) as exc:
+        cli.main(["--one-instruction", "--device", "cpu"])
+    assert exc.value.code != 0
+    assert capsys.readouterr().out == ""
+
+
 @pytest.mark.skipif(not os.environ.get("HEBREW_ASR_FIXTURE"), reason="requires cached weights and a command fixture")
 def test_offline_command_replay(monkeypatch, capsys):
     from scripts.hebrew_asr import main
