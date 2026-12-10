@@ -40,6 +40,13 @@ black = "*"
 [tool.poetry.group.planning.dependencies]
 pygame = "^2.6.1"
 
+[tool.poetry.group.hebrew-asr]
+optional = true
+
+[tool.poetry.group.hebrew-asr.dependencies]
+faster-whisper = "1.2.1"
+pysilero-vad = "3.4.1"
+
 [tool.poetry.scripts]
 benchmark = "sparx_agency.core.planning.evaluation.benchmark_runner:main"
 analyze = "sparx_agency.core.planning.evaluation.analyze_results:main"
