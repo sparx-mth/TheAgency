@@ -1,10 +1,15 @@
 """Hebrew command recognition from a stream of 16 kHz, mono, signed PCM16 blocks."""
 
+import os
 import time
 import wave
 from collections import deque
+from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
+
+from sparx_agency.core.audio.hebrew_translation import Translation, translate_timed
 
 MODEL = "ivrit-ai/whisper-large-v3-turbo-ct2"
 REVISION = "72ad623a37947395efcc3933132353790e5a12f5"
@@ -12,11 +17,24 @@ RATE, FRAME = 16_000, 512  # Silero consumes 32 ms of audio per decision.
 
 
 def load_recognizer(device="auto"):
-    """Load the pinned Whisper checkpoint and a fresh, stateful Silero detector."""
+    """Open a local Whisper snapshot and bundled Silero VAD; never resolve a remote ID."""
     from faster_whisper import WhisperModel
+    from huggingface_hub import try_to_load_from_cache
     from pysilero_vad import SileroVoiceActivityDetector
 
-    return WhisperModel(MODEL, revision=REVISION, device=device), SileroVoiceActivityDetector()
+    override = os.environ.get("HEBREW_ASR_MODEL_DIR")
+    if override:
+        directory = Path(override).expanduser().resolve()
+    else:
+        cached = try_to_load_from_cache(MODEL, "model.bin", revision=REVISION)
+        if not isinstance(cached, str):
+            raise FileNotFoundError(f"Whisper is offline. Copy {MODEL}@{REVISION} locally and set HEBREW_ASR_MODEL_DIR.")
+        directory = Path(cached).parent
+    # faster-whisper can fetch a tokenizer even in local_files_only mode if this file is absent.
+    for name in ("model.bin", "config.json", "tokenizer.json", "preprocessor_config.json", "vocabulary.json"):
+        if not (directory / name).is_file():
+            raise FileNotFoundError(f"Incomplete offline Whisper snapshot: missing {directory / name}")
+    return WhisperModel(str(directory), device=device, local_files_only=True), SileroVoiceActivityDetector()
 
 
 def wav_blocks(path, started):
@@ -83,3 +101,18 @@ def transcribe(model, pcm, *, beam_size=5):
         temperature=0.0, condition_on_previous_text=False,
     )
     return " ".join(s.text.strip() for s in segments).strip()
+
+
+@dataclass(frozen=True)
+class Transcript:
+    text: str
+    decode_ms: float
+    translation: Translation
+
+
+def transcribe_command(model, pcm, *, draft=False) -> Transcript:
+    """Finish Hebrew decoding before timing translation of that exact text."""
+    start = time.perf_counter_ns()
+    text = transcribe(model, pcm, beam_size=1 if draft else 5)
+    decode_ms = (time.perf_counter_ns() - start) / 1e6
+    return Transcript(text, decode_ms, translate_timed(text, draft=draft))

@@ -2,6 +2,7 @@
 
 import json
 import os
+import sys
 import unicodedata
 import wave
 from pathlib import Path
@@ -11,7 +12,7 @@ from unittest.mock import Mock, patch
 import numpy as np
 import pytest
 
-from sparx_agency.core.audio import hebrew_asr as asr
+from sparx_agency.core.audio import hebrew_asr as asr, hebrew_translation as mt
 
 SILENCE = bytes(2 * asr.FRAME)
 VOICE = b"\x01\x00" * asr.FRAME
@@ -69,6 +70,73 @@ def test_decode_forces_hebrew_and_scales_signed_pcm():
     assert not kwargs["condition_on_previous_text"]
 
 
+def test_command_times_decode_separately_from_translation(monkeypatch):
+    model = Mock()
+    model.transcribe.return_value = ([SimpleNamespace(text="תפתח את החלון.")], None)
+    clock = Mock(side_effect=[0, 7_000_000, 7_100_000, 7_123_456])
+    monkeypatch.setattr(asr.time, "perf_counter_ns", clock)
+    monkeypatch.setattr(mt, "perf_counter_ns", clock)
+    event = asr.transcribe_command(model, VOICE)
+    assert (event.text, event.translation.english) == ("תפתח את החלון.", "Open the window.")
+    assert (event.decode_ms, event.translation.translation_ms) == pytest.approx((7, 0.023456))
+
+
+def test_loader_refuses_missing_cache_or_tokenizer_and_only_opens_a_directory(tmp_path, monkeypatch):
+    whisper, cached = Mock(), Mock(return_value=None)
+    monkeypatch.setitem(sys.modules, "faster_whisper", SimpleNamespace(WhisperModel=whisper))
+    monkeypatch.setitem(sys.modules, "pysilero_vad", SimpleNamespace(SileroVoiceActivityDetector=Mock()))
+    monkeypatch.setitem(sys.modules, "huggingface_hub", SimpleNamespace(try_to_load_from_cache=cached))
+    monkeypatch.delenv("HEBREW_ASR_MODEL_DIR", raising=False)
+    with pytest.raises(FileNotFoundError, match="Whisper is offline"):
+        asr.load_recognizer()
+    cached.assert_called_once_with(asr.MODEL, "model.bin", revision=asr.REVISION)
+    monkeypatch.setenv("HEBREW_ASR_MODEL_DIR", str(tmp_path))
+    for name in ("model.bin", "config.json", "preprocessor_config.json", "vocabulary.json"):
+        (tmp_path / name).touch()
+    with pytest.raises(FileNotFoundError, match="tokenizer.json"):
+        asr.load_recognizer()
+    whisper.assert_not_called()
+    (tmp_path / "tokenizer.json").touch()
+    asr.load_recognizer("cpu")
+    whisper.assert_called_once_with(str(tmp_path), device="cpu", local_files_only=True)
+
+
+def test_cli_keeps_untranslated_hebrew_and_emits_the_next_command(monkeypatch, tmp_path, capsys):
+    from scripts import hebrew_asr as cli
+
+    texts = ["תביא לי כוס מים מהמטבח", "תלך לכוכב הלכת מאדים", "תלך לספה בסלון"]
+    model = Mock()
+    model.transcribe.side_effect = [([SimpleNamespace(text=t)], None) for t in texts]
+    monkeypatch.delenv("HEBREW_MT_MODEL_DIR", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+    monkeypatch.setattr(cli, "load_recognizer", lambda _: (model, vad))
+    monkeypatch.setattr(cli, "microphone_blocks", lambda: (b for b in ([VOICE] + [SILENCE] * 12) * 3))
+    cli.main(["--device", "cpu"])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [r["text"] for r in rows] == texts
+    assert [r["english"] for r in rows] == ["Bring me a glass of water from the kitchen.", None,
+                                           "Go to the sofa in the living room."]
+    assert ["translation_error" in r for r in rows] == [False, True, False]
+    assert all(r["decode_ms"] >= 0 and r["translation_ms"] >= 0 for r in rows)
+
+
+def test_cli_conversation_finals(monkeypatch, tmp_path, capsys):
+    from scripts import hebrew_asr as cli
+
+    texts = ["מה?", "מה קורה?", "היי שמי נדב, מה נשמע?", "אחת, שתיים, שלוש."]
+    model = Mock()
+    model.transcribe.side_effect = [([SimpleNamespace(text=t)], None) for t in texts]
+    monkeypatch.setenv("HEBREW_MT_MODEL_DIR", str(tmp_path / "absent"))
+    monkeypatch.setattr(cli, "load_recognizer", lambda _: (model, vad))
+    monkeypatch.setattr(cli, "microphone_blocks", lambda: (b for _ in texts for b in [VOICE] + [SILENCE] * 12))
+    cli.main(["--device", "cpu"])
+    rows = [json.loads(line) for line in capsys.readouterr().out.splitlines()]
+    assert [r["text"] for r in rows] == texts
+    assert [r["english"] for r in rows] == ["What?", "What's up?", "Hi, my name is Nadav. How are you?",
+                                           "One, two, three."]
+    assert not any("translation_error" in r for r in rows)
+
+
 def words(text):
     return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c)[0] not in "PM").split()
 
@@ -89,5 +157,8 @@ def test_offline_command_replay(monkeypatch, capsys):
         assert any("\u0590" <= c <= "\u05ff" for c in row["text"])
         assert len(actual) == len(expected) and sum(a != b for a, b in zip(actual, expected)) <= 1
         assert row["emitted_s"] >= ref["end_s"] and row["decode_ms"] > 0
+        assert row["translation_ms"] >= 0 and (row["english"] is not None or row["translation_error"])
+        if "english" in ref:
+            assert row["english"] == ref["english"]
         exact += actual == expected
     assert exact >= 1

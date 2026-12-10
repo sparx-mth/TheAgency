@@ -19,7 +19,13 @@ VOICE = b"\x00\x20" * FRAME
 SILENCE = bytes(FRAME * 2)
 
 
-def test_only_latest_draft_survives_and_stop_flushes_once():
+@pytest.fixture
+def empty_mt_cache(tmp_path, monkeypatch):
+    monkeypatch.delenv("HEBREW_MT_MODEL_DIR", raising=False)
+    monkeypatch.setenv("XDG_CACHE_HOME", str(tmp_path))
+
+
+def test_only_latest_draft_survives_and_stop_flushes_once(empty_mt_cache):
     decoder = live_asr.LiveDecoder(any)
     seen, published = [], Event()
     model = Mock()
@@ -27,8 +33,8 @@ def test_only_latest_draft_survives_and_stop_flushes_once():
     for _ in range(48):
         decoder.feed(VOICE)
 
-    def publish(final, text):
-        seen.append((final, text))
+    def publish(final, transcript):
+        seen.append((final, transcript.text))
         published.set()
 
     worker = Thread(target=decoder.run, args=(model, publish))
@@ -44,7 +50,7 @@ def test_only_latest_draft_survives_and_stop_flushes_once():
     assert seen == [(False, f"{size}:1"), (True, f"{size}:5")]
 
 
-def test_slow_draft_cannot_overwrite_a_final():
+def test_slow_draft_cannot_overwrite_a_final(empty_mt_cache):
     started, release = Event(), Event()
     results = []
 
@@ -70,7 +76,7 @@ def test_slow_draft_cannot_overwrite_a_final():
         release.set()
         worker.join(timeout=2)
     assert not worker.is_alive()
-    assert results == [(True, str(44 * FRAME)), (True, str(FRAME))]
+    assert [(final, event.text) for final, event in results] == [(True, str(44 * FRAME)), (True, str(FRAME))]
 
 
 def test_backlog_fails_instead_of_silently_dropping_commands():
@@ -134,7 +140,8 @@ def test_click_to_listen_draft_meter_stop_and_restart(desktop, monkeypatch):
     app, window = desktop
     vad = Mock(side_effect=any)
     model = Mock()
-    model.transcribe.side_effect = lambda _, **kw: ([SimpleNamespace(text=str(kw['beam_size']))], None)
+    model.transcribe.side_effect = lambda _, **kw: ([SimpleNamespace(
+        text="מה?" if kw['beam_size'] == 1 else "היי שמי נדב, מה נשמע?")], None)
     load = Mock(return_value=(model, vad))
     monkeypatch.setattr(asr, "load_recognizer", load)
     opened = []
@@ -149,18 +156,37 @@ def test_click_to_listen_draft_meter_stop_and_restart(desktop, monkeypatch):
     assert not opened and not load.called
     for run in (1, 2):
         window.button.click()
-        wait_for(app, lambda: window.draft.text() == "1" and window.level.value() > 0)
+        wait_for(app, lambda: window.draft.text() == "מה?" and window.level.value() > 0)
+        assert window.draft_english.text() == "What?"
+        assert "ASR " in window.draft_timing.text() and "Translation " in window.draft_timing.text()
         assert window.activity.text() == "VAD: speech"
-        assert window.history.toPlainText().splitlines() == ["5"] * (run - 1)
+        assert len(window.history.toPlainText().splitlines()) == 3 * (run - 1)
         if run == 1:
             window.button.click()  # Stop mid-speech, without waiting for silence.
         else:
             window.close()  # Closing must also release capture and resolve the worker.
         wait_for(app, lambda: window.stop is None)
-        assert window.history.toPlainText().splitlines() == ["5"] * run
+        lines = window.history.toPlainText().splitlines()
+        assert lines[::3] == ["היי שמי נדב, מה נשמע?"] * run
+        assert lines[1::3] == ["Hi, my name is Nadav. How are you?"] * run
+        assert all("ASR " in timing and "Translation " in timing for timing in lines[2::3])
         assert not window.draft.text() and window.level.value() == 0
+        assert not window.draft_english.text() and not window.draft_timing.text()
     assert len(opened) == vad.reset.call_count == 2
     load.assert_called_once_with("cuda")
+
+
+def test_unknown_final_keeps_hebrew_and_does_not_reuse_previous_english(desktop, empty_mt_cache):
+    _, window = desktop
+    for text in ("עצור", "אל תפתח את החלון עדיין"):
+        model = Mock()
+        model.transcribe.return_value = ([SimpleNamespace(text=text)], None)
+        window._text(True, asr.transcribe_command(model, VOICE))
+    lines = window.history.toPlainText().splitlines()
+    assert lines[:2] == ["עצור", "Stop."]
+    assert lines[3] == "אל תפתח את החלון עדיין" and "no local MT" in lines[4]
+    window.clear.click()
+    assert not window.history.toPlainText()
 
 
 def test_cuda_error_is_visible_and_retryable(desktop, monkeypatch):
@@ -196,9 +222,8 @@ def test_stop_during_startup_does_not_open_microphone(desktop, monkeypatch):
     source.assert_not_called()
 
 
-@pytest.mark.skipif(not os.getenv("HEBREW_ASR_FIXTURE") or os.getenv("HEBREW_ASR_DEVICE") != "cuda",
-                    reason="requires explicit CUDA device and cached command fixture")
-def test_cuda_replay_displays_drafts_during_speech(qt_app, monkeypatch):
+@pytest.mark.skipif(not os.getenv("HEBREW_ASR_FIXTURE"), reason="requires cached weights and a command fixture")
+def test_offline_desktop_replay(qt_app, monkeypatch):
     from scripts.hebrew_asr_ui import Window
 
     monkeypatch.setenv("HF_HUB_OFFLINE", "1")
@@ -212,7 +237,8 @@ def test_cuda_replay_displays_drafts_during_speech(qt_app, monkeypatch):
         yield from replay(path, started)
 
     monkeypatch.setattr(asr, "wav_blocks", timed_replay)
-    window = Window("cuda", fixture / "commands.wav")
+    device = os.getenv("HEBREW_ASR_DEVICE", "cpu")
+    window = Window(device, fixture / "commands.wav")
     window.show()
     try:
         window.button.click()
@@ -224,8 +250,14 @@ def test_cuda_replay_displays_drafts_during_speech(qt_app, monkeypatch):
 
         wait_for(qt_app, finished, timeout=90)
         assert not window.status.text().startswith("Error"), window.status.text()
-        assert len(window.history.toPlainText().splitlines()) == len(refs)
-        assert any(ref["start_s"] <= t < ref["end_s"] for ref in refs for t in drafts)
+        lines = window.history.toPlainText().splitlines()
+        assert len(lines) == 3 * len(refs)
+        assert all("Translation " in line for line in lines[2::3])
+        for english, ref in zip(lines[1::3], refs):
+            if "english" in ref:
+                assert english == ref["english"]
+        if device == "cuda":
+            assert any(ref["start_s"] <= t < ref["end_s"] for ref in refs for t in drafts)
     finally:
         window.close()
         wait_for(qt_app, lambda: window.stop is None, timeout=30)

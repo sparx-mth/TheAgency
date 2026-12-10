@@ -3,7 +3,7 @@
 from collections import deque
 from threading import Condition
 
-from sparx_agency.core.audio.hebrew_asr import RATE, CommandSegmenter, transcribe
+from sparx_agency.core.audio.hebrew_asr import RATE, CommandSegmenter, transcribe_command
 
 
 class LiveDecoder:
@@ -57,7 +57,7 @@ class LiveDecoder:
                 self._ready.notify()
 
     def run(self, model, publish):
-        """Decode off the capture thread and publish (is_final, replacement_text) in order."""
+        """Publish (is_final, Transcript) in order, never running ASR/MT on capture."""
         while True:
             with self._ready:
                 self._ready.wait_for(lambda: self._finals or self._draft or self._closed)
@@ -68,8 +68,8 @@ class LiveDecoder:
                     (command, pcm), self._draft = self._draft, None
                 else:
                     return
-            text = transcribe(model, pcm, beam_size=5 if final else 1)
+            transcript = transcribe_command(model, pcm, draft=not final)
             with self._ready:
                 obsolete = not final and command != self._command
             if not obsolete:
-                publish(final, text)
+                publish(final, transcript)

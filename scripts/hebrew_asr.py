@@ -1,15 +1,16 @@
-"""Print one final Hebrew command and its timing as JSON per line."""
+"""Print one offline Hebrew / English command and its timings as JSON per line."""
 
 import argparse
 import json
 import os
 import select
 import subprocess
+import sys
 import time
 from contextlib import closing
 from threading import Event
 
-from sparx_agency.core.audio.hebrew_asr import FRAME, RATE, load_recognizer, transcribe, utterances, wav_blocks
+from sparx_agency.core.audio.hebrew_asr import FRAME, RATE, load_recognizer, transcribe_command, utterances, wav_blocks
 
 
 def microphone_blocks(stop=None):
@@ -18,7 +19,8 @@ def microphone_blocks(stop=None):
     if stop.is_set():
         return
     cmd = ["arecord", "-q", "--fatal-errors", "-t", "raw", "-f", "S16_LE", "-r", str(RATE), "-c", "1"]
-    with subprocess.Popen(cmd, stdout=subprocess.PIPE, pipesize=131072) as recorder:  # ~4 s backlog
+    pipe = {"pipesize": 131072} if sys.version_info >= (3, 10) else {}  # Python 3.8 uses the OS default.
+    with subprocess.Popen(cmd, stdout=subprocess.PIPE, **pipe) as recorder:
         try:
             fd = recorder.stdout.fileno()
             buffer = bytearray()
@@ -53,11 +55,14 @@ def main(argv=None):
     started = time.monotonic()  # Capture clock excludes model loading.
     with closing(wav_blocks(args.wav, started) if args.wav else microphone_blocks()) as source:
         for pcm in utterances(source, vad):
-            tic = time.monotonic()
-            text = transcribe(model, pcm)
-            now = time.monotonic()
-            if text:
-                result = {"text": text, "emitted_s": round(now - started, 3), "decode_ms": round(1000 * (now - tic))}
+            transcript = transcribe_command(model, pcm)
+            if transcript.text:
+                mt = transcript.translation
+                result = {"text": transcript.text, "english": mt.english,
+                          "emitted_s": round(time.monotonic() - started, 3),
+                          "decode_ms": round(transcript.decode_ms, 3), "translation_ms": mt.translation_ms}
+                if mt.error:
+                    result["translation_error"] = mt.error
                 print(json.dumps(result, ensure_ascii=False), flush=True)
 
 

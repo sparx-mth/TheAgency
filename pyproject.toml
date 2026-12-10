@@ -47,6 +47,14 @@ optional = true
 faster-whisper = "1.2.1"
 pysilero-vad = "3.4.1"
 
+[tool.poetry.group.hebrew-mt]
+optional = true
+
+[tool.poetry.group.hebrew-mt.dependencies]
+ctranslate2 = ">=4,<5"
+sentencepiece = ">=0.1.99,<1"
+tokenizers = ">=0.13,<1"
+
 [tool.poetry.group.hebrew-asr-ui]
 optional = true
 

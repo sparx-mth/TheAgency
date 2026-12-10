@@ -1,4 +1,4 @@
-"""Local desktop UI for live Hebrew transcription. No audio is sent to a server."""
+"""Local desktop UI for live Hebrew transcription and English translation."""
 
 import argparse
 import math
@@ -19,7 +19,7 @@ from sparx_agency.core.audio.live_asr import LiveDecoder
 class Session(QtCore.QObject):
     listening = QtCore.pyqtSignal()
     meter = QtCore.pyqtSignal(int, bool)
-    transcript = QtCore.pyqtSignal(bool, str)
+    transcript = QtCore.pyqtSignal(bool, object)
     draining = QtCore.pyqtSignal()
     ended = QtCore.pyqtSignal(str)
 
@@ -122,18 +122,18 @@ class Window(W.QWidget):
         self.stop = None
         self.closing = False
         self.setObjectName("window")
-        self.setWindowTitle("Hebrew speech · Live transcription")
-        self.resize(740, 530)
+        self.setWindowTitle("Hebrew speech · Live translation")
+        self.resize(760, 620)
         self.setStyleSheet(STYLE)
         layout = W.QVBoxLayout(self)
         layout.setContentsMargins(26, 22, 26, 22)
         layout.setSpacing(12)
         header = W.QHBoxLayout()
-        header.addWidget(label("LOCAL AUDIO   /   HEBREW", "eyebrow"))
+        header.addWidget(label("LOCAL AUDIO   /   HEBREW → ENGLISH", "eyebrow"))
         header.addStretch()
         header.addWidget(label(f"{device.upper()}   ·   {'REPLAY' if wav else 'MIC'}", "badge"))
         layout.addLayout(header)
-        layout.addWidget(label("Live transcription", "title"))
+        layout.addWidget(label("Live transcription & translation", "title"))
         self.status = label("Ready. No input is being captured.", "status")
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
@@ -171,10 +171,9 @@ class Window(W.QWidget):
         self.history.setPlaceholderText("Final commands appear here")
         rtl = QtCore.Qt.LayoutDirection.RightToLeft
         right = QtCore.Qt.Alignment(QtCore.Qt.AlignmentFlag.AlignRight) | QtCore.Qt.AlignmentFlag.AlignAbsolute
-        self.history.setLayoutDirection(rtl)
+        # Hebrew, English and timings get separate paragraphs with natural bidi direction.
         option = self.history.document().defaultTextOption()
-        option.setTextDirection(rtl)
-        option.setAlignment(right)
+        option.setTextDirection(QtCore.Qt.LayoutDirection.LayoutDirectionAuto)
         self.history.document().setDefaultTextOption(option)
         box.addWidget(self.history, 1)
         box.addWidget(label("LIVE DRAFT   /   MAY CHANGE", "eyebrow"))
@@ -184,6 +183,12 @@ class Window(W.QWidget):
         self.draft.setLayoutDirection(rtl)
         self.draft.setAlignment(QtCore.Qt.Alignment(right | QtCore.Qt.AlignmentFlag.AlignVCenter))
         box.addWidget(self.draft)
+        self.draft_english = label("", "english")
+        self.draft_english.setLayoutDirection(QtCore.Qt.LayoutDirection.LeftToRight)
+        self.draft_english.setWordWrap(True)
+        box.addWidget(self.draft_english)
+        self.draft_timing = label("", "eyebrow")
+        box.addWidget(self.draft_timing)
         layout.addWidget(card, 1)
 
     def toggle(self):
@@ -206,10 +211,23 @@ class Window(W.QWidget):
             self.level.setValue(level)
             self.activity.setText("VAD: speech" if speaking else "VAD: quiet")
 
-    def _text(self, final, text):
-        self.draft.setText("" if final else text)
-        if final and text:
-            self.history.appendPlainText(text)
+    def _text(self, final, transcript: asr.Transcript):
+        mt = transcript.translation
+        english = mt.english if mt.english is not None else f"EN: {mt.error}"
+        timing = f"ASR {transcript.decode_ms:.1f} ms   ·   Translation {mt.translation_ms:.3f} ms"
+        if final or not transcript.text:
+            self._clear_draft()
+            if final and transcript.text:
+                self.history.appendPlainText("\n".join((transcript.text, english, timing)))
+        else:
+            self.draft.setText(transcript.text)
+            self.draft_english.setText(english)
+            self.draft_timing.setText(timing)
+
+    def _clear_draft(self):
+        self.draft.clear()
+        self.draft_english.clear()
+        self.draft_timing.clear()
 
     def _draining(self):
         self.button.setEnabled(False)
@@ -219,7 +237,7 @@ class Window(W.QWidget):
 
     def _ended(self, error):
         self.stop = None
-        self.draft.clear()
+        self._clear_draft()
         self.level.setValue(0)
         self.activity.setText("VAD: off")
         self.status.setText(f"Error: {error}" if error else "Stopped. Ready for another session.")
