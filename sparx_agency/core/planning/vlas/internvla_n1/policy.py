@@ -217,6 +217,9 @@ class InternVLAN1Policy(NavigationPolicy):
                 self._waypoint_age += 1
 
         s1_ms, s2_ms = self._timings(result.raw_response)
+        raw_actions = (result.raw_response or {}).get("action")
+        head = (raw_actions[0] if isinstance(raw_actions, list) and raw_actions
+                and isinstance(raw_actions[0], dict) else {})
         return PolicyResult(
             trajectory=trajectory,
             stop=(trajectory is None and not idle),
@@ -235,6 +238,7 @@ class InternVLAN1Policy(NavigationPolicy):
                 "inference_ms": result.inference_time_ms,
                 "s1_ms": s1_ms,
                 "s2_ms": s2_ms,
+                "s1_backend": head.get("s1_backend"),
                 "raw": result.raw_response,
             },
         )

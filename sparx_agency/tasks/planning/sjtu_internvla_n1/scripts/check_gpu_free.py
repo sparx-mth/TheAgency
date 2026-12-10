@@ -63,7 +63,7 @@ def _memory():
     return int(float(row[0])), int(float(row[1]))
 
 
-def _voice_budget(stage):
+def _voice_budget(stage, server_pid=None):
     """Conservative free-memory floors, before loading N1 and again before creating the scene."""
     # 7.36 GiB measured in the dual-head benchmark. Budget workspace/driver variation too.
     # After prewarm ~6 GiB of weights are already resident, but the first step is still ahead.
@@ -71,11 +71,27 @@ def _voice_budget(stage):
     # 16 GiB checkpoint staging + 6 GiB scene/rendering/ROS + 4 GiB reserve.
     # CPU ASR + fallback MT peaked at ~10 GiB, and exit before starting the sim.
     ram_floor = (26 if stage == "cold" else 10) * 1024
+    # These profiles are only used by the dedicated, allocator-capped NF4/TRT
+    # server and device-isolated Intel renderer. A real full-history S2 + S1
+    # warmup here left 1410 MiB free, with ~19 GiB available on the host.
+    laptop = {"laptop-cold": (7400, 18 * 1024), "laptop-scene": (1024, 12 * 1024),
+              "laptop-live": (512, 4 * 1024)}
+    if stage in laptop:
+        gpu_floor, ram_floor = laptop[stage]
     try:
         row, = _smi("--query-gpu=memory.free", ["--id=0"])
         gpu_free = int(row[0])  # memory.total minus memory.used includes reserved memory!
         lines = Path("/proc/meminfo").read_text().splitlines()
         ram_free = int(next(s for s in lines if s.startswith("MemAvailable:")).split()[1]) // 1024
+        if stage in laptop:
+            rows = _smi("--query-compute-apps=pid", ["--id=0"])
+            actual = {int(r[0]) for r in rows}
+            if stage != "laptop-cold" and not server_pid:
+                raise ValueError("a laptop scene requires the PID of the prewarmed server")
+            expected = set() if stage == "laptop-cold" else {server_pid}
+            if actual != expected:
+                raise ValueError(f"GPU compute PIDs {sorted(actual)}; expected {sorted(expected)}. "
+                                 "Stop other inference jobs first; do not kill your compositor.")
     except (OSError, RuntimeError, subprocess.TimeoutExpired, ValueError, IndexError, StopIteration) as exc:
         print(f"[voice] Cannot verify memory headroom: {exc}", file=sys.stderr)
         return 1
@@ -89,8 +105,9 @@ def _voice_budget(stage):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--voice-budget", nargs="?", choices=("cold", "scene"), const="cold",
-                        help="free VRAM on GPU 0 / available RAM floors: cold 9/26 GiB, after prewarm 3/10 GiB")
+    parser.add_argument("--voice-budget", nargs="?", choices=("cold", "scene", "laptop-cold", "laptop-scene", "laptop-live"),
+                        const="cold", help="select the memory budget of the actual serving/rendering profile")
+    parser.add_argument("--server-pid", type=int, help="only this compute PID is permitted after laptop prewarm")
     parser.add_argument("--require-empty", action="store_true",
                         help="fail if ANY process holds the GPU (preflight).")
     parser.add_argument("--allow", action="append", default=[],
@@ -107,7 +124,7 @@ def main(argv=None):
         return 3
 
     if args.voice_budget:
-        status = _voice_budget(args.voice_budget)
+        status = _voice_budget(args.voice_budget, args.server_pid)
         if status or not (args.require_empty or args.allow):
             return status
     total, used = _memory()

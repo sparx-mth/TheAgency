@@ -9,9 +9,11 @@ import subprocess
 import sys
 import time
 from contextlib import closing
+from pathlib import Path
 from threading import Event
 
-from sparx_agency.core.audio.hebrew_asr import FRAME, RATE, load_recognizer, transcribe_command, utterances, wav_blocks
+from sparx_agency.core.audio.hebrew_asr import FRAME, RATE, load_recognizer, transcribe, transcribe_command, utterances, wav_blocks
+from sparx_agency.core.audio.hebrew_translation import translate_timed
 
 
 def microphone_blocks(stop=None):
@@ -53,7 +55,10 @@ def main(argv=None):
     parser.add_argument("--device", choices=("auto", "cuda", "cpu"), default="auto")
     parser.add_argument("--one-instruction", action="store_true",
                         help="print only the first final English instruction and exit; fail if unavailable")
+    parser.add_argument("--caption-file", type=Path, help="write the two final texts as UTF-8 JSON (one-shot mode)")
     args = parser.parse_args(argv)
+    if args.caption_file and not args.one_instruction:
+        parser.error("--caption-file needs --one-instruction")
     model, vad = load_recognizer(args.device)
     if args.one_instruction:
         print("[voice] Replaying one command." if args.wav else "[voice] Speak one Hebrew command now, then pause.",
@@ -61,17 +66,24 @@ def main(argv=None):
     started = time.monotonic()  # Capture clock excludes model loading.
     with closing(wav_blocks(args.wav, started) if args.wav else microphone_blocks()) as source:
         for pcm in utterances(source, vad):
-            transcript = transcribe_command(model, pcm)
             if args.one_instruction:
-                mt = transcript.translation
+                hebrew = transcribe(model, pcm)
+                if not hebrew.strip():
+                    parser.exit(1, "[voice] No instruction: empty final.\n")
+                print(f"[HEBREW ASR]: {hebrew}", file=sys.stderr, flush=True)
+                mt = translate_timed(hebrew)
                 english = (mt.english or "").strip()
-                if not transcript.text.strip() or mt.error or not english:
+                if mt.error or not english:
                     parser.exit(1, f"[voice] No instruction: {mt.error or 'empty final'}.\n")
                 if re.search(r"[\u0590-\u05ff]", english) or not re.search(r"[A-Za-z]", english):
                     parser.exit(1, "[voice] No instruction: translation contains Hebrew or no English words.\n")
-                print(f"[voice] Hebrew final: {transcript.text!r}", file=sys.stderr)
+                print(f"[ENGLISH TRANSLATION]: {english}", file=sys.stderr, flush=True)
+                if args.caption_file:
+                    args.caption_file.write_text(json.dumps({"hebrew": hebrew, "english": english},
+                                                            ensure_ascii=False), encoding="utf-8")
                 print(english, flush=True)
                 return
+            transcript = transcribe_command(model, pcm)
             if transcript.text:
                 mt = transcript.translation
                 result = {"text": transcript.text, "english": mt.english,

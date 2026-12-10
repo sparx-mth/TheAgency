@@ -43,3 +43,15 @@ def test_launcher_refuses_before_side_effects(tmp_path):
     assert result.returncode != 0 and "voice run refused" in result.stderr
     assert not marker.exists()
 
+
+@pytest.mark.parametrize("stage,free,pids,owner,ok", [
+    ("laptop-cold", 7678, [], None, True), ("laptop-cold", 7100, [], None, False),
+    ("laptop-cold", 7678, [99], None, False), ("laptop-scene", 1410, [99], 99, True),
+    ("laptop-scene", 1000, [99], 99, False), ("laptop-scene", 1410, [], None, False),
+    ("laptop-live", 800, [99, 123], 99, False), ("laptop-live", 400, [99], 99, False),
+])
+def test_laptop_admission_is_not_an_override(monkeypatch, stage, free, pids, owner, ok):
+    monkeypatch.setattr(check, "_smi", lambda q, _: [[str(free)]] if "memory.free" in q
+                        else [[str(p)] for p in pids])
+    monkeypatch.setattr(Path, "read_text", lambda _: "MemAvailable: 21990000 kB\n")
+    assert (check._voice_budget(stage, owner) == 0) == ok

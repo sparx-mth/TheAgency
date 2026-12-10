@@ -956,6 +956,7 @@ class N1PolicyNode(Node):
             "instruction": instruction,
             "action": md.get("action"),
             "from_curve": bool(md.get("from_curve")),
+            "s1_backend": md.get("s1_backend"),
             "idle": bool(md.get("idle")),
             "curve_share_pct": share,
             "s1_ms": md.get("s1_ms"),

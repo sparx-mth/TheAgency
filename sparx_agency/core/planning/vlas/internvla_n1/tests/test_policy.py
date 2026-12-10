@@ -62,13 +62,14 @@ def test_step_falls_back_to_the_action_when_no_curve_is_returned():
     assert result.ok
     # a left turn bends the single step to the left (+y)
     assert result.trajectory[-1, 1] > 0.0
+    assert result.metadata['s1_backend'] is None
 
 
 def test_step_flies_the_continuous_trajectory_from_the_patched_server():
     # The trajectory-patched InternNav server returns the continuous curve inside
     # action[0]; the policy must prefer it over the discrete action.
     raw = {
-        "action": [{"action": [1], "ideal_flag": True,
+        "action": [{"action": [1], "ideal_flag": True, "s1_backend": "tensorrt",
                     "trajectory": [[0.0, 0.0], [0.25, 0.0], [0.5, 0.1], [0.75, 0.25]]}],
         "pixel_goal": None, "pixel_goal_step": -1,
     }
@@ -77,6 +78,7 @@ def test_step_flies_the_continuous_trajectory_from_the_patched_server():
     assert result.ok
     # a 4-point curve, not the 2-point action step — the continuous trajectory won
     assert result.trajectory.shape == (4, 3)
+    assert result.metadata['s1_backend'] == 'tensorrt'
 
 
 def test_step_stop_yields_a_not_ok_result_asking_to_stop():

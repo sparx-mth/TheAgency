@@ -141,7 +141,7 @@ def words(text):
     return "".join(c for c in unicodedata.normalize("NFD", text) if unicodedata.category(c)[0] not in "PM").split()
 
 
-def test_one_instruction_uses_first_final_only(monkeypatch, capsys):
+def test_one_instruction_uses_first_final_only(monkeypatch, capsys, tmp_path):
     from scripts import hebrew_asr as cli
 
     model = Mock()
@@ -155,10 +155,12 @@ def test_one_instruction_uses_first_final_only(monkeypatch, capsys):
         pytest.fail("capture continued after a complete instruction")
 
     monkeypatch.setattr(cli, "microphone_blocks", iter_blocks)
-    cli.main(["--one-instruction", "--device", "cpu"])
+    captions = tmp_path / "voice.json"
+    cli.main(["--one-instruction", "--device", "cpu", "--caption-file", str(captions)])
     captured = capsys.readouterr()
     assert captured.out == "Enter the nurses' room: door two.\n"
-    assert "final transcript" in captured.err
+    assert captured.err.index("[HEBREW ASR]: final transcript") < captured.err.index("[ENGLISH TRANSLATION]: Enter")
+    assert json.loads(captions.read_text()) == {"hebrew": "final transcript", "english": captured.out.strip()}
     translate.assert_called_once_with("final transcript")
     assert model.transcribe.call_args.kwargs["beam_size"] == 5
 

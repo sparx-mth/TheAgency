@@ -34,7 +34,9 @@ emission, including endpointing/queueing, excluding ASR model load). A miss reta
 the Hebrew, emits `english: null` and `translation_error`, and does not stop capture.
 
 For a one-shot consumer, add `--one-instruction --device cpu`. Stdout is **only
-the first final English text**; the Hebrew final and capture prompt go to stderr.
+the first final English text**. Stderr prints `[HEBREW ASR]:` immediately after
+decoding and `[ENGLISH TRANSLATION]:` after translation. Optional `--caption-file
+PATH` writes both successful finals as UTF-8 JSON for a recording, not the audio.
 Silence at EOF, an empty final or unavailable translation exits nonzero, not with
 a fallback command. Mic and `--wav` use the same path. The
 [Gazebo Hospital launcher](../../tasks/planning/sjtu_internvla_n1/README.md#hebrew-voice-hospital-workstation-smoke)

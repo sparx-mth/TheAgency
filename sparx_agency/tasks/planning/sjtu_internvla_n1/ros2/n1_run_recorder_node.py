@@ -83,6 +83,7 @@ from sparx_agency.core.planning.vlas.common.pixel_geometry import (
 from sparx_agency.tasks.planning.sjtu_internvla_n1.map_backdrop import (
     load_map_backdrop,
 )
+from sparx_agency.tasks.planning.sjtu_internvla_n1.demo_captions import caption_strip
 from sparx_agency.tasks.planning.sjtu_internvla_n1.recording import (
     CoverageOverlay,
     OverlayInfo,
@@ -138,6 +139,7 @@ class N1RunRecorderNode(Node):
         # nothing can play. A recorder that knows when it is finished closes its
         # own file.
         self.declare_parameter("record_seconds", 0.0)
+        self._preview = self.declare_parameter("preview", False).value
         self.declare_parameter("output", "")
         cfg = _load_config(self.get_parameter("config_file").value)
         self._cfg = cfg
@@ -163,6 +165,9 @@ class N1RunRecorderNode(Node):
 
         self._panel_w = int(rec.get("panel_width", 640))
         self._panel_h = int(rec.get("panel_height", 480))
+        caption_file = self.declare_parameter("caption_file", "").value
+        self._caption = caption_strip(caption_file, 2 * self._panel_w) if caption_file else None
+        video_height = self._panel_h + (len(self._caption) if self._caption is not None else 0)
         self._record_fps = float(rec.get("fps", 10.0))
         output = self.get_parameter("output").value or rec.get(
             "output", "/tmp/sjtu_n1/run.mp4")
@@ -198,7 +203,7 @@ class N1RunRecorderNode(Node):
 
         fourcc = cv2.VideoWriter_fourcc(*"mp4v")
         self._writer = cv2.VideoWriter(output, fourcc, self._record_fps,
-                                       (self._panel_w * 2, self._panel_h), True)
+                                       (self._panel_w * 2, video_height), True)
         if not self._writer.isOpened():
             raise RuntimeError("could not open VideoWriter at %s" % (output,))
         self._frames_written = 0
@@ -222,7 +227,7 @@ class N1RunRecorderNode(Node):
         self.create_timer(1.0 / max(1e-3, self._record_fps), self._record)
         self.get_logger().info(
             "recording drone camera + N1 route to %s (%dx%d @ %.0f fps)"
-            % (output, self._panel_w * 2, self._panel_h, self._record_fps))
+            % (output, self._panel_w * 2, video_height, self._record_fps))
 
     # ── coverage ─────────────────────────────────────────────────────
     def _build_coverage(self, backdrop, cfg):
@@ -262,7 +267,7 @@ class N1RunRecorderNode(Node):
         # numbers for one question, and the one on screen the wrong one. Read
         # only: the supervisor owns the file, this just starts where it is.
         state_file = self._cfg.get("supervisor", {}).get("state_file", "")
-        if state_file:
+        if state_file and not self._preview:
             if not os.path.isabs(state_file):
                 state_file = os.path.join(_REPO_ROOT, state_file)
             try:
@@ -425,7 +430,13 @@ class N1RunRecorderNode(Node):
         flat = None if pose is None else (pose[0], pose[1], pose[3])
         right = self._topdown.render(flat, committed, full, goal_world,
                                      self._coverage_overlay())
-        self._writer.write(compose(left, right))
+        panel = compose(left, right)
+        if self._caption is not None:
+            panel = np.vstack((panel, self._caption))
+        self._writer.write(panel)
+        if self._preview:
+            cv2.imshow("Hospital | drone camera and N1 trajectory", panel)
+            cv2.waitKey(1)
         self._frames_written += 1
 
     def _reproject_goal(self, info, goal_world, pose):
@@ -472,6 +483,8 @@ class N1RunRecorderNode(Node):
             return
         self._writer = None
         writer.release()
+        if self._preview and self._frames_written:
+            cv2.destroyAllWindows()
         self.get_logger().info(
             "wrote %d frames to %s" % (self._frames_written, self._output))
         # The run's headline, on every exit path the video takes -- the shell's

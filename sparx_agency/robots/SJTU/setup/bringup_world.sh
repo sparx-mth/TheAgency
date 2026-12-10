@@ -40,6 +40,7 @@ WORLD_REPOS=(
 )
 
 USE_GUI="false"
+INTEL_RENDER="false"
 SKIP_BUILD="false"
 CONTAINER_NAME=""
 WORLD_NAME=""
@@ -53,6 +54,7 @@ Usage: bringup_world.sh [options] <world>
 
 Options:
   --gui             also run gzclient, to watch the simulation
+  --intel-render    expose only the Intel render node (no privileged container or NVIDIA runtime)
   --headless        gzserver only (default). Still REQUIRES a working \$DISPLAY --
                     see the note below; headless here means "no viewer", not
                     "no X".
@@ -102,6 +104,7 @@ EOF
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --gui) USE_GUI="true"; shift ;;
+    --intel-render) INTEL_RENDER="true"; shift ;;
     --headless) USE_GUI="false"; shift ;;
     --domain) ROS_DOMAIN_ID="${2:?--domain needs a value}"; export ROS_DOMAIN_ID; shift 2 ;;
     --rmw) RMW_CHOICE="${2:?--rmw needs a value}"; shift 2 ;;
@@ -230,8 +233,15 @@ fi
 
 # Let the container's root talk to the host X server, and take it back on exit
 # however the script ends.
-xhost +local:docker >/dev/null 2>&1 || true
-trap 'xhost -local:docker >/dev/null 2>&1 || true' EXIT
+X_AUTH=()
+if [[ "$INTEL_RENDER" == true ]]; then
+  cookie="${XAUTHORITY:-$HOME/.Xauthority}"
+  [[ -r "$cookie" ]] || { echo "No readable XAUTHORITY for the Intel GUI" >&2; exit 1; }
+  X_AUTH=(-v "$cookie:/tmp/sjtu.xauth:ro" -e XAUTHORITY=/tmp/sjtu.xauth)
+else
+  xhost +local:docker >/dev/null 2>&1 || true
+  trap 'xhost -local:docker >/dev/null 2>&1 || true' EXIT
+fi
 
 # Allocate a TTY only when there is one to allocate. `docker run -it` from a
 # script with a redirected stdin -- a soak loop, a CI job, a `nohup ... &` --
@@ -258,8 +268,22 @@ fi
 # running). The physics never touched the GPU in the first place -- Gazebo
 # Classic has no GPU physics -- so this only moves the rendering.
 GPU_ARGS=()
+PRIVILEGE=(--privileged)
 RENDER_ENV=(-e LIBGL_ALWAYS_SOFTWARE=1 -e GALLIUM_DRIVER=llvmpipe -e MESA_LOADER_DRIVER_OVERRIDE=llvmpipe)
-if [[ "${SJTU_SIM_GPU:-0}" == "1" ]]; then
+if [[ "$INTEL_RENDER" == true ]]; then
+  [[ "${SJTU_SIM_GPU:-0}" == 0 ]] || { echo "Cannot share the NVIDIA device with N1" >&2; exit 1; }
+  render=""
+  for sysdev in /sys/class/drm/renderD*; do
+    if [[ -r "$sysdev/device/vendor" && "$(cat "$sysdev/device/vendor")" == 0x8086 ]]; then
+      render="/dev/dri/${sysdev##*/}"
+      break
+    fi
+  done
+  [[ -c "$render" ]] || { echo "No Intel render node: refusing the laptop GUI" >&2; exit 1; }
+  PRIVILEGE=()
+  GPU_ARGS=(--runtime=runc --device="$render" --memory=8g --memory-swap=8g)
+  RENDER_ENV=(-e NVIDIA_VISIBLE_DEVICES=void -e __GLX_VENDOR_LIBRARY_NAME=mesa -e MESA_LOADER_DRIVER_OVERRIDE=iris)
+elif [[ "${SJTU_SIM_GPU:-0}" == "1" ]]; then
   GPU_ARGS=(--gpus all)
   RENDER_ENV=()
   echo "[sjtu/bringup] SJTU_SIM_GPU=1: the simulator is taking the GPU." >&2
@@ -271,7 +295,7 @@ fi
 docker run "${TTY_ARGS[@]}" --rm \
   "${GPU_ARGS[@]}" \
   "${RENDER_ENV[@]}" \
-  --privileged \
+    "${PRIVILEGE[@]}" "${X_AUTH[@]}" -e INTEL_RENDER="$INTEL_RENDER" \
   --net=host \
   --ipc=host \
   -v /dev/shm:/dev/shm \
@@ -294,6 +318,13 @@ docker run "${TTY_ARGS[@]}" --rm \
   "${IMAGE}" \
   bash -c '
     set -eo pipefail
+    if [[ "$INTEL_RENDER" == true ]]; then
+      renderer=$(glxinfo -B | grep "OpenGL renderer string:")
+      echo "[sjtu/bringup] $renderer"
+      [[ "$renderer" == *Intel* && ! -e /dev/nvidia0 && ! -e /dev/nvidiactl ]] || {
+        echo "Intel hardware rendering not verified; refusing Gazebo" >&2; exit 1;
+      }
+    fi
     source /opt/ros/humble/setup.bash
 
     # An empty CYCLONEDDS_URI is not the same as an unset one: CycloneDDS reads

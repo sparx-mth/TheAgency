@@ -1,6 +1,6 @@
 # InternVLA-N1 (InternNav)
 
-Two things live here:
+Three things live here:
 
 - **`ros2/`** — the ROS2 bridge below, connecting camera topics to the
   InternVLA-N1 model server.
@@ -10,6 +10,11 @@ Two things live here:
   System 2 is deliberately *not* converted, and what the whole-pipeline
   arithmetic looks like on an 8 GB card. The deployment runtime is
   `core/planning/vlas/internvla_n1/trt/`.
+- **`serve/laptop.py`** — opt-in, single-agent loopback server using the patched
+  external InternNav checkout, NF4 S2 and the selected local S1 engines. It
+  never installs or overwrites files in that checkout. Start it through the
+  [Hospital laptop demo](../../sjtu_internvla_n1/README.md#record-the-laptop-demo),
+  not alongside another serving process.
 
 ## ROS2 Bridge
 

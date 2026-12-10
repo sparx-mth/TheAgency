@@ -62,6 +62,8 @@ def generate_launch_description():
         DeclareLaunchArgument(
             "record", default_value="false",
             description="Also start the run recorder (camera + route + FPS -> MP4)."),
+        DeclareLaunchArgument("preview", default_value="false", description="Show the recorder's live route panel."),
+        DeclareLaunchArgument("caption_file", default_value="", description="Optional JSON of the speech finals."),
         DeclareLaunchArgument(
             "record_output", default_value="/tmp/sjtu_n1/run.mp4",
             description="MP4 path the recorder writes when record:=true."),
@@ -101,8 +103,11 @@ def generate_launch_description():
             cmd=["python3", "-m", _RECORDER_MODULE,
                  "--ros-args", "-p", ["config_file:=", config],
                  "-p", ["output:=", record_output],
+                 "-p", ["preview:=", LaunchConfiguration("preview")],
+                 "-p", ["caption_file:='", LaunchConfiguration("caption_file"), "'"],
                  "-p", ["record_seconds:=", record_seconds]],
-            name="n1_run_recorder_node", output="screen", additional_env=env,
+            name="n1_run_recorder_node", output="screen",
+            additional_env=dict(env, LIBGL_ALWAYS_SOFTWARE="1", __GLX_VENDOR_LIBRARY_NAME="mesa"),
             on_exit=Shutdown()),
         ExecuteProcess(
             condition=IfCondition(supervise),

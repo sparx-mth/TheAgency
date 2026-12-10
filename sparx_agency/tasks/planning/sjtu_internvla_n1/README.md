@@ -23,6 +23,9 @@ this 32-thread box, with the card reading 13 MiB before the server starts.
 `SJTU_SIM_GPU=1` gives the simulator the card back, for a machine with a second
 GPU or no VLA resident. Do not set it on this one.
 
+The opt-in [laptop demo](#record-the-laptop-demo) uses the **Intel iGPU**, not
+the NVIDIA card, for Gazebo's GUI and camera rendering. It does not change the default.
+
 ## The chain
 
 ```
@@ -607,6 +610,73 @@ not vendor the simulator or the model server:
   at `127.0.0.1:8087`; start it yourself (conda env `internnav`) or hand the
   script `N1_SERVER_CMD='<command>'` to start it. `~/GIT/InternNav` is not assumed.
 
+### Record the laptop demo
+
+From the repo root, on the prepared RTX 5070 Laptop + Intel UHD machine:
+
+```bash
+bash sparx_agency/tasks/planning/sjtu_internvla_n1/scripts/run_sjtu_n1.sh --demo-laptop
+```
+
+Start your desktop screen recorder **with microphone audio** before that command.
+Speak once after the prompt, then pause. Keep the terminal, the Gazebo Classic
+window and the **Hospital | drone camera and N1 trajectory** panel in the capture.
+The terminal shows `[HEBREW ASR]:` as soon as the final is decoded, then
+`[ENGLISH TRANSLATION]:`. The CPU audio process exits before loading the VLA.
+Takeoff is confirmed before sending the translated instruction. Each new decision
+prints `[SLOW HEAD -> FAST HEAD]:`: only a real TensorRT call with a continuous
+curve gets the `S1 (TRT)` caption. Turns, look-down and STOP can be legitimate
+Slow-Head-only decisions; neither motion nor room entry is scripted.
+The initial pose is the surveyed `office_door` approach, facing the opening;
+`SJTU_DRONE_SPAWN` may override it. No map-derived route is sent to either head.
+
+Gazebo's yellow line and green endpoint show the **current committed route**, using
+GUI-only markers (no collisions, nothing added to the model's sensor images).
+The separate camera/map preview shows the pixel goal, committed route and track
+even when the building occludes the drone in the external view. It keeps both final
+captions on screen using the native ROS Python's Pillow, libraqm and DejaVu Sans.
+Default duration
+is 90 s; `RECORD_SECONDS=120` changes it. Append a mono 16 kHz PCM16 WAV path to
+replay instead of using the mic. The printed run directory (under `~/Videos/TheAgency`
+by default) contains `run.mp4` (camera, route and bilingual captions, **no microphone
+audio**), `voice.json`, the bag and `memory.log`. Ctrl-C or a
+completed timed run lands the simulated aircraft and releases the owned server and GUI.
+
+This is **not a switch to waive the workstation guard**:
+
+* Only a cold, local, loopback NF4 server, three selected compatible S1 plans and
+  a separate Intel render node are allowed. The GUI container is unprivileged,
+  capped at 8 GiB RAM and checks `glxinfo -B` before Gazebo opens. Neither
+  `N1_SERVER_CMD`, `SKIP_GPU_CHECK=1` nor `SJTU_SIM_GPU=1` is supported here.
+* The dedicated [serving adapter](../vlas/internvla_n1/serve/laptop.py) removes the
+  superseded Torch S1 modules, keeps S2's learned latent queries, and moves just
+  the **untied input-token lookup** (~1.02 GiB) to CPU. The vision/language
+  transformer, decoder and logits stay on the RTX. No smaller model, shorter
+  flight history or reduced denoising step count is substituted.
+* Admission: 7,400 MiB free VRAM, no compute clients and 18 GiB available RAM
+  before and after voice capture. With Torch's allocator capped, a real S2 prefill
+  and latent generation over full history plus a look-down frame exercise all three
+  S1 engines **before Gazebo**. On this laptop that test left 1,410 MiB free.
+  Require at least 1,024 MiB free and 12 GiB available RAM after warmup. During
+  bring-up/flight the watchdog checks only the owned compute PID is present and
+  at least 512 MiB VRAM / 4 GiB RAM remain. These are safeguards, not a guarantee
+  against unrelated workloads. Do not run Ollama inference, CUDA apps, or NVIDIA
+  screen encoding alongside the demo. Use Intel or software video encoding.
+* Uses the same local checkpoints/audio bundles as the workstation instructions.
+  `N1_PYTHON`, `INTERNNAV_HOME`, `N1_ENGINE_DIR`, `VOICE_PYTHON`, `SJTU_PROJECT_DIR`
+  and `DISPLAY` can point at their staged equivalents. Missing assets or an
+  unsupported renderer are errors, never grounds to retry on the shared RTX.
+
+**Verified on this laptop (2026-12-10, 90 s replay):** the spoken command translated
+to “Enter the hospital room.” SJTU reported airborne at 1.20 m. After discrete
+turns and a look-down, N1 reported pixel `[125, 367]` and a real TRT **33-point,
+2.45 m plan**. The bag shows **1.12 m horizontal displacement** after that commit
+and a peak commanded horizontal speed of 0.30 m/s; this does not establish room
+entry. `gz marker -l` confirmed the line and endpoint. The 1280×548 captioned MP4
+decoded through its final frames. The watchdog sampled at least **1,334 MiB free
+on the RTX and 16,767 MiB available host RAM**. These measurements do not include
+an external desktop recorder. No accuracy or FPS improvement is claimed.
+
 ### Hebrew voice: Hospital workstation smoke
 
 `VOICE_INPUT=mic` or `VOICE_INPUT=/path/to/command.wav` replaces the typed order
@@ -626,7 +696,7 @@ Only N1 and its existing depth-braked follower produce routes and velocities.
 Supervisor and typed orders are mutually exclusive with voice. This is not a
 continuous cockpit mic or an emergency-stop interface.
 
-**8 GB laptop: no live run.** Inspection on 2026-12-10: RTX 5070 Laptop (SM120),
+**8 GB laptop: no live run under this workstation profile.** Inspection on 2026-12-10: RTX 5070 Laptop (SM120),
 8,151 MiB total, 95 MiB used, **7,614 MiB free** via `nvidia-smi` (free excludes
 driver reservations), no compute clients; `/proc/meminfo` reported **21.9 GiB
 available / 30.9 GiB total**. The disk inventory is not a runtime measurement:
@@ -640,9 +710,9 @@ available / 30.9 GiB total**. The disk inventory is not a runtime measurement:
 The three **Fast Head plans are local**, selected by `selected.json` under
 `../vlas/internvla_n1/trt/engines/nvidiageforcertx_sm120/` (230.4 MiB total;
 vision FP16, condition FP32, denoise FP16; sidecars: RTX 5070 Laptop, TRT
-11.1.0.106). **The flight server does not select these engines.** It uses Torch
-S1 `generate_traj` and an autoregressive NF4 S2; there is no missing S2 plan to
-download or S1 TRT launch flag to set. For conversion/target-specific builds see
+11.1.0.106). The **ordinary workstation server** uses Torch S1 `generate_traj`
+and an autoregressive NF4 S2; the dedicated laptop server instead selects these
+S1 engines. There is no missing S2 plan to download. For target-specific builds see
 the [S1 adapter and runbook](../vlas/internvla_n1/trt/README.md) and
 [numpy TRT runtime](../../../core/planning/vlas/internvla_n1/trt/README.md).
 Do not copy laptop plans to a different GPU/TRT build. Audio has its own process
