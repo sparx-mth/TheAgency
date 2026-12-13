@@ -23,6 +23,8 @@ future-you, not for a commit log.
 
 ### Added (2026-12-08, selectable ASCENT perception and closing)
 - MP3D `--preset ascent` uses the full ASCENT caption, D-FINE/GroundingDINO, MobileSAM and persistent cloud stopping with the existing frontier VLM; `ascent-legacy-closing` isolates the closing on identical perception. Both leave RPT* exploration unchanged. [Preset details](sparx_agency/tasks/planning/objnav_benchmark_runtime/presets/README.md#ascent-and-ascent-legacy-closing).
+### Added (2026-12-08, completed ZSON validation)
+- [Final four-model comparison](docs/progress/entries/054-zson-weekend-validation.md#final-verified-results) includes full-split SR and SPL for MP3D and HM3D with ground-truth perception, plus a portable score table covering all 16,780 episodes.
 
 ### Changed (2026-12-06, the ground-truth on-object filter is the oracle's alone)
 - `GroundTruthSegmenter` refuses any detector but `GroundTruthDetector` (`TypeError`). Ground-truth masks, including the filter's on-box pixels, can no longer follow YOLO-World or Grounding DINO boxes; before, such a pairing failed only later, on a missing attribute.
