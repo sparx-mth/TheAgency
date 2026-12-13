@@ -1201,12 +1201,15 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
                     flush=True,
                 )
                 pre_vram_used = hw_after_services.vram_used_mib
+                # Resume may select a different batch; never reuse its predecessor's frozen run.json.
+                cal_hash = hashlib.sha256(",".join(cal_eps).encode("utf-8")).hexdigest()[:8]
+                cal_tag = f"{first_scene}_calibration_5ep_{cal_hash}"
                 cal_res = _run_mp3d_chunk(
                     block_name=cal_block,
                     scene_id=first_scene,
-                    chunk_tag="calibration_5ep",
+                    chunk_tag=cal_tag,
                     episode_ids=cal_eps,
-                    worker_dir=run_dir / cal_block / "workers" / "calibration_5ep",
+                    worker_dir=run_dir / cal_block / "workers" / cal_tag,
                     hab_py=hab_py,
                     episodes_dir=episodes_dir,
                     scenes_dir=scenes_dir,

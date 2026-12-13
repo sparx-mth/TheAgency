@@ -24,17 +24,22 @@ cd "$REPO_ROOT"
 for var in $(env | awk -F= '/^(ROS_|AMENT_|COLCON_|RMW_)/ {print $1}'); do
   unset "$var"
 done
+# Sourced ROS setups also inject Python packages and pytest plugins through PYTHONPATH.
+export PYTHONPATH="$REPO_ROOT"
 
 say() { printf '[ablation %s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 
 # 1. Detect or create isolated Python virtual environment (.venv_ablation) for orchestration & analysis.
 VENV_DIR="${ABLATION_VENV:-$REPO_ROOT/.venv_ablation}"
 ORCH_PY="${ABLATION_PYTHON:-}"
+# Include eager exploration/topology imports used by isolation checks and dry runs.
+ORCH_DEPS=(numpy scipy opencv-python-headless PyYAML networkx scikit-image requests pytest)
+ORCH_IMPORTS='import numpy, scipy, cv2, yaml, networkx, skimage, requests'
 
 if [[ -z "$ORCH_PY" ]]; then
   if [[ -x "$VENV_DIR/bin/python" ]]; then
     ORCH_PY="$VENV_DIR/bin/python"
-  elif [[ -x "$REPO_ROOT/.venv/bin/python" ]] && "$REPO_ROOT/.venv/bin/python" -c "import numpy, scipy, cv2" >/dev/null 2>&1; then
+  elif [[ -x "$REPO_ROOT/.venv/bin/python" ]] && "$REPO_ROOT/.venv/bin/python" -c "$ORCH_IMPORTS" >/dev/null 2>&1; then
     ORCH_PY="$REPO_ROOT/.venv/bin/python"
   else
     BASE_PY="$(command -v python3 || command -v python)"
@@ -43,17 +48,17 @@ if [[ -z "$ORCH_PY" ]]; then
     "$BASE_PY" -m venv "$VENV_DIR"
     ORCH_PY="$VENV_DIR/bin/python"
     "$ORCH_PY" -m pip install --upgrade pip >/dev/null
-    "$ORCH_PY" -m pip install numpy scipy opencv-python-headless pytest
+    "$ORCH_PY" -m pip install "${ORCH_DEPS[@]}"
   fi
 fi
 
 # Verify required lightweight orchestration/analysis packages are importable.
-if ! "$ORCH_PY" -c "import numpy, scipy, cv2" >/dev/null 2>&1; then
+if ! "$ORCH_PY" -c "$ORCH_IMPORTS" >/dev/null 2>&1; then
   if [[ "$ORCH_PY" == "$VENV_DIR/bin/python" ]]; then
     say "Installing missing dependencies into $VENV_DIR"
-    "$ORCH_PY" -m pip install numpy scipy opencv-python-headless pytest
+    "$ORCH_PY" -m pip install "${ORCH_DEPS[@]}"
   else
-    echo "ERROR: $ORCH_PY is missing numpy/scipy/cv2; unset ABLATION_PYTHON to auto-create $VENV_DIR" >&2
+    echo "ERROR: $ORCH_PY is missing an orchestration dependency (${ORCH_DEPS[*]}); unset ABLATION_PYTHON to auto-create $VENV_DIR" >&2
     exit 1
   fi
 fi
@@ -102,7 +107,6 @@ else
 fi
 
 # 3. Execute the 8-variant (baseline + 7 blocks) locked 500-episode ablation runner.
-export PYTHONPATH="$REPO_ROOT${PYTHONPATH:+:$PYTHONPATH}"
 "$ORCH_PY" -u "$REPO_ROOT/scripts/run_clustering_ablation.py" "$@"
 
 # 4. Run standalone comparative analysis script to guarantee FINAL_COMPARISON_REPORT.md is fresh.

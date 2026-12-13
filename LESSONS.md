@@ -11,6 +11,37 @@ Format per entry:
 
 ---
 
+## 2026-12-10 — Calibration needs the same selection identity as normal worker chunks
+
+**Symptom:** a regression test that interrupts calibration after one or five
+durable episodes exposes reuse of the previous batch's frozen selection on resume.
+**Root cause:** the ablation runner selects the next five unfinished episodes but
+used the constant `workers/calibration_5ep` directory. The worker's evaluator
+freezes `selected_episode_ids`, and `MetricsLogger` requires matching configuration
+on `--resume`. **Fix:** include the scene and episode-selection hash in the
+calibration directory/tag, as normal worker chunks already do. Keep the aggregate
+checkpoint, and never waive the frozen selection check or delete completed rows
+to make a different batch fit an old directory.
+
+## 2026-12-10 — A lightweight ablation launcher still imports package initializers
+
+**Symptom:** the fresh clustering ablation environment passed its NumPy/SciPy/OpenCV
+check but crashed before startup on `No module named 'yaml'`. After PyYAML was
+installed, clean-environment isolation tests also exposed missing NetworkX,
+scikit-image, and Requests. Tests in the existing project environment initially
+loaded a ROS pytest plugin and failed on its unrelated `lark` dependency.
+
+**Root cause:** importing `exploration.frontier_partitions` initializes
+`exploration.region_map`; running the baseline/isolation path initializes the
+topology package, including watershed and the HTTP client. Clearing `ROS_*` and
+`AMENT_*` alone leaves ROS packages visible through inherited `PYTHONPATH`.
+
+**Fix:** provision and import-check the complete CPU dependency set, replace
+`PYTHONPATH` with the checkout before provisioning, and run tests in the isolated
+environment (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` avoids unrelated installed plugins).
+The 33 isolation checks plus two launcher regressions pass there. Do not patch
+core algorithms or install ROS dependencies to repair a ROS-free benchmark launch.
+
 ## 2026-12-08 — A measure of "two clusters about the same place" that counted every cut as a duplicate
 
 **Symptom:** the first survey of the local frontier partitions called 57 % of the clusters of the rule that is now `opening_view` redundant against 23 % of the baseline's nodes, the opposite of what joining flanks was for. **Cause:** "what a cluster is about" was the unknown grown a metre behind its cells *every way*. That reaches a metre along the wall as well as through it, so two neighbours cut from one straight boundary shared a metre at each end, and the share grew as clusters shrank: the measure followed the cluster's size, not what it looked at. **Fix:** read it along each cell's facing, one ray a cell and no spread (`frontier_partition_measures.looked_into`); neighbours along a wall then share nothing and the two flanks of a shadow share everything. Measured that way the baseline is at 7 % and that rule at 10 %. Check a new measure first on a case whose answer is known -- a straight wall cut in two must read zero -- before reading a table of it. Don't take a proxy that moves with cluster size alone as evidence about a rule that changes cluster size. And note what the corrected number says: on these maps redundancy was never the large problem it looked like on one of them.
