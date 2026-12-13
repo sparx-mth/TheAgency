@@ -57,8 +57,13 @@ def generate_launch_description():
             "config_file", default_value=str(_DEFAULT_CONFIG),
             description="SJTU/InternVLA-N1 binding YAML both nodes read."),
         DeclareLaunchArgument(
+            "wait_for_instruction", default_value="false",
+            description="Do not request a route until an instruction arrives on the topic."),
+        DeclareLaunchArgument(
             "record", default_value="false",
             description="Also start the run recorder (camera + route + FPS -> MP4)."),
+        DeclareLaunchArgument("preview", default_value="false", description="Show the recorder's live route panel."),
+        DeclareLaunchArgument("caption_file", default_value="", description="Optional JSON of the speech finals."),
         DeclareLaunchArgument(
             "record_output", default_value="/tmp/sjtu_n1/run.mp4",
             description="MP4 path the recorder writes when record:=true."),
@@ -84,7 +89,8 @@ def generate_launch_description():
         # produces a full rosbag and no video at all.
         ExecuteProcess(
             cmd=["python3", "-m", _POLICY_MODULE,
-                 "--ros-args", "-p", ["config_file:=", config]],
+                 "--ros-args", "-p", ["config_file:=", config],
+                 "-p", ["wait_for_instruction:=", LaunchConfiguration("wait_for_instruction")]],
             name="n1_policy_node", output="screen", additional_env=env,
             on_exit=Shutdown()),
         ExecuteProcess(
@@ -97,8 +103,11 @@ def generate_launch_description():
             cmd=["python3", "-m", _RECORDER_MODULE,
                  "--ros-args", "-p", ["config_file:=", config],
                  "-p", ["output:=", record_output],
+                 "-p", ["preview:=", LaunchConfiguration("preview")],
+                 "-p", ["caption_file:='", LaunchConfiguration("caption_file"), "'"],
                  "-p", ["record_seconds:=", record_seconds]],
-            name="n1_run_recorder_node", output="screen", additional_env=env,
+            name="n1_run_recorder_node", output="screen",
+            additional_env=dict(env, LIBGL_ALWAYS_SOFTWARE="1", __GLX_VENDOR_LIBRARY_NAME="mesa"),
             on_exit=Shutdown()),
         ExecuteProcess(
             condition=IfCondition(supervise),

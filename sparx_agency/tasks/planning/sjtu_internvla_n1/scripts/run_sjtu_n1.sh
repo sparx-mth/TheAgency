@@ -4,6 +4,8 @@
 #
 #   ./run_sjtu_n1.sh [world] [instruction]
 #   ./run_sjtu_n1.sh no_roof_small_warehouse "go to the far shelf and stop"
+#   VOICE_INPUT=mic ./run_sjtu_n1.sh hospital     # or VOICE_INPUT=/path/to/command.wav
+#   ./run_sjtu_n1.sh --demo-laptop [command.wav]  # microphone if no WAV, Intel GUI + RTX NF4/TRT
 #
 # The whole point of this deployment: EVERYTHING runs on the CPU except the
 # InternVLA-N1 model server, which owns the GPU (~8 GB) alone. This script
@@ -30,6 +32,16 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
 say() { echo "[sjtu_n1] $*"; }
 die() { echo "[sjtu_n1] ERROR: $*" >&2; exit 1; }
 
+DEMO_LAPTOP=false
+COLD_BUDGET=cold
+if [[ "${1:-}" == --demo-laptop ]]; then
+    shift
+    (( $# <= 1 )) || die "usage: $0 --demo-laptop [command.wav]"
+    source "${SCRIPT_DIR}/laptop_demo.sh"
+    demo_configure
+    DEMO_LAPTOP=true COLD_BUDGET=laptop-cold VOICE_INPUT="${1:-${VOICE_INPUT:-mic}}"
+    set -- hospital
+fi
 WORLD="${1:-no_roof_small_warehouse}"
 # Falls through to the binding YAML's `default_instruction` when neither the
 # command line nor $INSTRUCTION names one, rather than inventing a warehouse
@@ -130,6 +142,44 @@ unset _var _val
 
 say "domain ${ROS_DOMAIN_ID}  rmw ${RMW_IMPLEMENTATION}  display ${DISPLAY}"
 
+# A single final, on the ground, in the audio venv (not ROS's numpy/cv_bridge
+# interpreter). Release both CT2 models before starting the scene. Nothing
+# typed, supervised or from the binding YAML may race this instruction.
+VOICE_INPUT="${VOICE_INPUT:-}"
+WAIT_FOR_INSTRUCTION=false
+caption_args=()
+if [[ -n "${VOICE_INPUT}" ]]; then
+    WORLD="${1:-hospital}"
+    [[ "${WORLD%.world}" == hospital ]] || die "voice mode targets the SJTU hospital world"
+    [[ -z "${INSTRUCTION}" && "${SUPERVISE}" == 0 ]] || die "voice input conflicts with a typed instruction or SUPERVISE"
+    [[ "${SJTU_SIM_GPU:-0}" == 0 && "${SKIP_GPU_CHECK:-0}" == 0 ]] || die "voice mode requires CPU rendering and GPU preflight"
+    python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget "$COLD_BUDGET" || die "voice run refused before simulator startup"
+    [[ "$DEMO_LAPTOP" == true || -n "${N1_SERVER_CMD:-}" ]] || die "voice mode needs N1_SERVER_CMD for a fresh local NF4 server (see runbook)"
+    # cv_bridge is built for the distro's numpy ABI. Venv audio dependencies
+    # must not shadow it in `ros2 launch`'s `python3 -m` children.
+    export PATH="/opt/ros/${ROS_DISTRO}/bin:/usr/bin:${PATH}"
+    VOICE_PYTHON="${VOICE_PYTHON:-${REPO_ROOT}/.venv/bin/python}"
+    [[ -x "${VOICE_PYTHON}" ]] || die "point VOICE_PYTHON at the offline Hebrew ASR interpreter"
+    audio_args=(--one-instruction --device cpu)
+    if [[ "$DEMO_LAPTOP" == true ]]; then
+        local_caption="${LOG_DIR}/voice.json"
+        audio_args+=(--caption-file "$local_caption")
+        caption_args+=(caption_file:="$local_caption")
+    fi
+    if [[ "${VOICE_INPUT}" != mic ]]; then
+        [[ -r "${VOICE_INPUT}" && -f "${VOICE_INPUT}" ]] || die "unreadable voice WAV: ${VOICE_INPUT}"
+        audio_args+=(--wav "${VOICE_INPUT}")
+    fi
+    INSTRUCTION="$(CUDA_VISIBLE_DEVICES='' HF_HUB_OFFLINE=1 PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}" \
+        timeout --kill-after=5 120 "${VOICE_PYTHON}" -m scripts.hebrew_asr "${audio_args[@]}")" \
+        || die "no usable final voice instruction (or capture timed out); not starting Gazebo"
+    [[ -n "${INSTRUCTION//[[:space:]]/}" ]] || die "empty final voice instruction"
+    WAIT_FOR_INSTRUCTION=true
+    say "voice goal: ${INSTRUCTION}"
+    # Capture may have taken two minutes; the first snapshot is no longer current.
+    python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget "$COLD_BUDGET" || die "headroom changed during capture"
+fi
+
 # A follower left over from an earlier run is the worst possible starting state:
 # two publishers on `/simple_drone/cmd_vel`, each convinced it is flying the
 # aircraft, and every result after that is noise. Refuse rather than join in.
@@ -173,6 +223,9 @@ n1_healthy() {
     return 1
 }
 if n1_healthy; then
+    # An open port doesn't tell us whether the server will try a 16.77 GB BF16
+    # load on /init. Only the server we start below inherits the NF4 budget.
+    [[ -z "${VOICE_INPUT}" ]] || die "stop the existing N1 server before a cold voice smoke; its precision is unknown"
     say "InternVLA-N1 server already healthy at ${N1_HOST}:${N1_PORT}; leaving the card to it"
 elif [[ "${SKIP_GPU_CHECK:-0}" != "1" ]]; then
     say "checking the GPU is empty (N1 needs the whole card)..."
@@ -189,27 +242,40 @@ sim_up() { docker ps --filter 'name=^/sjtu_drone_' --format '{{.Names}}' 2>/dev/
 # plugin take tens of seconds after that, and handing an empty graph to
 # ensure_flying makes a healthy world look like a capsized aircraft.
 world_ready() { grep -qa "drone plugin finished loading" "${LOG_DIR}/gazebo.log" 2>/dev/null; }
-if sim_up; then
-    say "SJTU sim already running: $(docker ps --filter 'name=^/sjtu_drone_' --format '{{.Names}}' | head -n1)"
-elif [[ "${START_SIM:-1}" == "1" ]]; then
-    [[ -d "${SJTU_PROJECT_DIR}" ]] || die "SJTU_PROJECT_DIR=${SJTU_PROJECT_DIR} not found. Point it at the sim checkout."
-    say "bringing up Gazebo world '${WORLD}' on the CPU (log: ${LOG_DIR}/gazebo.log)..."
-    nohup bash "${REPO_ROOT}/sparx_agency/robots/SJTU/setup/bringup_world.sh" \
-        --skip-build --domain "${ROS_DOMAIN_ID}" --rmw "${SIM_RMW}" "${WORLD}" \
-        > "${LOG_DIR}/gazebo.log" 2>&1 &
-    say "waiting for the world to publish (odom + camera)..."
-    for _ in $(seq 1 90); do world_ready && break; sleep 2; done
-    world_ready || die "the SJTU sim did not come up. See ${LOG_DIR}/gazebo.log"
-    sleep 5
-else
-    die "no SJTU sim running and START_SIM=0. Bring it up first: bringup_world.sh ${WORLD}"
-fi
+start_world() {
+    local options=() render=CPU
+    if [[ "$DEMO_LAPTOP" == true ]]; then options=(--gui --intel-render --name "$DEMO_CONTAINER"); render='Intel GPU'; fi
+    if sim_up; then
+        [[ -z "${VOICE_INPUT}" ]] || die "voice smoke needs a fresh CPU Hospital world; stop the previous SJTU sim first"
+        say "SJTU sim already running: $(docker ps --filter 'name=^/sjtu_drone_' --format '{{.Names}}' | head -n1)"
+    elif [[ "${START_SIM:-1}" == "1" ]]; then
+        [[ -d "${SJTU_PROJECT_DIR}" ]] || die "SJTU_PROJECT_DIR=${SJTU_PROJECT_DIR} not found. Point it at the sim checkout."
+        say "bringing up Gazebo world '${WORLD}' on the ${render} (log: ${LOG_DIR}/gazebo.log)..."
+        nohup bash "${REPO_ROOT}/sparx_agency/robots/SJTU/setup/bringup_world.sh" \
+            "${options[@]}" --skip-build --domain "${ROS_DOMAIN_ID}" --rmw "${SIM_RMW}" "${WORLD}" \
+            > "${LOG_DIR}/gazebo.log" 2>&1 &
+        local world_pid=$!
+        if [[ "$DEMO_LAPTOP" == true ]]; then DEMO_WORLD_PID=$world_pid; fi
+        say "waiting for the world to publish (odom + camera)..."
+        for _ in $(seq 1 90); do world_ready && break; kill -0 "$world_pid" 2>/dev/null || break; sleep 2; done
+        world_ready || die "the SJTU sim did not come up. See ${LOG_DIR}/gazebo.log"
+        sleep 5
+    else
+        die "no SJTU sim running and START_SIM=0. Bring it up first: bringup_world.sh ${WORLD}"
+    fi
+}
+# For a voice run, verify the serving weights via agent init BEFORE Gazebo.
+if [[ -z "${VOICE_INPUT}" ]]; then start_world; fi
 
 # ── 3. InternVLA-N1 model server on the GPU ───────────────────────────────
 if n1_healthy; then
+    [[ -z "${VOICE_INPUT}" ]] || die "another N1 server started; not using it for the cold voice smoke"
     say "InternVLA-N1 server healthy at ${N1_HOST}:${N1_PORT}"
+elif [[ "$DEMO_LAPTOP" == true ]]; then
+    demo_start_server
 elif [[ -n "${N1_SERVER_CMD:-}" ]]; then
     say "starting the InternVLA-N1 server: ${N1_SERVER_CMD} (log: ${LOG_DIR}/n1_server.log)"
+    if [[ -n "${VOICE_INPUT}" ]]; then export INTERNVLA_N1_4BIT=1 CUDA_VISIBLE_DEVICES=0 HF_HUB_OFFLINE=1; fi
     nohup bash -lc "${N1_SERVER_CMD}" > "${LOG_DIR}/n1_server.log" 2>&1 &
 else
     say "InternVLA-N1 server is not up at ${N1_HOST}:${N1_PORT}."
@@ -229,7 +295,10 @@ else
     say "or export N1_SERVER_CMD='<that command>' and rerun. Waiting for it..."
 fi
 say "waiting for the InternVLA-N1 server to answer..."
-for _ in $(seq 1 "${N1_WAIT_TRIES:-120}"); do n1_healthy && break; sleep 2; done
+for _ in $(seq 1 "${N1_WAIT_TRIES:-120}"); do
+    if [[ "$DEMO_LAPTOP" == true ]]; then kill -0 "$DEMO_SERVER_PID" 2>/dev/null || die "TRT server exited: $LOG_DIR/n1_server.log"; fi
+    n1_healthy && break; sleep 2
+done
 n1_healthy || die "InternVLA-N1 server never became healthy at ${N1_HOST}:${N1_PORT}."
 say "InternVLA-N1 server is up."
 
@@ -253,6 +322,22 @@ set -u
 command -v ros2 >/dev/null || die "ros2 is not on PATH after sourcing /opt/ros/${ROS_DISTRO}/setup.bash"
 export CUDA_VISIBLE_DEVICES=""            # both nodes: CPU only, no GPU
 export PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}"
+if [[ -n "${VOICE_INPUT}" ]]; then
+    python3 -m sparx_agency.tasks.planning.sjtu_internvla_n1.scripts.prewarm_server \
+        --config-file "${CONFIG_FILE}" --timeout 90 || die "N1 checkpoint prewarm failed; not starting Gazebo"
+    if [[ "$DEMO_LAPTOP" == true ]]; then
+        python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget laptop-scene --server-pid "$DEMO_SERVER_PID" \
+            || die "insufficient headroom after full-history prewarm; not starting Gazebo"
+        demo_watch & DEMO_WATCH_PID=$!
+    else
+        python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget scene || die "insufficient headroom after N1 load; not starting Gazebo"
+    fi
+    start_world
+    if [[ "$DEMO_LAPTOP" == true ]]; then
+        timeout 5 docker exec "$DEMO_CONTAINER" gz camera -w world -c gzclient_camera -f /simple_drone \
+            || say "viewer auto-follow unavailable; use the live camera/trajectory panel"
+    fi
+fi
 # `setsid` puts the launch and every node under it in their OWN process group,
 # so the teardown below can signal the GROUP rather than one process. This is
 # not tidiness. Signalling only `ros2 launch` orphans its children: they keep
@@ -269,9 +354,12 @@ say "launching the N1 policy + follower nodes (CPU, domain ${ROS_DOMAIN_ID}, ${R
 # leader records its own pid, and `exec` hands that pid straight to ros2 launch.
 NODES_PIDFILE="${LOG_DIR}/nodes.pid"
 rm -f "${NODES_PIDFILE}"
-setsid bash -c 'trap - INT; echo $$ > "$1"; shift; exec "$@"' _ "${NODES_PIDFILE}" \
+setsid bash -c 'echo $$ > "$1"; shift; exec env --default-signal=INT "$@"' _ "${NODES_PIDFILE}" \
     ros2 launch "${PKG_DIR}/launch/sjtu_internvla_n1.launch.py" \
     config_file:="${CONFIG_FILE}" \
+    wait_for_instruction:="${WAIT_FOR_INSTRUCTION}" \
+    preview:="${DEMO_LAPTOP}" \
+    "${caption_args[@]}" \
     record:="$([[ "${RECORD}" == "1" ]] && echo true || echo false)" \
     record_output:="${RECORD_OUTPUT}" \
     record_seconds:="${RECORDER_SECONDS}" \
@@ -293,6 +381,11 @@ cleanup() {
     [[ "${CLEANED}" == "1" ]] && return 0
     CLEANED=1
     say "tearing down nodes"
+    if [[ -n "${DEMO_OBSERVER_PID:-}" ]]; then
+        kill -TERM "$DEMO_OBSERVER_PID" 2>/dev/null || true
+        wait "$DEMO_OBSERVER_PID" 2>/dev/null || true
+        DEMO_OBSERVER_PID=""
+    fi
     # ORDER MATTERS. Kill the follower first, then stop the aircraft, then land.
     # The SJTU plugin holds the last twist it was given for ever -- there is no
     # failsafe reachable from outside it -- so tearing the nodes down without
@@ -334,7 +427,7 @@ cleanup() {
               tr '\0' '\n' < "/proc/${p}/environ" 2>/dev/null \
                   | grep -qx "ROS_DOMAIN_ID=${ROS_DOMAIN_ID}" && printf '%s ' "${p}"
           done)"
-    if [[ -n "${strays// /}" ]]; then
+    if [[ "$DEMO_LAPTOP" != true && -n "${strays// /}" ]]; then
         say "killing stray nodes from this run: ${strays}"
         # shellcheck disable=SC2086
         kill -9 ${strays} 2>/dev/null || true
@@ -356,7 +449,16 @@ cleanup() {
 # (`setsid`), so a closed terminal or a dropped ssh does NOT reach them: without
 # EXIT/HUP here the script dies and the follower keeps flying the aircraft with
 # nobody left to stop it. `CLEANED` makes the handler re-entrant.
-trap cleanup EXIT INT TERM HUP
+if [[ "$DEMO_LAPTOP" == true ]]; then
+    trap 'cleanup; demo_release' EXIT
+    # Signal handlers exit; the EXIT trap lands and cleans up exactly once.
+    trap 'exit 130' INT
+    trap 'exit 143' TERM HUP
+    python3 -m sparx_agency.tasks.planning.sjtu_internvla_n1.ros2.demo_observer \
+        --config-file "$CONFIG_FILE" --container "$DEMO_CONTAINER" & DEMO_OBSERVER_PID=$!
+else
+    trap cleanup EXIT INT TERM HUP
+fi
 sleep 4
 kill -0 "${NODES_PID}" 2>/dev/null || die "the ROS2 nodes exited at startup. See ${LOG_DIR}/nodes.log"
 
@@ -427,8 +529,10 @@ report() {
     else
         say "measured FPS: none yet (no N1 step logged — check the server & camera)."
     fi
-    say "reference (this machine, ~/trt/internnav/REPORT.md):"
-    say "  System 1: 6.77 Hz torch -> 22.99 Hz TensorRT   System 2: ~1.4 Hz (dual-system 1.41 Hz)"
+    if [[ "$DEMO_LAPTOP" != true ]]; then
+        say "reference (this machine, ~/trt/internnav/REPORT.md):"
+        say "  System 1: 6.77 Hz torch -> 22.99 Hz TensorRT   System 2: ~1.4 Hz (dual-system 1.41 Hz)"
+    fi
     say "==================================================="
 }
 
@@ -450,8 +554,9 @@ if [[ "${RECORD}" == "1" ]]; then
         say "BAG_IMAGES=1: bagging the raw camera too (~11 GB/min)"
     fi
     say "recording rosbag -> ${BAG_DIR}"
-    # `( trap - INT; exec ... ) &` -- the subshell and the trap reset are both
-    # load-bearing. A NON-INTERACTIVE shell starts every background job with
+    # Reset INT in the actual executable, not with bash's `trap - INT`: a shell
+    # invoked with INT already ignored cannot undo that inherited disposition.
+    # A non-interactive shell starts every background job with
     # SIGINT set to IGNORE (POSIX; it is what stops a Ctrl-C in a script from
     # killing its own background children), so `kill -INT` on this pid is a
     # silent no-op. rosbag2 stops on SIGINT and finalises: it writes the
@@ -459,7 +564,7 @@ if [[ "${RECORD}" == "1" ]]; then
     # eventually SIGKILLed, and what is left on disk is a bag with a truncated
     # final record and NO metadata -- `ros2 bag info` refuses to open it, and
     # every run of a campaign is unreadable. Measured: 4 of 5 runs unusable.
-    ( trap - INT; exec ros2 bag record -o "${BAG_DIR}" "${BAG_TOPICS[@]}" ) \
+    env --default-signal=INT ros2 bag record -o "${BAG_DIR}" "${BAG_TOPICS[@]}" \
         > "${LOG_DIR}/bag.log" 2>&1 &
     BAG_PID=$!
 fi
@@ -490,7 +595,11 @@ fi
 # default -- a warehouse order, in a hospital. Publish it several times, and
 # never with the default `-w 1`, which in Jazzy waits for a matching subscriber
 # with NO timeout and hangs the whole script when the node has died.
-if [[ "${SUPERVISE}" == "1" ]]; then
+if [[ -n "${VOICE_INPUT}" ]]; then
+    # Text is data, never shell or ROS CLI YAML (translated apostrophes matter).
+    python3 -m sparx_agency.tasks.planning.sjtu_internvla_n1.ros2.send_instruction \
+        --config-file "${CONFIG_FILE}" <<< "${INSTRUCTION}" || die "voice instruction not delivered"
+elif [[ "${SUPERVISE}" == "1" ]]; then
     # The supervisor owns the instruction from here on and publishes its first
     # order within a second. Sending a static one now would only be overwritten,
     # and would sit in the log looking like the order the run was flown under.
@@ -511,7 +620,15 @@ say "flying. N1 route -> /simple_drone/n1/trajectory ; cmd -> /simple_drone/cmd_
 say "logs: ${LOG_DIR}/nodes.log  (gazebo: ${LOG_DIR}/gazebo.log)"
 if [[ "${RECORD_SECONDS}" -gt 0 ]]; then
     say "recording for ${RECORD_SECONDS}s, then tearing down..."
-    sleep "${RECORD_SECONDS}"
+    if [[ "$DEMO_LAPTOP" == true ]]; then
+        # A trap cannot interrupt bash's wait on a foreground sleep; the watchdog must be prompt.
+        for ((sec=0; sec<RECORD_SECONDS; sec++)); do
+            kill -0 "$NODES_PID" 2>/dev/null || die "flight nodes exited early: $LOG_DIR/nodes.log"
+            sleep 1
+        done
+    else
+        sleep "${RECORD_SECONDS}"
+    fi
     cleanup
 else
     say "Ctrl-C to stop the nodes (the world and the server are left up)."
@@ -519,4 +636,7 @@ else
     cleanup
 fi
 report
+if [[ "$DEMO_LAPTOP" == true ]] && ! grep -qa 'committed #.*\[curve\]' "${LOG_DIR}/nodes.log"; then
+    die "No continuous S1 route was committed in this recording; not a full dual-head demonstration."
+fi
 
