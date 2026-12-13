@@ -1,8 +1,8 @@
 # 060 - Full 500-episode frontier clustering ablation
 
 **Branch:** `exp/clustering-ablation-500`
-**Status:** in-progress
-**Roadmap item:** [Full clustering ablation](../ROADMAP.md#now)
+**Status:** done
+**Roadmap item:** [Full clustering ablation](../ROADMAP.md#done)
 
 ## Goal
 Run `./scripts/run_clustering_ablation.sh` until baseline and all seven candidate
@@ -19,13 +19,13 @@ synthetic dry-run metrics or an incomplete sample.
 - [x] Repair isolated-environment dependencies and ROS Python-path contamination; validate 35 regression tests.
 - [x] Prevent calibration selection collisions on resume; validate all 37 isolation/launcher/resume tests.
 - [x] Attach a tested persistent supervisor for checkpoint-preserving transient recovery.
-- [ ] Diagnose and fix launch/runtime failures without changing benchmark semantics.
-- [ ] Monitor all eight variants to 500 real episodes each, resuming after interruptions.
-- [ ] Validate unique episode keys, manifest/config locks, error records, and final report completeness.
-- [ ] Record the outcome and any nontrivial recovery lessons.
+- [x] Diagnose and fix launch/runtime failures without changing benchmark semantics.
+- [x] Monitor all eight variants to 500 real episodes each, resuming after interruptions.
+- [x] Validate unique episode keys, manifest/config locks, error records, and final report completeness.
+- [x] Record the outcome and any nontrivial recovery lessons.
 
 ## Open questions
-- Full-run duration remains to be measured; the initial pace indicates a multi-day campaign.
+- None for execution. Candidate improvements remain statistically inconclusive on this 500-episode sample.
 
 ## Notes
 - 2026-12-10: Started on `pcn87652` (RTX 4090, 24 GiB VRAM, 62 GiB host RAM).
@@ -75,7 +75,25 @@ synthetic dry-run metrics or an incomplete sample.
   all in baseline, with no episode-level agent errors. Supervisor PID 274515 and
   current launcher PID 280001 were alive. Read `supervisor_status.json` for later
   progress rather than treating this dated snapshot as current.
+- 2026-12-11 22:39 UTC: The persistent supervisor recorded `complete_verified`:
+  all eight variants completed 500 episodes and the final comparison was generated.
+- 2026-12-13: Independently revalidated all 4,000 rows: exactly 500 unique locked
+  episode identities per variant, every `dry_run` flag false, zero episode-level
+  agent errors, and all eight configuration locks matching. Recomputed statistics
+  and report exactly match the saved artifacts. The supervisor and workers exited.
 
 ## Result
-Pending. No completed benchmark or final report is claimed until all 4,000 real
-variant/episode records are verified.
+Completed the real 8 × 500 MP3D campaign with detector-service perception and
+Qwen2.5-VL 7B. The [final report](../../../runs/clustering_ablation_7blocks/FINAL_COMPARISON_REPORT.md),
+machine-readable summary, locked manifest, all eight episode checkpoints/config
+locks, runtime calibration, and verified completion status are archived in Git.
+Worker/service logs and local supervision scripts remain local run artifacts.
+
+Baseline SR/SPL: 22.40% / 9.06%. `opening_view` has the highest SR (25.00%);
+`cognav_cc` has the highest SPL (9.83%). No candidate has a statistically
+significant improvement over baseline at α=0.05. Keep baseline as the default.
+Zero episode-level agent errors does not imply zero handled VLM-output failures;
+the existing fallback behavior noted above was preserved.
+
+See the 2026-12-13 completion entry in [CHANGELOG.md](../../../CHANGELOG.md) and
+the 2026-12-10 startup/calibration recovery entries in [LESSONS.md](../../../LESSONS.md).
