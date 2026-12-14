@@ -1,0 +1,99 @@
+"""A simple radio between drones: per-sender byte budget, random loss, fixed latency.
+
+Every drone hears every other; nobody hears itself. Time is the caller's clock in
+seconds, so the same model runs under ROS time, sim time or a test.
+"""
+from __future__ import annotations
+
+from collections import defaultdict
+from dataclasses import dataclass, field
+import heapq
+import math
+import random
+from typing import Dict, Iterable, List, Tuple
+
+
+@dataclass(frozen=True)
+class RadioSettings:
+    bytes_per_s: float = 50_000.0
+    burst_bytes: float = 100_000.0
+    loss_probability: float = 0.0
+    latency_s: float = 0.05
+    seed: int = 0
+
+    def __post_init__(self):
+        if not (math.isfinite(self.bytes_per_s) and self.bytes_per_s > 0):
+            raise ValueError("bytes_per_s must be positive and finite")
+        if not (math.isfinite(self.burst_bytes) and self.burst_bytes > 0):
+            raise ValueError("burst_bytes must be positive and finite")
+        if not 0.0 <= self.loss_probability < 1.0:
+            raise ValueError("loss_probability must be in [0, 1)")
+        if not (math.isfinite(self.latency_s) and self.latency_s >= 0):
+            raise ValueError("latency_s must be non-negative and finite")
+
+
+@dataclass
+class LinkStats:
+    sent_bytes: int = 0
+    sent_messages: int = 0
+    throttled_messages: int = 0
+    lost_deliveries: int = 0
+    delivered_bytes: int = 0
+    by_type: Dict[str, int] = field(default_factory=lambda: defaultdict(int))
+
+
+class Radio:
+    """Token bucket per sender: a message over budget is dropped, never queued, so
+    stale data does not pile up behind a burst."""
+
+    def __init__(self, members: Iterable[str], settings: RadioSettings = RadioSettings()):
+        self.members = tuple(members)
+        if len(set(self.members)) != len(self.members) or not self.members:
+            raise ValueError("members must be unique and non-empty: %r" % (self.members,))
+        self.settings = settings
+        self.stats = {member: LinkStats() for member in self.members}
+        self._tokens = {member: settings.burst_bytes for member in self.members}
+        self._last = {member: None for member in self.members}
+        self._random = random.Random(settings.seed)
+        self._queue: List[Tuple[float, int, str, str]] = []
+        self._order = 0
+
+    def send(self, sender: str, payload: str, kind: str, now_s: float) -> bool:
+        """True if the message went on the air; peers may still lose it."""
+        if sender not in self.stats:
+            raise KeyError("Unknown radio member %r" % sender)
+        self._refill(sender, now_s)
+        size = len(payload.encode("utf-8"))
+        stats = self.stats[sender]
+        if size > self._tokens[sender]:
+            stats.throttled_messages += 1
+            return False
+        self._tokens[sender] -= size
+        stats.sent_bytes += size
+        stats.sent_messages += 1
+        stats.by_type[kind] += size
+        for receiver in self.members:
+            if receiver == sender:
+                continue
+            if self._random.random() < self.settings.loss_probability:
+                stats.lost_deliveries += 1
+                continue
+            self._order += 1
+            heapq.heappush(self._queue, (now_s + self.settings.latency_s, self._order, receiver, payload))
+            stats.delivered_bytes += size
+        return True
+
+    def deliver(self, now_s: float) -> List[Tuple[str, str]]:
+        """(receiver, payload) for everything whose latency has elapsed, in send order."""
+        ready = []
+        while self._queue and self._queue[0][0] <= now_s:
+            _, _, receiver, payload = heapq.heappop(self._queue)
+            ready.append((receiver, payload))
+        return ready
+
+    def _refill(self, sender: str, now_s: float) -> None:
+        last = self._last[sender]
+        if last is not None and now_s > last:
+            self._tokens[sender] = min(self.settings.burst_bytes,
+                                       self._tokens[sender] + (now_s - last) * self.settings.bytes_per_s)
+        self._last[sender] = now_s if last is None else max(last, now_s)

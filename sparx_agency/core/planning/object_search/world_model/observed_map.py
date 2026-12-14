@@ -20,8 +20,10 @@ class ObservedMap:
     """
 
     def __init__(self, size_m=80.0, resolution_m=0.1, stride=8, body_height_m=0.88, body_radius_m=0.18, multifloor=None,
-                 repeat_bump_m=0.5, sticky_bump_actions=0):
+                 repeat_bump_m=0.5, sticky_bump_actions=0, origin_xy=None):
         self.grid = LogOddsGridCostmap(LogOddsGridConfig(size_m=size_m, resolution_m=resolution_m))
+        # None centres the map on the first pose; a fleet passes one shared corner so all maps align.
+        self.origin_xy = None if origin_xy is None else (float(origin_xy[0]), float(origin_xy[1]))
         self.stride = stride
         self.body_height_m = body_height_m
         self.body_radius_m = body_radius_m
@@ -42,8 +44,11 @@ class ObservedMap:
         pose, camera = observation.pose, observation.camera
         if self._anchor is None:
             self._anchor = pose.z
-            self.grid.origin_x = pose.x - self.grid.cfg.size_m / 2
-            self.grid.origin_y = pose.y - self.grid.cfg.size_m / 2
+            if self.origin_xy is None:
+                self.grid.origin_x = pose.x - self.grid.cfg.size_m / 2
+                self.grid.origin_y = pose.y - self.grid.cfg.size_m / 2
+            else:
+                self.grid.origin_x, self.grid.origin_y = self.origin_xy
         if self.atlas.params.enabled:
             floor_id = self.atlas.update(pose, arrival_allowed=arrival_allowed)
             if floor_id not in self.maps:
