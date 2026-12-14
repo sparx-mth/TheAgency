@@ -23,11 +23,11 @@ from sparx_agency.robots.SJTU.adapters.drone_topics import DroneTopics
 from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
 from sparx_agency.tasks.planning.falcon_fleet import ros_conversions as conv
 from sparx_agency.tasks.planning.falcon_fleet.metrics import MetricsLog
+from sparx_agency.tasks.planning.falcon_fleet.pose_history import PoseHistory
 
 CONTROL_HZ = 10.0
 METRICS_PERIOD_S = 2.0
 TAKEOFF_RETRY_S = 1.0
-MAX_POSE_AGE_S = 0.1
 
 
 class FalconFleetNode(Node):
@@ -46,7 +46,7 @@ class FalconFleetNode(Node):
         self.run_dir = run_dir
         self.metrics = MetricsLog(os.path.join(run_dir, "drone_%s.jsonl" % drone_id))
         self.body = None
-        self.body_stamp = None
+        self.history = PoseHistory()
         self.intrinsics = None
         self.flight_state = None
         self.travel_m = 0.0
@@ -75,7 +75,8 @@ class FalconFleetNode(Node):
         body = conv.odometry_to_body(msg)
         if self.body is not None:
             self.travel_m += math.hypot(body.x - self.body.x, body.y - self.body.y)
-        self.body, self.body_stamp = body, conv.stamp_seconds(msg.header)
+        self.body = body
+        self.history.add(conv.stamp_seconds(msg.header), body)
 
     def _on_info(self, msg: CameraInfo) -> None:
         self.intrinsics = conv.camera_info_to_intrinsics(msg)
@@ -88,27 +89,28 @@ class FalconFleetNode(Node):
 
     def _on_depth(self, msg: Image) -> None:
         now = self._now()
-        reason = self._depth_rejection(msg, now)
+        taken_at = self.history.at(conv.stamp_seconds(msg.header))
+        reason = self._depth_rejection(taken_at, now)
         self.depth_counts[reason] = self.depth_counts.get(reason, 0) + 1
         if reason != "used":
             return
         self._last["depth"] = now
         depth = conv.depth_image_to_metres(msg)
-        self.explorer.on_depth(depth, self.body, self.intrinsics, self.cfg.depth.min_range_m,
+        self.explorer.on_depth(depth, taken_at, self.intrinsics, self.cfg.depth.min_range_m,
                                self.cfg.depth.max_range_m)
 
-    def _depth_rejection(self, msg: Image, now: float) -> str:
+    def _depth_rejection(self, taken_at, now: float) -> str:
         """Why a depth frame is not mapped, or "used"; counted so a silent map has a reason."""
-        if self.body is None:
-            return "no_pose"
         if self.intrinsics is None:
             return "no_camera_info"
-        if self.flight_state != conv.FLYING or self.body.z <= 0.3:
+        if self.flight_state != conv.FLYING:
             return "not_flying"
         if now - self._last["depth"] < 1.0 / self.cfg.depth.rate_hz:
             return "rate_limited"
-        if abs(conv.stamp_seconds(msg.header) - self.body_stamp) > MAX_POSE_AGE_S:
-            return "pose_too_old"   # pose and image too far apart to place the depth correctly
+        if taken_at is None:
+            return "no_pose_at_stamp"   # older than the odometry history, or across a hole in it
+        if taken_at.z <= 0.3:
+            return "not_flying"
         return "used"
 
     def _tick(self) -> None:
