@@ -49,6 +49,12 @@ Each run writes `~/falcon_fleet_runs/<time>_sharing-<on|off>/`: `config.yaml`,
 `drone_dN.jsonl`, `radio.jsonl`, one log per process and `summary.json`.
 `--gui` shows Gazebo; drop `--skip-build` on a fresh `sjtu_project` checkout.
 
+## Results so far
+
+See `docs/progress/entries/052-falcon-fleet-sharing.md`. In short: the loop
+runs end to end with two drones in the hospital; one run per arm is not enough
+to claim that sharing beats no sharing there.
+
 ## Things this run depends on, learned the hard way
 
 * **Two drones need `<bodyName>` stripped from the plugin.** `plugin_drone.cpp`

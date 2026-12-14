@@ -1,7 +1,8 @@
 # 052 - Cooperative FALCON: a small Sphera fleet that shares what it learns
 
 **Branch:** `daphna/falcon-fleet-sharing` (off `daphna/objnav-detector-workflow` at `4cf093c2`)
-**Status:** in progress -- stage 1 (ROS-free sharing core) done; stage 2 (ROS2 on Sphera) planned, awaiting approval
+**Status:** in progress -- running end to end on two SJTU drones in Gazebo (2026-12-14, see the last section);
+the Sphera stage 2 plan below is parked, not abandoned
 **Roadmap item:** Feasibility of cooperative FALCON exploration on Sphera
 
 ## Goal
@@ -69,7 +70,55 @@ Compare coverage over time, overlap between drones and traffic volume.
 ## Steps
 - [x] Survey: Sphera multi-drone addressing, the native FALCON stack's single-drone assumptions, the planar port's inputs.
 - [x] Stage 1: ROS-free sharing core and the planner hook, with tests.
-- [ ] Stage 2 approval.
-- [ ] Stage 2: core (`codec`, `radio`, `own_map`, `explorer`, `ObservedMap.origin_xy`) with tests.
-- [ ] Stage 2: ROS2 nodes, config and launcher.
-- [ ] Bring up R1 + R2 in Sphera and run the three-arm comparison.
+- [x] Stage 2 core (`codec`, `radio`, `own_map`, `falcon_step`, `explorer`, `ObservedMap.origin_xy`) with tests.
+- [x] Pivot to Gazebo/SJTU (user, 2026-12-14): several namespaced drones per world, ROS2 nodes, launcher, metrics.
+- [x] First A/B pairs in the hospital world.
+- [ ] Repeated A/B trials (several seeds and spawn pairs) before any claim about sharing.
+- [ ] Reduce stuck events: the 2.5D map misses obstacles the drone then pushes into.
+- [ ] Bring up R1 + R2 in Sphera with the same explorer (needs a Rooster adapter for pose, depth and cmd_vel).
+
+## Gazebo / SJTU (2026-12-14)
+
+Moved from Sphera to the SJTU drone in Gazebo: native ROS2, ground-truth odometry
+and simulator depth (no DA3, no GPU), several drones per world. The native ROS1
+FALCON and the bridge are not used; each drone runs the planar port.
+
+What was built:
+- `robots/SJTU`: `SJTU_DRONES="d1:x,y,z,yaw;d2:..."` spawns namespaced drones
+  (`sim_overlay/.../fleet_spawn.py`, overlay launch file), `adapters/drone_topics.py`.
+- `core/planning/exploration/fleet`: `own_map`, `codec`, `radio`, `falcon_step`
+  (local FALCON, else nearest reachable unclaimed frontier), `explorer` (altitude
+  hold, look-around, multi-axis following, claims, stuck detection and back-off).
+- `tasks/planning/falcon_fleet`: per-drone node, radio node, hospital config,
+  `run_fleet_sjtu.sh`, metrics and `summary.json`. Venv `~/venvs/falcon_fleet` (README).
+
+Found and fixed on the way:
+- **Two drones flew one body.** `plugin_drone.cpp` resolves `<bodyName>` with
+  `world->EntityByName`, so both plugins drove the first drone's `base_link`: same
+  pose on both, altitude stuck at 2.89 m. The fleet path strips `<bodyName>`.
+- **Host saw topics but no data** with Fast DDS shared memory to the root container;
+  the launcher sets `fastdds_udp_only.xml`.
+- **`WaypointFollower` clipped a pillar**: its yaw bursts assume an XTEND coast; the
+  holonomic SJTU uses `MultiAxisFollower`.
+- **Relocation chased its own cell and wall slivers**: minimum relocation distance,
+  minimum frontier size, reached relocations never offered again.
+- **Stuck detection boxed a drone in** by marking blocks while pressed against them;
+  it now backs off 0.4 m before replanning.
+
+Results, two drones, hospital, 300 s, one run per arm on the same code (`30e62aaf`):
+
+| | fleet coverage (union) | fleet travel | radio |
+|---|---|---|---|
+| sharing on | 630 m² | 130 m | 400 kB total (~0.7 kB/s per drone) |
+| sharing off | 509 m² | 79 m | 0 |
+
+Toy building (`tests/test_explorer.py`, deterministic): same coverage (~97 %) with
+sharing for about half the flight (24 m vs 44 m).
+
+**What this does and does not show.** Feasible: the whole loop runs in Gazebo, maps
+merge live (at 30 s a drone's merged map was 2.5x its own), claims keep the drones
+apart, and the traffic is tiny. Not yet shown: that sharing beats no sharing in the
+hospital. One run per arm, and the no-sharing arm lost a drone to an early
+"exhausted" after 9 m, which inflates the gap. Stuck events (1-4 per drone per
+5 min) show the 2.5D band misses obstacles. Collisions are not counted: the host
+ROS has no `gazebo_msgs` for `bumper_states`.
