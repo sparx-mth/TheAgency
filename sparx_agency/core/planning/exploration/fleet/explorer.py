@@ -91,6 +91,7 @@ class FleetExplorer:
         self._now = 0.0
         self._backoff_until = -math.inf
         self.stuck_events = 0
+        self.stuck_log: List[dict] = []
 
     def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
         world = self.own_map.integrate(depth_m, body, intrinsics, min_depth_m, max_depth_m)
@@ -160,6 +161,7 @@ class FleetExplorer:
             return True
         if self._stuck(now_s):
             self.stuck_events += 1
+            self.stuck_log.append(self._stuck_record(body, target, now_s))
             self.own_map.mark_blocked(body, self._push_heading, self.settings.blocked_ahead_m)
             # Replanning while pressed against the block finds every way out through it.
             self._backoff_until = now_s + self.settings.backoff_s
@@ -176,6 +178,21 @@ class FleetExplorer:
             self.step.retire(target, rejected=False)
             return True
         return False
+
+    def _stuck_record(self, body: BodyPose, target: Target, now_s: float) -> dict:
+        """Where it stuck and what its map showed ahead, to tell an unseen side from a missed obstacle."""
+        world = self.state.grid.merged()
+        ahead = []
+        for distance_m in (0.2, 0.4, 0.6):
+            x = body.x + distance_m * math.cos(self._push_heading)
+            y = body.y + distance_m * math.sin(self._push_heading)
+            gx, gy = world.world_to_grid(x, y)
+            ahead.append(int(world.grid[gy, gx]) if world.in_bounds(gx, gy) else None)
+        return {"t": round(now_s, 2), "x": round(body.x, 2), "y": round(body.y, 2), "z": round(body.z, 2),
+                "yaw": round(body.yaw, 3), "push_heading": round(self._push_heading, 3),
+                "push_off_camera_rad": round(normalize_angle(self._push_heading - body.yaw), 3),
+                "target": [round(target.xy[0], 2), round(target.xy[1], 2), target.source],
+                "map_ahead_0.2_0.4_0.6m": ahead}
 
     def _route_safe(self, target: Target) -> bool:
         world = self.state.grid.merged()

@@ -78,6 +78,10 @@ def test_a_drone_that_cannot_move_gives_up_its_target_and_marks_the_block():
         sent += outgoing
     assert brain.stuck_events >= 1
     assert any('"FailedViewpoint"' in payload for payload in sent)
+    record = brain.stuck_log[0]
+    assert len(brain.stuck_log) == brain.stuck_events
+    assert -math.pi <= record["push_off_camera_rad"] <= math.pi
+    assert len(record["map_ahead_0.2_0.4_0.6m"]) == 3
 
 
 def test_after_a_block_the_drone_backs_away_from_it_before_replanning():

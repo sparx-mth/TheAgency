@@ -45,6 +45,8 @@ class FalconFleetNode(Node):
         self.topics = DroneTopics.for_namespace("/" + drone_id)
         self.run_dir = run_dir
         self.metrics = MetricsLog(os.path.join(run_dir, "drone_%s.jsonl" % drone_id))
+        self.stuck_metrics = MetricsLog(os.path.join(run_dir, "stuck_%s.jsonl" % drone_id))
+        self._stuck_written = 0
         self.body = None
         self.history = PoseHistory()
         self.intrinsics = None
@@ -125,6 +127,9 @@ class FalconFleetNode(Node):
             command, outgoing = self.explorer.tick(self.body, now, dt)
             for payload in outgoing:
                 self.fleet_pub.publish(String(data=payload))
+            for record in self.explorer.stuck_log[self._stuck_written:]:
+                self.stuck_metrics.write(drone=self.explorer.id, **record)
+            self._stuck_written = len(self.explorer.stuck_log)
         self.last_command = command
         twist = Twist()
         conv.fill_twist(twist, command)
@@ -166,6 +171,7 @@ def main() -> None:
     finally:
         node.save_own_map()
         node.metrics.close()
+        node.stuck_metrics.close()
         if rclpy.ok():   # on Ctrl-C rclpy has already shut its context, and a publish would raise
             node.cmd_pub.publish(Twist())
         node.destroy_node()
