@@ -1,6 +1,7 @@
 """Load a fleet YAML into the core settings objects; unknown keys are errors.
 
 CLI for the launcher:  python -m sparx_agency.tasks.planning.falcon_fleet.config CONFIG --sjtu-drones | --ids | --world
+For a campaign trial: ... CONFIG --write-with-spawns "d1:x,y,z,yaw;d2:..." OUT
 """
 from __future__ import annotations
 
@@ -119,6 +120,21 @@ def load(path: str) -> FleetConfig:
         return parse(yaml.safe_load(f))
 
 
+def with_spawns(raw: dict, spec: str) -> dict:
+    """A copy of `raw` whose drones spawn per `spec` (the SJTU_DRONES format); platforms are kept."""
+    drones = {}
+    for entry in filter(None, (e.strip() for e in spec.split(";"))):
+        name, _, pose = entry.partition(":")
+        if name not in raw["drones"]:
+            raise ValueError("spawn spec names %r, which the config has no drone for" % name)
+        drones[name] = dict(raw["drones"][name], spawn=[float(v) for v in pose.split(",")])
+    if set(drones) != set(raw["drones"]):
+        raise ValueError("spawn spec must place every drone: %s" % sorted(raw["drones"]))
+    updated = dict(raw, drones=drones)
+    parse(updated)
+    return updated
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("config")
@@ -126,7 +142,15 @@ def main() -> None:
     group.add_argument("--sjtu-drones", action="store_true")
     group.add_argument("--ids", action="store_true")
     group.add_argument("--world", action="store_true")
+    group.add_argument("--write-with-spawns", nargs=2, metavar=("SPEC", "OUT"))
     args = parser.parse_args()
+    if args.write_with_spawns:
+        spec, out = args.write_with_spawns
+        with open(args.config) as f:
+            raw = yaml.safe_load(f)
+        with open(out, "w") as f:
+            yaml.safe_dump(with_spawns(raw, spec), f, sort_keys=False)
+        return
     config = load(args.config)
     if args.sjtu_drones:
         print(config.sjtu_drones())

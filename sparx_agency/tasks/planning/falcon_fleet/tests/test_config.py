@@ -61,6 +61,21 @@ def test_bad_values_fail_at_load_not_in_flight():
         fleet_config.parse(bad)
 
 
+def test_with_spawns_moves_every_drone_and_keeps_the_rest():
+    updated = fleet_config.with_spawns(raw(), "d1:-6,-12,2,1.57;d2:-8,8,2,-1.57")
+    cfg = fleet_config.parse(updated)
+    assert cfg.drones["d1"].spawn == (-6.0, -12.0, 2.0, 1.57)
+    assert cfg.drones["d2"].platform == "sjtu"
+    assert cfg.map == fleet_config.parse(raw()).map
+
+
+def test_with_spawns_must_place_exactly_the_configured_drones():
+    with pytest.raises(ValueError, match="every drone"):
+        fleet_config.with_spawns(raw(), "d1:0,0,2,0")
+    with pytest.raises(ValueError, match="no drone for"):
+        fleet_config.with_spawns(raw(), "d1:0,0,2,0;d3:5,5,2,0")
+
+
 def test_unknown_drone_is_refused():
     with pytest.raises(KeyError, match="d9"):
         fleet_config.load(str(CONFIG)).build_explorer("d9", sharing=True)
