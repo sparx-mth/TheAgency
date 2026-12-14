@@ -1,6 +1,7 @@
 """fleet_spawn.py lives in the sim overlay (copied into sjtu_project), so it is loaded by path."""
 import importlib.util
 import math
+import os
 from pathlib import Path
 
 import pytest
@@ -43,6 +44,23 @@ def test_namespaced_params_changes_only_the_namespace():
     assert renamed == {"namespace": "/d2", "maxForce": 30, "yawLimit": 1.5}
     with pytest.raises(ValueError, match="namespace"):
         fleet_spawn.namespaced_params("maxForce: 30\n", "/d2")
+
+
+def test_without_body_name_drops_only_the_world_wide_lookup():
+    urdf = ("<plugin name='simple_drone' filename='libplugin_drone.so'>\n"
+            "  <bodyName>base_link</bodyName>\n  <pub_odom>true</pub_odom>\n</plugin>")
+    stripped = fleet_spawn.without_body_name(urdf)
+    assert "bodyName" not in stripped and "<pub_odom>true</pub_odom>" in stripped
+    with pytest.raises(ValueError, match="one <bodyName>"):
+        fleet_spawn.without_body_name(stripped)
+
+
+def test_the_real_xacro_has_exactly_one_body_name():
+    project = os.environ.get("SJTU_PROJECT_DIR")
+    if not project:
+        pytest.skip("SJTU_PROJECT_DIR not set")
+    xacro = Path(project) / "sjtu_drone" / "sjtu_drone_description" / "urdf" / "sjtu_drone.urdf.xacro"
+    assert xacro.read_text().count("<bodyName>") == 1
 
 
 def test_spawn_argument_round_trips_through_spawn_drone_format():

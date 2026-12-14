@@ -1,0 +1,97 @@
+#!/usr/bin/env bash
+# One cooperative-FALCON run on SJTU drones in Gazebo: world + fleet + radio + one
+# explorer node per drone, for a fixed duration, then a summary.
+#
+#   run_fleet_sjtu.sh [--config FILE] [--sharing on|off] [--duration S] [--gui] [--skip-build]
+#
+# Needs: SJTU_PROJECT_DIR (see robots/SJTU/setup/env.sh), an X display, and the
+# fleet venv ($FLEET_PYTHON, default ~/venvs/falcon_fleet/bin/python; see README).
+# Runs land in $FLEET_RUN_ROOT (default ~/falcon_fleet_runs), outside the repo.
+
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
+SJTU_SETUP="${REPO_ROOT}/sparx_agency/robots/SJTU/setup"
+
+CONFIG="${SCRIPT_DIR}/config/fleet_sjtu_hospital.yaml"
+SHARING="on"
+DURATION_S=600
+BRINGUP_FLAGS=(--headless)
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --config) CONFIG="${2:?--config needs a file}"; shift 2 ;;
+    --sharing) SHARING="${2:?--sharing needs on|off}"; shift 2 ;;
+    --duration) DURATION_S="${2:?--duration needs seconds}"; shift 2 ;;
+    --gui) BRINGUP_FLAGS=(--gui); shift ;;
+    --skip-build) BRINGUP_FLAGS+=(--skip-build); shift ;;
+    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    *) echo "[fleet] unknown option $1" >&2; exit 2 ;;
+  esac
+done
+case "${SHARING}" in on) SHARING_PARAM=true ;; off) SHARING_PARAM=false ;;
+  *) echo "[fleet] --sharing must be on or off" >&2; exit 2 ;; esac
+
+FLEET_PYTHON="${FLEET_PYTHON:-${HOME}/venvs/falcon_fleet/bin/python}"
+[[ -x "${FLEET_PYTHON}" ]] || { echo "[fleet] no python at ${FLEET_PYTHON}; see README (venv)" >&2; exit 1; }
+# This machine has only the base SJTU image; bringup then runs Fast DDS, so the host does too.
+: "${SJTU_IMAGE:=sjtu_drone_clean:humble_ros2}"
+export SJTU_IMAGE
+# shellcheck source=../../../robots/SJTU/setup/env.sh
+source "${SJTU_SETUP}/env.sh" || exit 1
+set +u; source /opt/ros/humble/setup.bash; set -u
+export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
+# Shared memory between the root container and this user sees topics but no data; UDP carries both.
+export FASTRTPS_DEFAULT_PROFILES_FILE="${SJTU_SETUP}/fastdds_udp_only.xml"
+export FASTDDS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE}"
+export PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}"
+
+config_query() { "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.config "${CONFIG}" "$1"; }
+WORLD="$(config_query --world)"
+DRONES=($(config_query --ids))
+export SJTU_DRONES="$(config_query --sjtu-drones)"
+
+RUN_DIR="${FLEET_RUN_ROOT:-${HOME}/falcon_fleet_runs}/$(date +%Y%m%d_%H%M%S)_sharing-${SHARING}"
+mkdir -p "${RUN_DIR}"
+cp "${CONFIG}" "${RUN_DIR}/config.yaml"
+CONTAINER="fleet_sjtu_${WORLD}"
+echo "[fleet] world ${WORLD}  drones ${DRONES[*]}  sharing ${SHARING}  ${DURATION_S}s  -> ${RUN_DIR}"
+
+PIDS=()
+cleanup() {
+  echo "[fleet] stopping"
+  for pid in "${PIDS[@]}"; do kill -INT "${pid}" 2>/dev/null || true; done
+  sleep 2
+  docker stop "${CONTAINER}" >/dev/null 2>&1 || true
+  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.metrics "${RUN_DIR}" | tee "${RUN_DIR}/summary.json"
+}
+trap cleanup EXIT
+
+"${SJTU_SETUP}/bringup_world.sh" "${BRINGUP_FLAGS[@]}" --rmw fastrtps --name "${CONTAINER}" "${WORLD}" \
+  > "${RUN_DIR}/sim.log" 2>&1 &
+PIDS+=($!)
+
+echo "[fleet] waiting for every drone's odometry (a first build can take minutes; see sim.log)"
+for _ in $(seq 1 600); do
+  topics="$(ros2 topic list 2>/dev/null || true)"
+  missing=0
+  for d in "${DRONES[@]}"; do grep -qx "/${d}/odom" <<< "${topics}" || missing=1; done
+  [[ "${missing}" -eq 0 ]] && break
+  kill -0 "${PIDS[0]}" 2>/dev/null || { echo "[fleet] the world died; see ${RUN_DIR}/sim.log" >&2; exit 1; }
+  sleep 1
+done
+[[ "${missing}" -eq 0 ]] || { echo "[fleet] drones never appeared; see ${RUN_DIR}/sim.log" >&2; exit 1; }
+
+NODE_ARGS=(-p "config:=${CONFIG}" -p "run_dir:=${RUN_DIR}" -p use_sim_time:=true)
+"${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_radio_node --ros-args \
+  -r __node:=fleet_radio "${NODE_ARGS[@]}" > "${RUN_DIR}/radio.log" 2>&1 &
+PIDS+=($!)
+for d in "${DRONES[@]}"; do
+  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.falcon_fleet_node --ros-args \
+    -r "__node:=falcon_fleet_${d}" -p "drone_id:=${d}" -p "sharing:=${SHARING_PARAM}" "${NODE_ARGS[@]}" \
+    > "${RUN_DIR}/${d}.log" 2>&1 &
+  PIDS+=($!)
+done
+
+echo "[fleet] flying for ${DURATION_S}s (Ctrl-C ends early and still summarizes)"
+sleep "${DURATION_S}"

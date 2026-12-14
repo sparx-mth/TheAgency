@@ -26,12 +26,14 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 import xacro
 
-from sjtu_drone_bringup.fleet_spawn import namespaced_params, parse_fleet, spawn_argument
+from sjtu_drone_bringup.fleet_spawn import namespaced_params, parse_fleet, spawn_argument, without_body_name
 
 
-def drone_nodes(xacro_file, params_path, namespace, spawn, use_sim_time):
+def drone_nodes(xacro_file, params_path, namespace, spawn, use_sim_time, in_fleet=False):
     """One aircraft: its own URDF (namespace baked in), state publishers, spawn and world->odom TF."""
     robot_desc = xacro.process_file(xacro_file, mappings={"params_path": params_path}).toxml()
+    if in_fleet:
+        robot_desc = without_body_name(robot_desc)
     return [
         Node(package="robot_state_publisher", executable="robot_state_publisher",
              name="robot_state_publisher", namespace=namespace, output="screen",
@@ -57,7 +59,8 @@ def fleet_nodes(xacro_file, yaml_file_path, fleet_text, use_sim_time):
         with params:
             params.write(namespaced_params(params_text, drone.namespace))
         print("fleet drone %s at %s" % (drone.namespace, spawn_argument(drone)))
-        nodes += drone_nodes(xacro_file, params.name, drone.namespace, spawn_argument(drone), use_sim_time)
+        nodes += drone_nodes(xacro_file, params.name, drone.namespace, spawn_argument(drone), use_sim_time,
+                             in_fleet=True)
     return nodes
 
 

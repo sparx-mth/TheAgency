@@ -1,0 +1,145 @@
+"""One SJTU drone running cooperative FALCON: odom + depth in, cmd_vel + fleet messages out.
+
+  ros2 run is not used; the launcher runs:
+  python -m sparx_agency.tasks.planning.falcon_fleet.falcon_fleet_node \
+      --ros-args -p drone_id:=d1 -p config:=<yaml> -p sharing:=true -p run_dir:=<dir> -p use_sim_time:=true
+"""
+from __future__ import annotations
+
+import math
+import os
+
+import numpy as np
+import rclpy
+from geometry_msgs.msg import Twist
+from nav_msgs.msg import Odometry
+from rclpy.node import Node
+from rclpy.qos import qos_profile_sensor_data
+from sensor_msgs.msg import CameraInfo, Image
+from std_msgs.msg import Empty, Int8, String
+
+from sparx_agency.core.planning.exploration.fleet.explorer import VelocityCommand
+from sparx_agency.robots.SJTU.adapters.drone_topics import DroneTopics
+from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
+from sparx_agency.tasks.planning.falcon_fleet import ros_conversions as conv
+from sparx_agency.tasks.planning.falcon_fleet.metrics import MetricsLog
+
+CONTROL_HZ = 10.0
+METRICS_PERIOD_S = 2.0
+TAKEOFF_RETRY_S = 1.0
+MAX_POSE_AGE_S = 0.1
+
+
+class FalconFleetNode(Node):
+
+    def __init__(self):
+        super().__init__("falcon_fleet")
+        drone_id = self.declare_parameter("drone_id", "").value
+        config_path = self.declare_parameter("config", "").value
+        sharing = self.declare_parameter("sharing", True).value
+        run_dir = self.declare_parameter("run_dir", "").value
+        if not drone_id or not config_path or not run_dir:
+            raise ValueError("drone_id, config and run_dir parameters are required")
+        self.cfg = fleet_config.load(config_path)
+        self.explorer = self.cfg.build_explorer(drone_id, sharing)
+        self.topics = DroneTopics.for_namespace("/" + drone_id)
+        self.metrics = MetricsLog(os.path.join(run_dir, "drone_%s.jsonl" % drone_id))
+        self.body = None
+        self.body_stamp = None
+        self.intrinsics = None
+        self.flight_state = None
+        self.travel_m = 0.0
+        self._last = {"depth": -math.inf, "takeoff": -math.inf, "metrics": -math.inf, "tick": None}
+        self._wire(drone_id)
+        self.get_logger().info("%s exploring, sharing=%s" % (drone_id, sharing))
+
+    def _wire(self, drone_id: str) -> None:
+        t = self.topics
+        self.create_subscription(Odometry, t.odom, self._on_odom, qos_profile_sensor_data)
+        self.create_subscription(Image, t.front_depth_image, self._on_depth, qos_profile_sensor_data)
+        self.create_subscription(CameraInfo, t.front_depth_camera_info, self._on_info, qos_profile_sensor_data)
+        self.create_subscription(Int8, t.state, self._on_state, 10)
+        self.create_subscription(String, "/fleet/in/" + drone_id, self._on_fleet, 100)
+        self.cmd_pub = self.create_publisher(Twist, t.cmd_vel, 10)
+        self.takeoff_pub = self.create_publisher(Empty, t.takeoff, 10)
+        self.fleet_pub = self.create_publisher(String, "/fleet/out/" + drone_id, 100)
+        self.create_timer(1.0 / CONTROL_HZ, self._tick)
+
+    def _now(self) -> float:
+        return self.get_clock().now().nanoseconds * 1e-9
+
+    def _on_odom(self, msg: Odometry) -> None:
+        body = conv.odometry_to_body(msg)
+        if self.body is not None:
+            self.travel_m += math.hypot(body.x - self.body.x, body.y - self.body.y)
+        self.body, self.body_stamp = body, conv.stamp_seconds(msg.header)
+
+    def _on_info(self, msg: CameraInfo) -> None:
+        self.intrinsics = conv.camera_info_to_intrinsics(msg)
+
+    def _on_state(self, msg: Int8) -> None:
+        self.flight_state = int(msg.data)
+
+    def _on_fleet(self, msg: String) -> None:
+        self.explorer.receive(msg.data)
+
+    def _on_depth(self, msg: Image) -> None:
+        now = self._now()
+        if self.body is None or self.intrinsics is None or self.flight_state != conv.FLYING:
+            return
+        if now - self._last["depth"] < 1.0 / self.cfg.depth.rate_hz or self.body.z <= 0.3:
+            return
+        if abs(conv.stamp_seconds(msg.header) - self.body_stamp) > MAX_POSE_AGE_S:
+            return   # pose and image too far apart to place the depth correctly
+        self._last["depth"] = now
+        depth = conv.depth_image_to_metres(msg)
+        self.explorer.on_depth(depth, self.body, self.intrinsics, self.cfg.depth.min_range_m,
+                               self.cfg.depth.max_range_m)
+
+    def _tick(self) -> None:
+        now = self._now()
+        dt = 1.0 / CONTROL_HZ if self._last["tick"] is None else max(1e-3, now - self._last["tick"])
+        self._last["tick"] = now
+        command = VelocityCommand()
+        if self.flight_state == conv.LANDED and now - self._last["takeoff"] >= TAKEOFF_RETRY_S:
+            self._last["takeoff"] = now
+            self.takeoff_pub.publish(Empty())
+        elif self.flight_state == conv.FLYING and self.body is not None:
+            command, outgoing = self.explorer.tick(self.body, now, dt)
+            for payload in outgoing:
+                self.fleet_pub.publish(String(data=payload))
+        twist = Twist()
+        conv.fill_twist(twist, command)
+        self.cmd_pub.publish(twist)   # SJTU holds the last command, so zero is sent explicitly
+        if now - self._last["metrics"] >= METRICS_PERIOD_S:
+            self._last["metrics"] = now
+            self._record(now)
+
+    def _record(self, now: float) -> None:
+        e = self.explorer
+        cell_m2 = self.cfg.map.resolution_m ** 2
+        own = 0 if e.own_map.world is None else int(np.count_nonzero(e.own_map.world.grid != -1))
+        merged = int(np.count_nonzero(e.state.grid.merged().grid != -1))
+        body = self.body
+        self.metrics.write(t=round(now, 2), drone=e.id, mode=e.mode, travel_m=round(self.travel_m, 2),
+                           own_known_m2=own * cell_m2, merged_known_m2=merged * cell_m2,
+                           pose=None if body is None else [round(body.x, 2), round(body.y, 2), round(body.z, 2)],
+                           peers=sorted(e.state.peers()), flight_state=self.flight_state)
+
+
+def main() -> None:
+    rclpy.init()
+    node = FalconFleetNode()
+    try:
+        rclpy.spin(node)
+    except KeyboardInterrupt:
+        pass
+    finally:
+        node.cmd_pub.publish(Twist())
+        node.metrics.close()
+        node.destroy_node()
+        rclpy.try_shutdown()
+
+
+if __name__ == "__main__":
+    main()

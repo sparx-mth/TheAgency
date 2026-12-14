@@ -1,0 +1,66 @@
+import copy
+from pathlib import Path
+
+import pytest
+import yaml
+
+from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
+
+CONFIG = Path(__file__).resolve().parents[1] / "config" / "fleet_sjtu_hospital.yaml"
+
+
+def raw():
+    return yaml.safe_load(CONFIG.read_text())
+
+
+def test_the_shipped_hospital_config_loads_and_builds_every_drone():
+    cfg = fleet_config.load(str(CONFIG))
+    assert set(cfg.drones) == {"d1", "d2"}
+    for drone_id in cfg.drones:
+        brain = cfg.build_explorer(drone_id, sharing=True)
+        assert brain.id == drone_id and brain.settings.sharing
+    assert not cfg.build_explorer("d1", sharing=False).settings.sharing
+
+
+def test_the_map_reaches_the_depth_range_past_the_hospital_walls():
+    cfg = fleet_config.load(str(CONFIG))
+    x0, y0 = cfg.map.origin_xy
+    margin = cfg.depth.max_range_m
+    assert x0 <= -12.442 - margin and x0 + cfg.map.size_m >= 12.442 + margin
+    assert y0 <= -34.942 - margin and y0 + cfg.map.size_m >= 20.942 + margin
+
+
+def test_sjtu_drones_string_feeds_the_bringup_parser():
+    cfg = fleet_config.load(str(CONFIG))
+    assert cfg.sjtu_drones() == "d1:1,1,2,0;d2:5,10,2,3.14"
+
+
+def test_unknown_sections_and_settings_are_refused():
+    bad = raw()
+    bad["telemetry"] = {}
+    with pytest.raises(ValueError, match="unknown config sections"):
+        fleet_config.parse(bad)
+    bad = raw()
+    bad["falcon"]["scope_radius"] = 3.0
+    with pytest.raises(ValueError, match="no settings"):
+        fleet_config.parse(bad)
+
+
+def test_bad_values_fail_at_load_not_in_flight():
+    bad = raw()
+    bad["drones"]["d2"]["spawn"] = [5.0, 10.0, 2.0]
+    with pytest.raises(ValueError, match="spawn"):
+        fleet_config.parse(bad)
+    bad = raw()
+    bad["capabilities"]["camera_hfov_rad"] = 4.0
+    with pytest.raises(ValueError):
+        fleet_config.parse(bad)
+    bad = raw()
+    bad["depth"]["max_range_m"] = 0.05
+    with pytest.raises(ValueError):
+        fleet_config.parse(bad)
+
+
+def test_unknown_drone_is_refused():
+    with pytest.raises(KeyError, match="d9"):
+        fleet_config.load(str(CONFIG)).build_explorer("d9", sharing=True)

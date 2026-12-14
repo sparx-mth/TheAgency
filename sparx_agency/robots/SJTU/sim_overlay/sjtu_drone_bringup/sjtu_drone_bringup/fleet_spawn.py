@@ -58,5 +58,22 @@ def namespaced_params(params_yaml_text, namespace):
     return yaml.safe_dump(params, sort_keys=False)
 
 
+_BODY_NAME = re.compile(r"\s*<bodyName>[^<]*</bodyName>")
+
+
+def without_body_name(robot_description):
+    """The URDF with the drone plugin's <bodyName> removed.
+
+    plugin_drone.cpp resolves bodyName with world->EntityByName, a world-wide
+    lookup: with two drones every plugin finds the first drone's base_link and
+    they all fly that one body. Without it the plugin takes _model->GetLink(),
+    its own model's link.
+    """
+    stripped, count = _BODY_NAME.subn("", robot_description)
+    if count != 1:
+        raise ValueError("expected one <bodyName> in the drone URDF, found %d" % count)
+    return stripped
+
+
 def spawn_argument(drone):
     return "%g,%g,%g,%g" % (drone.x, drone.y, drone.z, drone.yaw)

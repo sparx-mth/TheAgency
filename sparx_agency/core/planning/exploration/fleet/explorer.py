@@ -111,7 +111,9 @@ class FleetExplorer:
             self._set_mode("looking_around", now_s)
             return VelocityCommand(vz=vz, wz=self.settings.max_yaw_rate), self._flush()
         if self.target is not None and self._target_finished(body, now_s):
+            # Hover first and plan next tick: SJTU holds the last cmd_vel while a plan blocks.
             self.target = None
+            return VelocityCommand(vz=vz), self._flush()
         if self.target is None and now_s - self._last_plan >= self.settings.min_replan_interval_s:
             self._plan(body, now_s)
         if self.target is None:
