@@ -61,8 +61,60 @@ def summarize(run_dir: str) -> Dict[str, object]:
         }
     radio_path = os.path.join(run_dir, "radio.jsonl")
     radio = read(radio_path)[-1] if os.path.exists(radio_path) else {}
+    curve = union_over_time(run_dir)
     return {"drones": drones, "fleet_travel_m": round(sum(d["travel_m"] for d in drones.values()), 1),
-            "fleet_known_m2": union_known_m2(run_dir), "radio": radio}
+            "fleet_known_m2": union_known_m2(run_dir), "overlap_fraction": overlap_fraction(run_dir),
+            "union_by_time_m2": curve,
+            "time_to_union_s": {str(a): time_to_reach(curve, a) for a in UNION_THRESHOLDS_M2}, "radio": radio}
+
+
+UNION_THRESHOLDS_M2 = (250, 400, 550)
+
+
+def _resolution(run_dir: str) -> float:
+    with open(os.path.join(run_dir, "config.yaml")) as f:
+        return yaml.safe_load(f)["map"]["resolution_m"]
+
+
+def overlap_fraction(run_dir: str) -> Optional[float]:
+    """Share of the fleet's known area that two or more drones observed themselves: duplicated effort."""
+    paths = sorted(glob.glob(os.path.join(run_dir, "own_map_*.npy")))
+    if len(paths) < 2:
+        return None
+    counts = sum((np.load(p) != -1).astype(np.int16) for p in paths)
+    union = int(np.count_nonzero(counts))
+    return round(float(np.count_nonzero(counts >= 2)) / union, 3) if union else None
+
+
+def union_over_time(run_dir: str) -> Dict[int, float]:
+    """{t_s: m2} the drones had observed between them, from the per-drone snapshots."""
+    by_time: Dict[int, Dict[str, np.ndarray]] = {}
+    for path in glob.glob(os.path.join(run_dir, "snapshots", "own_*_*.npz")):
+        _, drone, stamp = os.path.basename(path)[:-4].split("_")
+        by_time.setdefault(int(stamp) // 30 * 30, {})[drone] = np.load(path)["grid"]
+    if not by_time:
+        return {}
+    cell_m2 = _resolution(run_dir) ** 2
+    latest: Dict[str, np.ndarray] = {}
+    union = {}
+    for t in sorted(by_time):
+        latest.update(by_time[t])   # a drone missing a slot keeps its previous map
+        known = np.zeros(next(iter(latest.values())).shape, bool)
+        for grid in latest.values():
+            known |= grid != -1
+        union[t] = round(float(known.sum()) * cell_m2, 1)
+    return union
+
+
+def time_to_reach(curve: Dict[int, float], area_m2: float) -> Optional[int]:
+    """First snapshot time the union reached `area_m2`, from the first snapshot; None if never."""
+    if not curve:
+        return None
+    start = min(curve)
+    for t in sorted(curve):
+        if curve[t] >= area_m2:
+            return t - start
+    return None
 
 
 def union_known_m2(run_dir: str) -> Optional[float]:
@@ -70,12 +122,10 @@ def union_known_m2(run_dir: str) -> Optional[float]:
     paths = sorted(glob.glob(os.path.join(run_dir, "own_map_*.npy")))
     if not paths:
         return None
-    with open(os.path.join(run_dir, "config.yaml")) as f:
-        resolution = yaml.safe_load(f)["map"]["resolution_m"]
     known = np.zeros(np.load(paths[0]).shape, bool)
     for path in paths:
         known |= np.load(path) != -1
-    return round(float(known.sum()) * resolution ** 2, 1)
+    return round(float(known.sum()) * _resolution(run_dir) ** 2, 1)
 
 
 def main() -> None:

@@ -12,7 +12,10 @@ import os
 import statistics
 from typing import Dict, List, Optional
 
-METRICS = ("fleet_known_m2", "fleet_travel_m", "m2_per_m")
+# metric -> True when a larger value is better for the sharing arm
+HIGHER_IS_BETTER = {"fleet_known_m2": True, "m2_per_m": True, "fleet_travel_m": False,
+                    "overlap_fraction": False, "t_union_250_s": False, "t_union_400_s": False}
+METRICS = tuple(HIGHER_IS_BETTER)
 
 
 def load_runs(campaign_dir: str) -> List[dict]:
@@ -24,9 +27,12 @@ def load_runs(campaign_dir: str) -> List[dict]:
         summary = json.load(open(summary_path))
         pair, repeat = open(trial_path).read().split()
         known, travel = summary["fleet_known_m2"], summary["fleet_travel_m"]
+        reach = summary.get("time_to_union_s", {})
         runs.append({"run": os.path.basename(run_dir), "arm": run_dir.rsplit("-", 1)[1],
                      "pair": pair, "repeat": int(repeat), "fleet_known_m2": known, "fleet_travel_m": travel,
                      "m2_per_m": None if not known or not travel else round(known / travel, 2),
+                     "overlap_fraction": summary.get("overlap_fraction"),
+                     "t_union_250_s": reach.get("250"), "t_union_400_s": reach.get("400"),
                      "bytes": sum(summary["radio"].get("sent_bytes", {}).values())})
     return runs
 
@@ -50,7 +56,7 @@ def paired_differences(runs: List[dict]) -> Dict[str, dict]:
                  if (p, k, "on") in by_key and (p, k, "off") in by_key
                  and by_key[(p, k, "on")][metric] is not None and by_key[(p, k, "off")][metric] is not None]
         stats = describe(diffs)
-        stats["on_better"] = sum(d > 0 for d in diffs) if metric != "fleet_travel_m" else None
+        stats["on_better"] = sum((d > 0) if HIGHER_IS_BETTER[metric] else (d < 0) for d in diffs)
         result[metric] = stats
     return result
 
@@ -70,9 +76,9 @@ def main() -> None:
     with open(os.path.join(args.campaign_dir, "campaign_summary.json"), "w") as f:
         json.dump(summary, f, indent=2)
     for run in summary["runs"]:
-        print("%-28s %-3s %-6s r%d  known %7s m2  travel %6s m  %5s m2/m" % (
+        print("%-28s %-3s %-6s r%d  known %7s m2  travel %6s m  %5s m2/m  overlap %5s  t400 %5s s" % (
             run["run"], run["arm"], run["pair"], run["repeat"], run["fleet_known_m2"], run["fleet_travel_m"],
-            run["m2_per_m"]))
+            run["m2_per_m"], run["overlap_fraction"], run["t_union_400_s"]))
     print(json.dumps({"arms": summary["arms"], "paired_on_minus_off": summary["paired_on_minus_off"]}, indent=2))
 
 

@@ -28,6 +28,7 @@ from sparx_agency.tasks.planning.falcon_fleet.pose_history import PoseHistory
 CONTROL_HZ = 10.0
 METRICS_PERIOD_S = 2.0
 MAP_PERIOD_S = 1.0
+SNAPSHOT_PERIOD_S = 30.0
 TAKEOFF_RETRY_S = 1.0
 
 
@@ -143,6 +144,19 @@ class FalconFleetNode(Node):
         if now - self._last.get("map", -math.inf) >= MAP_PERIOD_S:
             self._last["map"] = now
             self._publish_map()
+        if now - self._last.get("snapshot", -math.inf) >= SNAPSHOT_PERIOD_S:
+            self._last["snapshot"] = now
+            self._snapshot_own_map(now)
+
+    def _snapshot_own_map(self, now: float) -> None:
+        """Own map every SNAPSHOT_PERIOD_S, so fleet coverage over time is the union across drones."""
+        world = self.explorer.own_map.world
+        if world is None:
+            return
+        directory = os.path.join(self.run_dir, "snapshots")
+        os.makedirs(directory, exist_ok=True)
+        np.savez_compressed(os.path.join(directory, "own_%s_%05d.npz" % (self.explorer.id, int(now))),
+                            grid=np.asarray(world.grid, dtype=np.int8))
 
     def _publish_map(self) -> None:
         """The merged map and current target, for RViz and the video recorder."""

@@ -1,7 +1,33 @@
 import numpy as np
 
 from sparx_agency.tasks.planning.falcon_fleet.metrics import (
-    MetricsLog, read, summarize, time_to_fraction, union_known_m2)
+    MetricsLog, overlap_fraction, read, summarize, time_to_fraction, time_to_reach, union_known_m2,
+    union_over_time)
+
+
+def own(cells):
+    grid = np.full((4, 4), -1, np.int8)
+    for r, c in cells:
+        grid[r, c] = 0
+    return grid
+
+
+def test_overlap_is_the_share_seen_twice(tmp_path):
+    np.save(tmp_path / "own_map_d1.npy", own([(0, 0), (0, 1), (0, 2)]))
+    np.save(tmp_path / "own_map_d2.npy", own([(0, 2), (0, 3)]))
+    assert overlap_fraction(str(tmp_path)) == round(1 / 4, 3)
+
+
+def test_union_grows_over_snapshots_and_a_missing_slot_keeps_the_last_map(tmp_path):
+    (tmp_path / "config.yaml").write_text("map: {resolution_m: 1.0}\n")
+    snaps = tmp_path / "snapshots"
+    snaps.mkdir()
+    np.savez_compressed(snaps / "own_d1_00031.npz", grid=own([(0, 0)]))
+    np.savez_compressed(snaps / "own_d2_00032.npz", grid=own([(1, 1)]))
+    np.savez_compressed(snaps / "own_d1_00061.npz", grid=own([(0, 0), (0, 1), (0, 2)]))
+    curve = union_over_time(str(tmp_path))
+    assert curve == {30: 2.0, 60: 4.0}
+    assert time_to_reach(curve, 3.0) == 30 and time_to_reach(curve, 9.0) is None
 
 
 def test_union_counts_each_observed_cell_once(tmp_path):
