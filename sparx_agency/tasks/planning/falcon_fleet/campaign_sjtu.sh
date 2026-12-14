@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Repeated sharing-on vs sharing-off trials over several spawn pairs, then a campaign summary.
 #
-#   campaign_sjtu.sh [--repeats N] [--duration S] [--pairs "d1:..;d2:..|d1:..;d2:.."]
+#   campaign_sjtu.sh [--repeats N] [--duration S] [--pairs "d1:..;d2:..|d1:..;d2:.."] [--config FILE]
 #
 # Arm order alternates trial by trial so slow drift (warm caches, a busy CPU) does
 # not favour one arm. Results: $FLEET_RUN_ROOT/campaign_<stamp>/ (default ~/falcon_fleet_runs).
@@ -21,6 +21,7 @@ while [[ $# -gt 0 ]]; do
     --repeats) REPEATS="${2:?}"; shift 2 ;;
     --duration) DURATION_S="${2:?}"; shift 2 ;;
     --pairs) PAIRS="${2:?}"; shift 2 ;;
+    --config) BASE_CONFIG="${2:?}"; shift 2 ;;
     -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
     *) echo "[campaign] unknown option $1" >&2; exit 2 ;;
   esac
