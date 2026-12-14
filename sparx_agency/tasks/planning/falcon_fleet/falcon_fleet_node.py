@@ -49,6 +49,7 @@ class FalconFleetNode(Node):
         self.intrinsics = None
         self.flight_state = None
         self.travel_m = 0.0
+        self.last_command = VelocityCommand()
         self._last = {"depth": -math.inf, "takeoff": -math.inf, "metrics": -math.inf, "tick": None}
         self._wire(drone_id)
         self.get_logger().info("%s exploring, sharing=%s" % (drone_id, sharing))
@@ -108,6 +109,7 @@ class FalconFleetNode(Node):
             command, outgoing = self.explorer.tick(self.body, now, dt)
             for payload in outgoing:
                 self.fleet_pub.publish(String(data=payload))
+        self.last_command = command
         twist = Twist()
         conv.fill_twist(twist, command)
         self.cmd_pub.publish(twist)   # SJTU holds the last command, so zero is sent explicitly
@@ -120,11 +122,14 @@ class FalconFleetNode(Node):
         cell_m2 = self.cfg.map.resolution_m ** 2
         own = 0 if e.own_map.world is None else int(np.count_nonzero(e.own_map.world.grid != -1))
         merged = int(np.count_nonzero(e.state.grid.merged().grid != -1))
-        body = self.body
+        body, c = self.body, self.last_command
+        target = None if e.target is None else [round(e.target.xy[0], 2), round(e.target.xy[1], 2), e.target.source]
         self.metrics.write(t=round(now, 2), drone=e.id, mode=e.mode, travel_m=round(self.travel_m, 2),
                            own_known_m2=own * cell_m2, merged_known_m2=merged * cell_m2,
                            pose=None if body is None else [round(body.x, 2), round(body.y, 2), round(body.z, 2)],
-                           peers=sorted(e.state.peers()), flight_state=self.flight_state)
+                           target=target, cmd=[round(v, 2) for v in (c.vx, c.vy, c.vz, c.wz)],
+                           stuck_events=e.stuck_events, peers=sorted(e.state.peers()),
+                           flight_state=self.flight_state)
 
 
 def main() -> None:

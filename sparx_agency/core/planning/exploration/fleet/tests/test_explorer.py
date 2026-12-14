@@ -63,6 +63,23 @@ def fly(sharing, seconds=90.0):
     return brains, log
 
 
+def test_a_drone_that_cannot_move_gives_up_its_target_and_marks_the_block():
+    """An obstacle the camera misses: the drone turns, but every translation is absorbed."""
+    walls = sim2d.two_room_building()
+    drone = sim2d.KinematicDrone(BodyPose(STARTS["d1"].x, STARTS["d1"].y, 1.2, 0.0))
+    brain = explorer("d1", sharing=True)
+    sent = []
+    for tick in range(int(60.0 / DT)):
+        if tick % 2 == 0:
+            brain.on_depth(sim2d.render_depth(walls, drone.pose), drone.pose, sim2d.INTRINSICS, 0.1,
+                           sim2d.MAX_DEPTH)
+        command, outgoing = brain.tick(drone.pose, tick * DT, DT)
+        drone.apply(0.0, 0.0, 0.0, command.wz, DT)
+        sent += outgoing
+    assert brain.stuck_events >= 1
+    assert any('"FailedViewpoint"' in payload for payload in sent)
+
+
 def known(world):
     return int(np.count_nonzero(world.grid != world.values.unknown))
 

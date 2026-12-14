@@ -42,6 +42,9 @@ class ExplorerSettings:
     capabilities_period_s: float = 10.0
     look_around_rad: float = 2 * math.pi
     max_in_place_targets: int = 3
+    stuck_window_s: float = 8.0
+    stuck_min_progress_m: float = 0.2
+    blocked_ahead_m: float = 0.5
     sharing: bool = True
 
 
@@ -81,6 +84,10 @@ class FleetExplorer:
         self._plans = 0
         self._turned_rad = 0.0
         self._in_place = 0
+        self._push: List[Tuple[float, float, float]] = []   # (t, x, y) while commanding translation
+        self._push_heading = 0.0
+        self._now = 0.0
+        self.stuck_events = 0
 
     def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
         world = self.own_map.integrate(depth_m, body, intrinsics, min_depth_m, max_depth_m)
@@ -100,6 +107,7 @@ class FleetExplorer:
         self._send(detection)
 
     def tick(self, body: BodyPose, now_s: float, dt: float) -> Tuple[VelocityCommand, List[str]]:
+        self._now = now_s
         self._share(body, now_s)
         vz = self._hold_altitude(body.z)
         if self._camera is None or abs(body.z - self.settings.flight_altitude_m) > self.settings.altitude_tolerance_m:
@@ -145,6 +153,12 @@ class FleetExplorer:
         target = self.target
         if self.settings.sharing and self.state.claims.must_yield(self.intent, now_s):
             return True
+        if self._stuck(now_s):
+            self.stuck_events += 1
+            self.own_map.mark_blocked(body, self._push_heading, self.settings.blocked_ahead_m)
+            self.step.retire(target, rejected=True)
+            self._send(FailedViewpoint(self.id, now_s, target.xy[0], target.xy[1], target.yaw))
+            return True
         if now_s - self._target_since > self.settings.target_timeout_s or not self._route_safe(target):
             self.step.retire(target, rejected=True)
             self._send(FailedViewpoint(self.id, now_s, target.xy[0], target.xy[1], target.yaw))
@@ -167,11 +181,32 @@ class FleetExplorer:
 
     def _fly(self, body: BodyPose, vz: float, dt: float) -> VelocityCommand:
         if math.dist((body.x, body.y), self.target.xy) <= self.settings.arrival_m:
+            self._push.clear()
             error = normalize_angle(self.target.yaw - body.yaw)
             wz = max(-self.settings.max_yaw_rate, min(self.settings.max_yaw_rate, self.settings.turn_gain * error))
             return VelocityCommand(vz=vz, wz=wz)
         command = self.follower.step(Pose2D(body.x, body.y, body.yaw), dt).command
+        self._track_push(body, command.x, command.y)
         return VelocityCommand(command.x, command.y, vz, command.yaw_rate)
+
+    def _track_push(self, body: BodyPose, vx: float, vy: float) -> None:
+        if math.hypot(vx, vy) < 0.1:
+            self._push.clear()   # turning in place is not pushing
+            return
+        self._push_heading = body.yaw + math.atan2(vy, vx)
+        self._push.append((self._now, body.x, body.y))
+
+    def _stuck(self, now_s: float) -> bool:
+        """Pushed for a whole window and moved less than stuck_min_progress_m."""
+        window = [p for p in self._push if now_s - p[0] <= self.settings.stuck_window_s]
+        self._push = window
+        if not window or now_s - window[0][0] < 0.9 * self.settings.stuck_window_s:
+            return False
+        progress = math.dist(window[0][1:], window[-1][1:])
+        if progress >= self.settings.stuck_min_progress_m:
+            return False
+        self._push.clear()
+        return True
 
     def _hold_altitude(self, z: float) -> float:
         climb = self.settings.altitude_gain * (self.settings.flight_altitude_m - z)

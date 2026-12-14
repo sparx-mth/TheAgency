@@ -100,6 +100,11 @@ class OwnMap:
         self.world = self.observed.update(observation)
         return self.world
 
+    def mark_blocked(self, body: BodyPose, heading: float, ahead_m: float) -> None:
+        """The drone pushed toward `heading` and did not move: something the camera missed is there."""
+        pose = AgentPose(body.x, body.y, 0.0, heading, 0.0)
+        self.observed.notify_blocked(SimpleNamespace(pose=pose, step=self._step), ahead_m)
+
     def patch(self, stamp_s: float) -> Optional[GridPatch]:
         """What changed since the last patch; None before the first map or when nothing did."""
         if self.world is None:
