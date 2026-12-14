@@ -24,6 +24,7 @@ from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost
 from sparx_agency.core.planning.planners.astar.params import WeightedAStarParams
 
 Point = Tuple[float, float]
+ESCAPE_COST = 50.0   # per cell, against ~1 in the open: leave the standoff by the shortest way
 LOCAL_DEAD_ENDS = ("frontiers_exhausted", "no_useful_reachable_frontiers", "guidance_unreachable",
                    "local_order_unreachable", "viewpoints_unreachable")
 
@@ -73,7 +74,18 @@ class FleetFalconStep:
         gx, gy = world.world_to_grid(*start)
         if world.in_bounds(gx, gy) and world.grid[gy, gx] == world.values.free:
             cost[gy, gx] = 1.0   # the drone's own cell, even inside the standoff
+            self._open_escape(world, cost, gx, gy)
         return cost
+
+    def _open_escape(self, world, cost, gx, gy) -> None:
+        """A drone already inside a wall's standoff (after a bump or a back-off) finds every
+        neighbour lethal and reports nothing reachable. Near it, free cells cost ESCAPE_COST
+        instead of inf: a way out exists, and the cost makes it the shortest one."""
+        reach = int(math.ceil((self.body_radius_m + self.cost_params.inflate_floor_m) / world.resolution))
+        yy, xx = np.ogrid[:world.grid.shape[0], :world.grid.shape[1]]
+        bubble = (xx - gx) ** 2 + (yy - gy) ** 2 <= reach ** 2
+        trapped = bubble & np.isinf(cost) & (world.grid == world.values.free)
+        cost[trapped] = ESCAPE_COST
 
     def plan(self, world: OccupancyGrid2D, pose: AgentPose, camera: CameraSpec, band_top_m: float,
              claimed: Sequence[Tuple[Point, float]], peer_rejected: Sequence[Tuple[Point, float]],

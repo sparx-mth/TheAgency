@@ -82,7 +82,9 @@ FLEET_CAMERA_RATES_HZ = {"front_camera": 10, "down_camera": 1}
 
 # Above and to the right of the drone, looking back at it and down: high enough
 # to clear most furniture, close enough that a corridor wall rarely sits between.
-SIDE_CAMERA_POSE = "0 -1.6 1.3 0 0.68 1.5708"
+# A fixed joint, not a sensor <pose>: Gazebo drops a pose given in a URDF <gazebo> sensor.
+SIDE_CAMERA_XYZ = "0 -1.6 1.3"
+SIDE_CAMERA_RPY = "0 0.68 1.5708"
 
 
 def with_camera_rates(robot_description, rates_hz=None):
@@ -104,11 +106,15 @@ def with_camera_rates(robot_description, rates_hz=None):
 def with_side_camera(robot_description, namespace, width=320, height=240, rate_hz=5):
     """The URDF plus a camera that rides with the drone and films it from the side, for videos."""
     root = ET.fromstring(robot_description)
-    gazebo = ET.SubElement(root, "gazebo", reference="base_link")
+    ET.SubElement(root, "link", name="side_cam_link")
+    joint = ET.SubElement(root, "joint", name="side_cam_joint", type="fixed")
+    ET.SubElement(joint, "origin", xyz=SIDE_CAMERA_XYZ, rpy=SIDE_CAMERA_RPY)
+    ET.SubElement(joint, "parent", link="base_link")
+    ET.SubElement(joint, "child", link="side_cam_link")
+    gazebo = ET.SubElement(root, "gazebo", reference="side_cam_link")
     sensor = ET.SubElement(gazebo, "sensor", name="side_camera", type="camera")
     ET.SubElement(sensor, "always_on").text = "1"
     ET.SubElement(sensor, "update_rate").text = str(rate_hz)
-    ET.SubElement(sensor, "pose").text = SIDE_CAMERA_POSE
     camera = ET.SubElement(sensor, "camera")
     ET.SubElement(camera, "horizontal_fov").text = "1.4"
     image = ET.SubElement(camera, "image")

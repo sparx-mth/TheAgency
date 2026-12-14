@@ -70,6 +70,20 @@ def test_a_sealed_map_is_exhausted():
     assert result.status == "exhausted"
 
 
+def test_a_drone_pressed_against_a_wall_can_still_plan_its_way_out():
+    """Video run 2026-12-14: after a bump d1 sat 0.2 m from a wall, inside the standoff, for 200 s
+    in "waiting": every cell around it was lethal, so nothing was reachable."""
+    world = corridor()
+    hugging = AgentPose(6.0, 1.45, 0, 0)               # 0.05 m from the corridor's south wall face
+    gx, gy = world.world_to_grid(hugging.x, hugging.y)
+    assert world.grid[gy, gx] == FREE
+    hospital_margins = FleetFalconStep(FalconParams(planning_deadline_s=10, cell_size_m=2.0, scope_radius_m=3.0),
+                                       WeightedAStarParams(inflate_radius_m=0.3, inflate_floor_m=0.3),
+                                       body_radius_m=0.3)
+    result = hospital_margins.plan(world, hugging, CAMERA, 1.6, [], [], 0)
+    assert result.target is not None, result.status
+
+
 def test_a_rejected_global_target_is_not_offered_again():
     step = stepper()
     world = corridor()

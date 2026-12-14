@@ -96,7 +96,12 @@ def test_side_camera_rides_on_the_drone_in_its_namespace():
     plugin = side.find("plugin")
     assert plugin.find("ros/namespace").text == "/d2"
     assert "image_raw:=side/image_raw" in [r.text for r in plugin.findall("ros/remapping")]
-    assert side.find("pose").text == fleet_spawn.SIDE_CAMERA_POSE
+    assert side.find("pose") is None   # Gazebo ignores it; the joint carries the offset
+    joint = next(j for j in root.iter("joint") if j.get("name") == "side_cam_joint")
+    assert joint.find("parent").get("link") == "base_link"
+    assert joint.find("origin").get("xyz") == fleet_spawn.SIDE_CAMERA_XYZ
+    gazebo = next(g for g in root.iter("gazebo") if g.find("sensor[@name='side_camera']") is not None)
+    assert gazebo.get("reference") == "side_cam_link"
     assert len(list(root.iter("sensor"))) == 4
 
 
