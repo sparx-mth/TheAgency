@@ -148,9 +148,10 @@ def main() -> None:
     except KeyboardInterrupt:
         pass
     finally:
-        node.cmd_pub.publish(Twist())
         node.save_own_map()
         node.metrics.close()
+        if rclpy.ok():   # on Ctrl-C rclpy has already shut its context, and a publish would raise
+            node.cmd_pub.publish(Twist())
         node.destroy_node()
         rclpy.try_shutdown()
 

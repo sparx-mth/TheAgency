@@ -45,6 +45,8 @@ class ExplorerSettings:
     stuck_window_s: float = 8.0
     stuck_min_progress_m: float = 0.2
     blocked_ahead_m: float = 0.5
+    backoff_speed_mps: float = 0.2
+    backoff_s: float = 2.0
     sharing: bool = True
 
 
@@ -87,6 +89,7 @@ class FleetExplorer:
         self._push: List[Tuple[float, float, float]] = []   # (t, x, y) while commanding translation
         self._push_heading = 0.0
         self._now = 0.0
+        self._backoff_until = -math.inf
         self.stuck_events = 0
 
     def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
@@ -118,6 +121,8 @@ class FleetExplorer:
             self._turned_rad += self.settings.max_yaw_rate * dt
             self._set_mode("looking_around", now_s)
             return VelocityCommand(vz=vz, wz=self.settings.max_yaw_rate), self._flush()
+        if now_s < self._backoff_until:
+            return self._back_off(body, vz), self._flush()
         if self.target is not None and self._target_finished(body, now_s):
             # Hover first and plan next tick: SJTU holds the last cmd_vel while a plan blocks.
             self.target = None
@@ -156,6 +161,8 @@ class FleetExplorer:
         if self._stuck(now_s):
             self.stuck_events += 1
             self.own_map.mark_blocked(body, self._push_heading, self.settings.blocked_ahead_m)
+            # Replanning while pressed against the block finds every way out through it.
+            self._backoff_until = now_s + self.settings.backoff_s
             self.step.retire(target, rejected=True)
             self._send(FailedViewpoint(self.id, now_s, target.xy[0], target.xy[1], target.yaw))
             return True
@@ -188,6 +195,12 @@ class FleetExplorer:
         command = self.follower.step(Pose2D(body.x, body.y, body.yaw), dt).command
         self._track_push(body, command.x, command.y)
         return VelocityCommand(command.x, command.y, vz, command.yaw_rate)
+
+    def _back_off(self, body: BodyPose, vz: float) -> VelocityCommand:
+        """Retreat opposite the blocked push, in the body frame SJTU's cmd_vel takes."""
+        away = self._push_heading + math.pi - body.yaw
+        speed = self.settings.backoff_speed_mps
+        return VelocityCommand(speed * math.cos(away), speed * math.sin(away), vz, 0.0)
 
     def _track_push(self, body: BodyPose, vx: float, vy: float) -> None:
         if math.hypot(vx, vy) < 0.1:

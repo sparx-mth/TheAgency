@@ -80,6 +80,17 @@ def test_a_drone_that_cannot_move_gives_up_its_target_and_marks_the_block():
     assert any('"FailedViewpoint"' in payload for payload in sent)
 
 
+def test_after_a_block_the_drone_backs_away_from_it_before_replanning():
+    brain = explorer("d1", sharing=True)
+    brain._turned_rad = brain.settings.look_around_rad
+    brain._camera = object()
+    brain._push_heading = 0.0                      # it was pushing along world +x
+    brain._backoff_until = 5.0
+    command, _ = brain.tick(BodyPose(2.0, 2.5, 1.2, math.pi / 2), now_s=4.0, dt=DT)
+    world_vx = -command.vy                          # body facing +y: body -y is world +x
+    assert world_vx < -0.1 and abs(command.wz) == 0.0
+
+
 def known(world):
     return int(np.count_nonzero(world.grid != world.values.unknown))
 
