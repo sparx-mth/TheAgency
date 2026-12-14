@@ -12,8 +12,10 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../.." && pwd)"
 BASE_CONFIG="${SCRIPT_DIR}/config/fleet_sjtu_hospital.yaml"
 REPEATS=2
 DURATION_S=300
-# Starts the scene-graph search campaign already flies from in the hospital, paired up.
-PAIRS="d1:1,1,2,0;d2:5,10,2,3.14|d1:-6,-12,2,1.57;d2:-8,8,2,-1.57|d1:1,1,2,0;d2:-6,-12,2,1.57|d1:5,10,2,3.14;d2:-8,8,2,-1.57"
+# Hospital starts: three the scene-graph search campaign flies from, plus two points drones
+# were logged flying freely at 1.4 m. (-8, 8) is left out: a drone taking off there drifts
+# under furniture and stays pinned at 0.67 m.
+PAIRS="d1:1,1,2,0;d2:5,10,2,3.14|d1:-6,-12,2,1.57;d2:10.7,2.5,2,3.14|d1:1,1,2,0;d2:-6,-12,2,1.57|d1:5,10,2,3.14;d2:-3.9,14.4,2,0"
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --repeats) REPEATS="${2:?}"; shift 2 ;;
