@@ -51,6 +51,7 @@ class FalconFleetNode(Node):
         self.flight_state = None
         self.travel_m = 0.0
         self.last_command = VelocityCommand()
+        self.depth_counts = {}
         self._last = {"depth": -math.inf, "takeoff": -math.inf, "metrics": -math.inf, "tick": None}
         self._wire(drone_id)
         self.get_logger().info("%s exploring, sharing=%s" % (drone_id, sharing))
@@ -87,16 +88,28 @@ class FalconFleetNode(Node):
 
     def _on_depth(self, msg: Image) -> None:
         now = self._now()
-        if self.body is None or self.intrinsics is None or self.flight_state != conv.FLYING:
+        reason = self._depth_rejection(msg, now)
+        self.depth_counts[reason] = self.depth_counts.get(reason, 0) + 1
+        if reason != "used":
             return
-        if now - self._last["depth"] < 1.0 / self.cfg.depth.rate_hz or self.body.z <= 0.3:
-            return
-        if abs(conv.stamp_seconds(msg.header) - self.body_stamp) > MAX_POSE_AGE_S:
-            return   # pose and image too far apart to place the depth correctly
         self._last["depth"] = now
         depth = conv.depth_image_to_metres(msg)
         self.explorer.on_depth(depth, self.body, self.intrinsics, self.cfg.depth.min_range_m,
                                self.cfg.depth.max_range_m)
+
+    def _depth_rejection(self, msg: Image, now: float) -> str:
+        """Why a depth frame is not mapped, or "used"; counted so a silent map has a reason."""
+        if self.body is None:
+            return "no_pose"
+        if self.intrinsics is None:
+            return "no_camera_info"
+        if self.flight_state != conv.FLYING or self.body.z <= 0.3:
+            return "not_flying"
+        if now - self._last["depth"] < 1.0 / self.cfg.depth.rate_hz:
+            return "rate_limited"
+        if abs(conv.stamp_seconds(msg.header) - self.body_stamp) > MAX_POSE_AGE_S:
+            return "pose_too_old"   # pose and image too far apart to place the depth correctly
+        return "used"
 
     def _tick(self) -> None:
         now = self._now()
@@ -129,7 +142,8 @@ class FalconFleetNode(Node):
                            own_known_m2=own * cell_m2, merged_known_m2=merged * cell_m2,
                            pose=None if body is None else [round(body.x, 2), round(body.y, 2), round(body.z, 2)],
                            target=target, cmd=[round(v, 2) for v in (c.vx, c.vy, c.vz, c.wz)],
-                           stuck_events=e.stuck_events, peers=sorted(e.state.peers()),
+                           stuck_events=e.stuck_events, depth=dict(self.depth_counts),
+                           peers=sorted(e.state.peers()),
                            flight_state=self.flight_state)
 
 
