@@ -1,4 +1,18 @@
-from sparx_agency.tasks.planning.falcon_fleet.metrics import MetricsLog, read, summarize, time_to_fraction
+import numpy as np
+
+from sparx_agency.tasks.planning.falcon_fleet.metrics import (
+    MetricsLog, read, summarize, time_to_fraction, union_known_m2)
+
+
+def test_union_counts_each_observed_cell_once(tmp_path):
+    (tmp_path / "config.yaml").write_text("map: {resolution_m: 0.5}\n")
+    first = np.full((4, 4), -1, np.int8)
+    first[0, :3] = 0
+    second = np.full((4, 4), -1, np.int8)
+    second[0, 1:] = 100
+    np.save(tmp_path / "own_map_d1.npy", first)
+    np.save(tmp_path / "own_map_d2.npy", second)
+    assert union_known_m2(str(tmp_path)) == 4 * 0.25
 
 
 def write_drone(run_dir, drone, rows):
@@ -23,7 +37,7 @@ def test_summary_adds_fleet_travel_and_keeps_the_last_radio_line(tmp_path):
     radio.close()
     summary = summarize(str(tmp_path))
     assert summary["fleet_travel_m"] == 22.5
-    assert summary["fleet_known_m2"] == 120
+    assert summary["fleet_known_m2"] is None   # no own maps saved
     assert summary["drones"]["d2"]["final_mode"] == "waiting"
     assert summary["radio"]["sent_bytes"] == {"d1": 900}
     assert read(str(tmp_path / "drone_d1.jsonl"))[0]["mode"] == "looking_around"

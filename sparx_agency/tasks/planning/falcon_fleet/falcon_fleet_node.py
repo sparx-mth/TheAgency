@@ -43,6 +43,7 @@ class FalconFleetNode(Node):
         self.cfg = fleet_config.load(config_path)
         self.explorer = self.cfg.build_explorer(drone_id, sharing)
         self.topics = DroneTopics.for_namespace("/" + drone_id)
+        self.run_dir = run_dir
         self.metrics = MetricsLog(os.path.join(run_dir, "drone_%s.jsonl" % drone_id))
         self.body = None
         self.body_stamp = None
@@ -132,6 +133,13 @@ class FalconFleetNode(Node):
                            flight_state=self.flight_state)
 
 
+    def save_own_map(self) -> None:
+        """The drone's own final grid, so a no-sharing run's fleet coverage can be the true union."""
+        world = self.explorer.own_map.world
+        if world is not None:
+            np.save(os.path.join(self.run_dir, "own_map_%s.npy" % self.explorer.id), np.asarray(world.grid))
+
+
 def main() -> None:
     rclpy.init()
     node = FalconFleetNode()
@@ -141,6 +149,7 @@ def main() -> None:
         pass
     finally:
         node.cmd_pub.publish(Twist())
+        node.save_own_map()
         node.metrics.close()
         node.destroy_node()
         rclpy.try_shutdown()

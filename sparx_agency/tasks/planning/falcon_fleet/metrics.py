@@ -11,6 +11,9 @@ import math
 import os
 from typing import Dict, List, Optional
 
+import numpy as np
+import yaml
+
 
 class MetricsLog:
     """Appends one JSON object per line; flushes each line so a killed run keeps its data."""
@@ -58,9 +61,21 @@ def summarize(run_dir: str) -> Dict[str, object]:
         }
     radio_path = os.path.join(run_dir, "radio.jsonl")
     radio = read(radio_path)[-1] if os.path.exists(radio_path) else {}
-    fleet_known = max((d["merged_known_m2"] for d in drones.values()), default=0.0)
     return {"drones": drones, "fleet_travel_m": round(sum(d["travel_m"] for d in drones.values()), 1),
-            "fleet_known_m2": fleet_known, "radio": radio}
+            "fleet_known_m2": union_known_m2(run_dir), "radio": radio}
+
+
+def union_known_m2(run_dir: str) -> Optional[float]:
+    """Area any drone observed itself, from the saved own maps; None if none were saved."""
+    paths = sorted(glob.glob(os.path.join(run_dir, "own_map_*.npy")))
+    if not paths:
+        return None
+    with open(os.path.join(run_dir, "config.yaml")) as f:
+        resolution = yaml.safe_load(f)["map"]["resolution_m"]
+    known = np.zeros(np.load(paths[0]).shape, bool)
+    for path in paths:
+        known |= np.load(path) != -1
+    return round(float(known.sum()) * resolution ** 2, 1)
 
 
 def main() -> None:
