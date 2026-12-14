@@ -21,7 +21,7 @@ import subprocess
 
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
-    PERCEPTION_GROUND_TRUTH, STANDARD_DETECTOR, add_detector_options)
+    DEFAULT_DETECTOR_BACKEND, PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR, add_detector_options)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import (  # noqa: F401  (StopDiagnostic re-exported for the sibling CLIs)
     AGENT_CHOICES, AGENT_HELP, StopDiagnostic, build_policy, detector_vocabulary)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import (
@@ -44,9 +44,23 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import (
 DEFAULT_DETECTOR_URL = "http://127.0.0.1:18093"
 
 
+class _MP3DParser(argparse.ArgumentParser):
+    def parse_known_args(self, args=None, namespace=None):
+        options, extra = super().parse_known_args(args, namespace)
+        if (options.agent == "rpt" and options.perception == PERCEPTION_SERVICE and not options.standard_inputs
+                and options.policy_config is None and options.detector_backend in (None, "ascent")):
+            options.detector_backend = "ascent"
+            options.policy_config = Path(__file__).resolve().parents[1] / "presets" / "ascent.json"
+            options.segmenter_url = options.segmenter_url or "http://127.0.0.1:18096"
+        elif options.detector_backend is None:
+            options.detector_backend = DEFAULT_DETECTOR_BACKEND
+        if options.seed is None:
+            options.seed = 17 if options.detector_backend == "ascent" else 0
+        return options, extra
+
 
 def parser():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = _MP3DParser(description=__doc__)
     p.add_argument("--version", choices=sorted(PROTOCOLS), default="v1",
                    help="Which published MP3D ObjectNav dataset to run (v1 is the only one)")
     p.add_argument("--split", default="val",
@@ -61,17 +75,16 @@ def parser():
     p.add_argument("--print-vocabulary", action="store_true")
     p.add_argument("--agent", choices=AGENT_CHOICES, default="rpt", help=AGENT_HELP)
     p.add_argument("--policy-config", type=Path,
-                   help="JSON object of RPTSettings overrides")
+                   help="JSON object of RPTSettings overrides (visual RPT service default: presets/ascent.json)")
     p.add_argument("--explorer", choices=("frontier", "falcon"), default=None,
                    help="rpt uses frontier; rpt_room_llm supports frontier or falcon; falcon-yolo uses falcon")
-    # The detector and the (off by default) segmenter: the same switches as gibson.run
-    # and hm3d.run, so a campaign forwards one set of perception flags to any benchmark.
-    add_detector_options(p, url_default=DEFAULT_DETECTOR_URL)
+    # Resolve the preset after parsing so explicit detector and policy choices take precedence.
+    add_detector_options(p, url_default=DEFAULT_DETECTOR_URL, backend_default=None)
     p.add_argument("--standard-inputs", action="store_true",
                    help="Only RGB, clipped depth, object category, episodic 2-D GPS and compass; "
                         "no world pose, altitude, episode identity, oracle, YOLO or replay. "
                         "Search requires --detector-backend %s" % STANDARD_DETECTOR)
-    p.add_argument("--seed", type=int, default=0)
+    p.add_argument("--seed", type=int, help="Navigation and VLM seed (ASCENT: 17, otherwise: 0)")
     p.add_argument("--gpu-device", type=int, default=0)
     p.add_argument("--limit", type=int)
     p.add_argument("--scenes", nargs="+", help="Scene hashes (e.g. 2azQ1b91cZZ), for a subset run")

@@ -12,6 +12,7 @@ from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_ma
 from sparx_agency.core.planning.objnav.types.episode import ObjNavEpisode
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import method_defaults
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.run import parser
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import build_policy
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.preset_services import check_ascent_services
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.services import http_detector, http_segmenter, llm
@@ -22,6 +23,28 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_ground_trut
 
 PRESETS = Path(__file__).resolve().parents[1] / "presets"
 MAPPER = mp3d_label_mapper()
+
+
+def test_mp3d_default_uses_complete_ascent_preset():
+    args = parser().parse_args([])
+    assert args.detector_backend == "ascent"
+    assert args.policy_config == PRESETS / "ascent.json"
+    assert json.loads(args.policy_config.read_text()) == {"segmentation": True, "target_closing": {"method": "ascent"}}
+    assert args.segmenter_url == "http://127.0.0.1:18096"
+
+
+@pytest.mark.parametrize("flags", [["--perception", "ground-truth"], ["--agent", "falcon-yolo"],
+                                   ["--detector-backend", "yolo_world"], ["--agent", "stop"]])
+def test_mp3d_ascent_is_not_forced(flags):
+    args = parser().parse_args(flags)
+    assert args.detector_backend == "yolo_world"
+    assert args.policy_config is None and args.segmenter_url is None
+
+
+def test_mp3d_explicit_ascent_ablation_is_preserved():
+    config = PRESETS / "ascent-legacy-closing.json"
+    args = parser().parse_args(["--detector-backend", "ascent", "--policy-config", str(config)])
+    assert args.policy_config == config
 
 
 class Detector(ServiceDetector):
@@ -58,6 +81,31 @@ def services(monkeypatch):
     monkeypatch.setattr(http_detector, "HttpDetector", Detector)
     monkeypatch.setattr(http_segmenter, "HttpSegmenter", Masks)
     monkeypatch.setattr(llm, "VerifiedLLMClient", VerifiedModel)
+
+
+def test_default_mp3d_policy_uses_fixed698_profile(services, monkeypatch):
+    for key in ("LLM_MODEL", "LLM_NUM_CTX", "OLLAMA_CONTEXT_LENGTH"):
+        monkeypatch.delenv(key, raising=False)
+    args = parser().parse_args([])
+    policy, info = build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
+    policy.reset(ObjNavEpisode("test/0", "test", "mp3d", "val", "chair", MP3D_V1.camera(), MP3D_V1.actions(), 500),
+                 MAPPER.target_labels("chair"))
+    assert isinstance(policy.perception, AscentPerception)
+    assert isinstance(policy.closing, AscentClosing)
+    assert policy.closing.verifier.client is policy.vlm_client
+    assert info["llm"]["model"] == "qwen3-vl:8b-instruct"
+    assert info["llm"]["num_ctx"] == 8192
+    assert info["llm"]["seed"] == args.seed == 17
+
+
+def test_fixed698_defaults_allow_explicit_overrides(services, monkeypatch):
+    monkeypatch.setenv("LLM_MODEL", "qwen2.5vl:7b")
+    monkeypatch.setenv("LLM_NUM_CTX", "4096")
+    args = parser().parse_args(["--seed", "0"])
+    _, info = build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
+    assert info["llm"]["model"] == "qwen2.5vl:7b"
+    assert info["llm"]["num_ctx"] == 4096
+    assert info["llm"]["seed"] == 0
 
 
 @pytest.mark.parametrize("name,closing", [("ascent", "ascent"), ("ascent-legacy-closing", "legacy")])

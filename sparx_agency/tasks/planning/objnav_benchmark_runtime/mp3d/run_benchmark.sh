@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-click MP3D ObjectNav benchmark: data check (the public episodes fetched if absent), services up, preflight,
 # one process per scene over the published split, the aggregate, services down.
+# Visual RPT defaults to --preset ascent (external VLM); --detector-backend yolo_world restores legacy defaults.
 #
 #   mp3d/run_benchmark.sh                                   # the full published val split (2,195 episodes / 11 scenes / 21 categories), lean records
 #   mp3d/run_benchmark.sh --jobs 6                          # ... six scenes at once (give Ollama OLLAMA_NUM_PARALLEL slots)
@@ -54,8 +55,8 @@
 # 30 degree actions, 640x480 RGB-D at HFOV 79 degrees and 0.88 m, depth 0.5-5.0 m, agent 0.18 m / 0.88 m, no sliding,
 # success = STOP within 0.1 m geodesic of a published goal view point, measured on the navmesh habitat-sim recomputes
 # for this agent (the one habitat-lab's evaluator runs on; VALIDATE_STARTS checks it against the publisher's own
-# geodesics). The services (GPU plan, Ollama, the YOLO-World detector started with the MP3D label table's 21-category
-# vocabulary, the optional segmenter, FFmpeg) are benchmark_services.sh, shared with gibson/ and hm3d/, so the method's
+# geodesics). The services (GPU plan, VLM, detector and segmenter, FFmpeg) are configured by
+# benchmark_services.sh, shared with gibson/ and hm3d/, so the method's
 # services are provisioned the same way on every benchmark. The detector port defaults to 18093 here (18092 HM3D,
 # 18095 Gibson): the tables differ, and a detector is pinned to the vocabulary it was started with.
 #
@@ -84,6 +85,7 @@ HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${OBJNAV_REPO:-$(cd -- "$HERE/../../../../.." && pwd)}"
 DETECTOR_PORT="${DETECTOR_PORT:-18093}"            # before the shared defaults: MP3D's own port, see above
 source "$HERE/../benchmark_services.sh"
+REQUESTED_BACKEND="${DETECTOR_BACKEND:-}"
 objnav_services_defaults
 # The shared default names ~/miniconda3/envs/habitat; this workstation's habitat-sim 0.2.4 environment is objnav-habitat.
 if [[ ! -x "$HAB_PY" ]]; then
@@ -103,7 +105,7 @@ POOL_MODULE=sparx_agency.tasks.planning.objnav_benchmark_runtime.scene_pool   # 
 
 # -- the command line -----------------------------------------------------------------------
 EPISODE_FILE="" VERSION="v1" OUTPUT="" SCENE="" LIMIT="" SMOKE=0 RECORD=0 RECORD_LOG=0 PREFLIGHT=0 STATUS="" LEAN=1 CATEGORY="" AGENT="rpt" JOBS=1 SCENES=() EXTRA=() ACCEPT=() STALL_MINUTES=""
-SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET=""
+SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET="" CUSTOM_POLICY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --preset) PRESET="$2"; shift 2 ;;                          # a named method preset: its policy config and the services it needs (../presets/)
@@ -114,9 +116,11 @@ while [[ $# -gt 0 ]]; do
     --version) VERSION="$2"; shift 2 ;;
     --output) OUTPUT="$2"; shift 2 ;;
     --agent) AGENT="$2"; EXTRA+=(--agent "$2"); shift 2 ;;   # rpt (default) or falcon-yolo: the baseline needs no LLM
-    --detector-backend) DETECTOR_BACKEND="$2"; shift 2 ;;      # yolo_world (default), closed_open, grounding_dino, llmdet
+    --detector-backend) REQUESTED_BACKEND="$2"; shift 2 ;;
+    --detector-backend=*) REQUESTED_BACKEND="${1#*=}"; shift ;;
+    --policy-config|--policy-config=*) CUSTOM_POLICY=1; EXTRA+=("$1"); shift ;;
     --perception) PERCEPTION="$2"; shift 2 ;;                  # service (default) or ground-truth: benchmark_services.sh PERCEPTION
-    --standard-inputs) echo "This launcher provisions YOLO or ground truth. Use mp3d.run --standard-inputs --detector-backend grounding_dino with a separately served detector (mp3d/README.md)." >&2; exit 2 ;;
+    --standard-inputs) echo "Use mp3d.run --standard-inputs --detector-backend grounding_dino with a separately served detector (mp3d/README.md)." >&2; exit 2 ;;
     --ground-truth-min-pixels) GT_MIN_PIXELS="$2"; shift 2 ;;  # the oracle's resolution floor (benchmark_services.sh GT_MIN_PIXELS)
     --ground-truth-on-object-m) GT_ON_OBJECT_M="$2"; shift 2 ;; # the oracle's on-object filter (benchmark_services.sh GT_ON_OBJECT_M)
     --scene) SCENE="$2"; shift 2 ;;                            # one scene, run directly by mp3d.run
@@ -164,6 +168,10 @@ die() { say "ERROR: $*" >&2; exit 1; }
 
 case "$VERSION" in v1) SCENE_ROOT=mp3d; PUBLISHED_SCENES=11; PUBLISHED_EPISODES=2195 ;; *) die "--version must be v1 (the one published MP3D ObjectNav dataset)" ;; esac
 # -- a named preset: one policy config and the services it runs on (../presets/README.md) --------------------------
+DETECTOR_BACKEND="${REQUESTED_BACKEND:-$DETECTOR_BACKEND}"
+if [[ -z "$PRESET" && "$CUSTOM_POLICY" == 0 && "$AGENT" == rpt && "$PERCEPTION" == service && "${REQUESTED_BACKEND:-ascent}" == ascent ]]; then
+  PRESET=ascent
+fi
 if [[ -n "$PRESET" ]]; then
   PRESET_FILE="$HERE/../presets/$PRESET.json"
   [[ -f "$PRESET_FILE" ]] || die "--preset $PRESET: no policy config at $PRESET_FILE (see $HERE/../presets/README.md)"
@@ -172,6 +180,9 @@ if [[ -n "$PRESET" ]]; then
   OLLAMA_MODE=external
   case "$PRESET" in
     ascent|ascent-legacy-closing)
+      # MP3D fixed698 profile: same VLM for frontier scoring and instance verification.
+      export LLM_MODEL="${LLM_MODEL:-qwen3-vl:8b-instruct}"
+      export LLM_NUM_CTX="${LLM_NUM_CTX:-${OLLAMA_CONTEXT_LENGTH:-8192}}"
       DETECTOR_BACKEND=ascent; SEGMENTATION=1; OPEN_BACKEND=grounding_dino
       DFINE_CONF=0.80; DETECTOR_CONF=0.40
       DFINE_MODEL="${DFINE_MODEL:-$MODELS/native-vision/dfine_x_obj2coco.pth}"

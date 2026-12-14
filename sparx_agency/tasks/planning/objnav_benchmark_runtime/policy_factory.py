@@ -35,6 +35,7 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import json
+import os
 
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.object_search.perception.target_prompts import target_mask_floor, target_stair_prompts
@@ -164,6 +165,12 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
         from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
         config = LLMConfig.from_env(vision=visual)
+        # Direct MP3D runs bypass the launcher's fixed698 defaults.
+        if getattr(args, "detector_backend", None) == "ascent":
+            if "LLM_MODEL" not in os.environ:
+                config.model = config.reasoning_model = "qwen3-vl:8b-instruct"
+            if "LLM_NUM_CTX" not in os.environ:
+                config.num_ctx = config.reasoning_num_ctx = int(os.getenv("OLLAMA_CONTEXT_LENGTH") or 8192)
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
