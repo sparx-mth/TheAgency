@@ -22,10 +22,10 @@ capabilities:
 map:
   origin_xy: [-19.0, -42.0]
   size_m: 70.0
-  resolution_m: 0.15
+  resolution_m: 0.1        # at 0.15 walls came out 2-3 cells thick and closed 0.93 m doors
   stride: 4
   band_top_m: 1.8          # beds and desks under the flight level still count as obstacles
-  body_radius_m: 0.3
+  body_radius_m: 0.26      # measured on-axis half width (robots/SJTU/README.md); 0.30 sealed doorways
   camera_offset_forward_m: 0.2
 
 depth:
@@ -44,8 +44,8 @@ falcon:
   planning_deadline_s: 1.5
 
 cost:
-  inflate_radius_m: 0.3
-  inflate_floor_m: 0.3
+  inflate_radius_m: 0.2
+  inflate_floor_m: 0.2
 
 follower:
   cruise_speed: 0.4

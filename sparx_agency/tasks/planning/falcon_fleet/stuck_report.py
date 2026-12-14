@@ -32,6 +32,23 @@ def run_count(directories: List[str]) -> int:
     return sum(len(glob.glob(os.path.join(d, "**", "drone_*.jsonl"), recursive=True)) for d in directories)
 
 
+TRAPPED_MODES = ("waiting", "exhausted")
+
+
+def trapped_fraction(directories: List[str]) -> float:
+    """Share of flying samples a drone spent with no reachable frontier of its own."""
+    flying = trapped = 0
+    for directory in directories:
+        for path in glob.glob(os.path.join(directory, "**", "drone_*.jsonl"), recursive=True):
+            with open(path) as f:
+                samples = [json.loads(line) for line in f if line.strip()]
+            for sample in samples:
+                if sample.get("flight_state") == 1:
+                    flying += 1
+                    trapped += sample.get("mode") in TRAPPED_MODES
+    return round(trapped / flying, 3) if flying else 0.0
+
+
 def off_axis_bin(record: dict) -> str:
     degrees = abs(math.degrees(record["push_off_camera_rad"]))
     for low, high in OFF_AXIS_BINS_DEG:
@@ -54,6 +71,7 @@ def report(directories: List[str]) -> Dict[str, object]:
     drone_runs = run_count(directories)
     return {"stuck_events": len(records), "drone_runs": drone_runs,
             "per_drone_run": round(len(records) / drone_runs, 2) if drone_runs else None,
+            "trapped_fraction": trapped_fraction(directories),
             "by_push_off_camera": dict(Counter(off_axis_bin(r) for r in records)),
             "by_map_ahead": dict(Counter(nearest_known(r) for r in records)),
             "by_target_source": dict(Counter(r["target"][2] for r in records))}
