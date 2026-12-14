@@ -62,6 +62,7 @@ from sparx_agency.core.planning.object_search.exploration.exploration_fallback i
 from sparx_agency.core.planning.object_search.exploration.geometric_fallback import GeometricFallback
 from sparx_agency.core.planning.object_search.exploration.warmup import rotation_command
 from sparx_agency.core.planning.object_search.interfaces import ground_truth_semantics
+from sparx_agency.core.planning.object_search.exploration.frontier_gaps import FrontierGaps
 from sparx_agency.core.planning.object_search.exploration.frontier_sweep import FrontierSweep, SweepSettings
 from sparx_agency.core.planning.object_search.exploration.path_glances import GlanceScheduler, GlanceSettings
 from sparx_agency.core.planning.object_search.world_model.map_ledger import MapChangeLedger
@@ -747,6 +748,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         configure = getattr(self.detector, "set_episode_prompts", None)
         if configure is not None:
             configure(self.episode_prompts(self.target))
+        self.frontier_gaps = FrontierGaps(self.target) if self.settings.frontier_lifecycle.micro_frontier_pruning else None
         self.frontiers = FrontierSearch(self)
         self._spawn_paused = False
         self._retired_by_floor = {}
@@ -877,6 +879,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
 
     def episode_info(self):
         return {"method": self.name, "pipeline_variant": self.variant, "frontier_search": self.frontiers.diagnostics(),
+                **({"frontier_gaps": dict(self.frontier_gaps.stats)} if self.frontier_gaps is not None else {}),
                 "detector_prompts": list(getattr(self.closing, "detector_prompts", None) or self.episode_prompts(self.target)),
                 "solver_records": self._solver_records, "plan_calls": self._plan_calls, **self._llm_answer_counts(),
                 "warmup": {"actions": self.warmup_actions, "budget": self.warmup_turns, "bound": self.settings.warmup_steps},

@@ -76,6 +76,7 @@ from sparx_agency.core.planning.exploration.view_gain import UnknownView, cone_f
 from sparx_agency.core.planning.object_search.perception.doors import DOOR_LABELS
 from sparx_agency.core.planning.object_search.exploration.exploration_fallback import (
     goal_rooms, shadow_exemption, split_exits)
+from sparx_agency.core.planning.object_search.exploration.frontier_gaps import unknown_heading
 
 #: Opening node ids start here, far above every room pid (the band below, 100 000 - 199 999, was the stair
 #: nodes' until 2026-11-16 and is left free for them).
@@ -482,34 +483,6 @@ class OpeningRegistry(SpatialIds):
                                          heading=None if r.get("heading") is None else round(r["heading"], 3))
                                     for r in records]
                            for f, records in self._peeked.items()}}
-
-
-def unknown_heading(world, cell: Tuple[int, int], radius_cells: int = 6) -> Optional[float]:
-    """Which way the unknown lies from a frontier cell: from the known floor around it toward the unknown.
-
-    The direction from the centroid of the known FREE cells in the window to
-    the centroid of its UNKNOWN cells. The mean direction to the unknown
-    alone is not it: a frontier cell has unknown on several sides -- the
-    strip behind a bed beside it, the gap it stands in -- and Ranchester
-    attempt 8 read the stair passage's heading as pointing back into the
-    hallway, three times in sixty actions. The known floor is the one side
-    the agent came from, so away from it is through the opening. None when
-    the window holds no unknown or no free cell.
-    """
-    gx, gy = int(cell[0]), int(cell[1])
-    h, w = world.grid.shape
-    x0, x1 = max(0, gx - radius_cells), min(w, gx + radius_cells + 1)
-    y0, y1 = max(0, gy - radius_cells), min(h, gy + radius_cells + 1)
-    window = world.grid[y0:y1, x0:x1]
-    unknown_ys, unknown_xs = np.nonzero(window == world.values.unknown)
-    free_ys, free_xs = np.nonzero(window == world.values.free)
-    if not len(unknown_xs) or not len(free_xs):
-        return None
-    dx = float(np.mean(unknown_xs) - np.mean(free_xs))
-    dy = float(np.mean(unknown_ys) - np.mean(free_ys))
-    if math.hypot(dx, dy) < 1e-6:
-        return None
-    return math.atan2(dy, dx)
 
 
 def glimpsed_through(threshold: Tuple[float, float], heading: float, landmarks, settings: OpeningSettings) -> Tuple[str, ...]:

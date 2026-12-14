@@ -2,6 +2,30 @@
 
 For native ASCENT versus legacy closing on the same starts, see [the offline-first paired study](ASCENT_PAIR.md), including the exact 698 historical losses and separate regression controls.
 
+## Micro-frontier pruning on the laptop
+
+From the repo root run `bash sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run_micro_frontier_ab.sh`.
+This is **GT vs GT**, not the one-house detector comparison below. One snapshot of the working
+Python tree, including uncommitted code, runs both visual `rpt` arms. The only policy change is
+`frontier_lifecycle.micro_frontier_pruning` (OFF vs ON). The seed-17 shuffle of the MP3D v1
+validation split chooses 50 starts without replacement, then groups them by scene. Both arms
+use the same ordered IDs, published poses and targets, GT visible-instance boxes and masks,
+500-action budget and official scoring. Scene pairs run sequentially, alternating the first arm.
+
+Needs the installed MP3D assets under `~/datasets`, `HABITAT_ENV` (default `~/miniconda3/envs/habitat`),
+the local `nvidia/cuda:12.8.0-base-ubuntu24.04` image for **CPU-only** Mesa rendering and the
+`qwen2.5vl:3b` model in `PAIR_OLLAMA_FROM`'s named volume (default `ollama-scene-graph-gpu-np2`).
+Only the private one-slot VLM uses the GPU. The shared service is not restarted; there is no
+detector server, SAM, answer replay or download. `gpu.csv` samples total card usage every 2 s.
+
+Output: `runs/mp3d_micro_frontier_ab50/` or the first positional argument. Repeat the command
+to resume the frozen experiment; use a new output directory to test new code. Follow `study.log`.
+`comparison.md`, `comparison.json` and `episodes.csv` require all 50 pairs, matching actual
+reset poses, identical non-treatment settings, live VLM traffic and active probe counters.
+To regenerate those files without inference, run the `mp3d.micro_frontier_ab` module under
+`sparx_agency.tasks.planning.objnav_benchmark_runtime` with `RUN_DIR --report-only`.
+The signed differences are ON minus OFF. This is a GT diagnostic subset, not a full-split score.
+
 ## Paired GT vs YOLO-World on one house
 
 From the repository root: `./scripts/run_gt_yolo_scene.sh --scene-id 2azQ1b91cZZ`. `SCENE_ID` is also an environment variable. The default is **50 reachable MP3D v1 validation episodes in this house**, uniformly sampled without replacement with seed 17, all GT first, then the same ordered IDs with YOLO. Both use the base `rpt` policy, the same live frontier VLM (default `qwen2.5vl:3b`), box depth and **no segmentation**. The GT detector still uses its normal on-object filter. This isolates detector effects; it is not a comparison of GT masks against YOLO boxes.

@@ -49,7 +49,7 @@ LEAN_POLICY_KEYS = ("method", "pipeline_variant", "detector_prompts", "rooms", "
                     "plan_calls", "duplicates_removed", "blocked", "floor_revisions",
                     "oracle_repair_attempts", "oracle_repair_successes", "target_closing", "target_pursuit", "spawn_floor_guard",
                     "target_evidence", "room_scans", "openings", "glances", "sight", "doors", "doorway_peek",
-                    "doorway_scrape", "exploration", "map_changes")
+                    "doorway_scrape", "exploration", "map_changes", "frontier_gaps")
 #: Per-action series and event logs a lean record drops, wherever they appear.
 LEAN_DROP_KEYS = frozenset(("coverage_curve", "events", "estimate_events", "estimates", "records", "history",
                             "label_history", "solver_records", "last_reasoning", "failures", "last_demoted",

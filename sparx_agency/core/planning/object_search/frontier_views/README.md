@@ -41,6 +41,21 @@ geometric-gain re-scoring. `legacy` uses last-location `SpatialIds` and also sco
 The room agent's `OpeningRegistry` is not involved.
 The diagram above and the score-once measurements below describe the historical `legacy` ablation.
 
+**Optional micro-frontier pruning.** Set `frontier_lifecycle.micro_frontier_pruning` to `true`
+in the RPT policy JSON (default `false`). The [gap probe](../exploration/frontier_gaps.py)
+ports `e58dfe53` to the visual inventory, before clustering into VLM nodes. Five rays within
+±45° measure the unknown behind each standing cell on the observed occupancy map. A ray
+still in unknown at 2.5 m vetoes pruning. Otherwise a sampled band is a gap if its maximum
+depth **or** thickness is below 0.70 m (0.80 m for a sofa, 0.90 m for a bed). This is a
+sampled geometric heuristic, not proof that the space contains no target.
+
+Do not score a gap as a new opening. Keep its goal behind regular exits for this action's
+geometric fallback, then mask the sampled unknown cells on this floor in later extractions.
+The mask never changes motion costs, declares an anchored edge discovered, cancels rigid
+commitment, or overrides a subsequently observed cell. `agent_info.policy.frontier_gaps`
+counts probes and gap verdicts **per action** and newly settled cells **per floor** over the
+episode. See the [paired GT run](../../../../tasks/planning/objnav_benchmark_runtime/mp3d/README.md#micro-frontier-pruning-on-the-laptop).
+
 * At a scoring opportunity in `three_view`, a same-storey camera pose must see at least one birth cell.
   Use up to three distinct poses immediately; don't wait, pad, or count a repeated
   exposure from the same pose. Add newly captured views to the **previously submitted full RGB frames with

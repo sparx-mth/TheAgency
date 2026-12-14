@@ -1,8 +1,7 @@
 """Where the camera has looked, and the unknown it looked at without resolving it.
 
 The map is what the depth camera saw, and the frontier -- free beside
-unknown -- is where exploration goes. Two kinds of unknown are not worth a
-step, and a human never takes one toward them:
+unknown -- is where exploration goes. The following unknowns can be settled:
 
 * **Looked-through unknown.** The agent stood within the camera's floor
   range of it, with nothing between, looked straight at it, and the map
@@ -39,6 +38,8 @@ step, and a human never takes one toward them:
   recording spent actions 51-82 walking back to such an island (the O4
   "gap", valued at 0.01 and visited because it was near) and actions
   150-192 on the strip behind a bed.
+* **Micro-frontiers (opt-in).** The cells sampled in a bounded shallow or
+  thin band, even when a small leak keeps it from being an enclosed pocket.
 
 :meth:`SightLedger.resolved` is the union, masked to what is still unknown;
 :meth:`SightLedger.overlay` is the map with those cells written OCCUPIED
@@ -181,6 +182,7 @@ class _FloorSight:
     poses: List[Tuple[int, float, float, float, float]]   # (step, x, y, yaw, pitch)
     cache: Dict[str, Tuple[int, object]]                  # name -> (step, value), per-step memo
     observed: np.ndarray           # bool -- free cells the camera has seen from within detection range
+    gaps: Optional[np.ndarray] = None  # lazy: only allocated when the probe settles cells on this floor
 
 
 def floor_band(camera_height_m, pitch_rad, half_vfov_rad, min_depth_m, max_depth_m):
@@ -544,13 +546,46 @@ class SightLedger:
             return enclosed_pockets(world, s.pocket_max_m2, max_width_m=s.pocket_max_width_m, stood=stood)
         return self._memo(state, "pockets", self._step(step), build)
 
+    def settle_gaps(self, world, cells, floor_id=None):
+        """Remember a set of probed (gx, gy) cells, counting new unknowns once per floor."""
+        if not self.settings.enabled or not cells:
+            return 0
+        state = self._floor(self._floor_id(floor_id), world.grid.shape)
+        if state.gaps is None:
+            state.gaps = np.zeros(world.grid.shape, dtype=bool)
+        x, y = np.asarray(tuple(cells), dtype=np.intp).T
+        fresh = (world.grid[y, x] == world.values.unknown) & ~state.gaps[y, x]
+        if fresh.any():
+            state.gaps[y[fresh], x[fresh]] = True
+            state.cache.pop("resolved", None)
+            state.cache.pop("overlay", None)
+        return int(fresh.sum())
+
     def resolved(self, world, floor_id=None, step=None):
         """``(H, W)`` bool: the unknown cells the frontier logic should treat as settled."""
         if not self.settings.enabled:
             return None
         state = self._floor(self._floor_id(floor_id), world.grid.shape)
-        return self._memo(state, "resolved", self._step(step),
-                          lambda: self.looked_through(world, floor_id) | self.pockets(world, floor_id, step))
+
+        def build():
+            resolved = self.looked_through(world, floor_id) | self.pockets(world, floor_id, step)
+            if state.gaps is not None:
+                resolved |= state.gaps & (world.grid == world.values.unknown)
+            return resolved
+        return self._memo(state, "resolved", self._step(step), build)
+
+    def gap_overlay(self, world):
+        """For recovery ranks that otherwise use raw occupancy, hide only settled gaps."""
+        state = self._floor(self._floor_id(), world.grid.shape)
+        if not self.settings.enabled or state.gaps is None:
+            return world
+        return self._overlay(world, state.gaps & (world.grid == world.values.unknown))
+
+    @staticmethod
+    def _overlay(world, resolved):
+        data = world.grid.copy()
+        data[resolved] = world.values.occupied
+        return OccupancyGrid2D(data, world.params, values=world.values)
 
     def overlay(self, world, floor_id=None, step=None):
         """The map with every resolved cell written OCCUPIED -- for the frontier logic, never for the planner."""
@@ -558,12 +593,7 @@ class SightLedger:
         if resolved is None or not resolved.any():
             return world
         state = self._floor(self._floor_id(floor_id), world.grid.shape)
-
-        def build():
-            data = world.grid.copy()
-            data[resolved] = world.values.occupied
-            return OccupancyGrid2D(data, world.params, values=world.values)
-        return self._memo(state, "overlay", self._step(step), build)
+        return self._memo(state, "overlay", self._step(step), lambda: self._overlay(world, resolved))
 
     def _step(self, step):
         if step is not None:

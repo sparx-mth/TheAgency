@@ -38,8 +38,11 @@ class LifecycleSettings:
     challenge_interval_steps: int = 4
     challenge_margin: float = 0.20  # relative improvement in probability per metre before asking RPT*
     commitment: str = "rigid"
+    micro_frontier_pruning: bool = False  # bounded, shallow or thin unknown; see exploration/frontier_gaps.py
 
     def __post_init__(self):
+        if type(self.micro_frontier_pruning) is not bool:
+            raise ValueError("micro_frontier_pruning must be a boolean")
         if self.commitment not in ("rigid", "softened"):
             raise ValueError("unknown frontier commitment: %r" % self.commitment)
         if self.mode not in ("legacy", "anchor", "upgrade", "three_view"):

@@ -47,6 +47,7 @@ class FrontierSearch:
         self.calls = prior_calls
         self.inventory = None
         self.inventory_step = -1
+        self.gaps = {}  # this extraction only; the geometric fallback may still try these last
 
     @property
     def current(self):
@@ -71,6 +72,7 @@ class FrontierSearch:
     def refresh(self, obs, world, *, on_floor):
         """One extraction from observed occupancy. No room labels or room membership."""
         self.inventory, self.inventory_step = None, int(obs.step)
+        self.gaps = {}
         if not on_floor and self.anchored:
             self.release('floor_transition')
             self.nodes, self.blocked_cells = {}, set()
@@ -81,7 +83,14 @@ class FrontierSearch:
             self.inventory = accessible_frontiers(
                 world, p.navigation_cost(world), None, (obs.pose.x, obs.pose.y), obs.pose.yaw,
                 p.sweep.settings.ranking, preferred_cost=p.preferred_cost(world), frontier_world=p.sight.overlay(world))
-        self.observe(obs, world, self.inventory.clusters if self.inventory is not None else ())
+            if p.frontier_gaps is not None:
+                self.gaps = p.frontier_gaps.probe(world, self.inventory.goals, p.sight)
+        # Keep the complete inventory for fallback. Refuse gaps before they can
+        # seed a merged visual node, without labelling a hidden edge discovered.
+        clusters = self.inventory.clusters if self.inventory is not None else ()
+        if self.gaps:
+            clusters = tuple(c for c in clusters if c.cell not in self.gaps)
+        self.observe(obs, world, clusters)
 
     def observe(self, obs, world, clusters):
         p = self.policy

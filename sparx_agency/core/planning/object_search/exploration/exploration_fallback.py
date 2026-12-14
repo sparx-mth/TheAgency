@@ -412,7 +412,7 @@ class ExplorationFallback:
         ids, graph = passable_graph(cost)                    # one graph for the ranking and the relocation
         inventory = self._inventory()
         ranked = (list(inventory.goals) if inventory is not None else
-                  ranked_frontier_goals(world, cost, np.ones(world.grid.shape, bool),
+                  ranked_frontier_goals(self._frontier_world(world), cost, np.ones(world.grid.shape, bool),
                                         (obs.pose.x, obs.pose.y), obs.pose.yaw, p.sweep.settings.ranking,
                                         ids=ids, graph=graph))
         ranked = self._unblocked(ranked)
@@ -479,6 +479,10 @@ class ExplorationFallback:
     def _inventory(self):
         return self.policy.graph.frontier_inventory
 
+    def _frontier_world(self, world):
+        """Extraction only. Costs, clearance and motion always use the real grid."""
+        return world
+
     def _floor_exit(self, obs, world, reason):
         p = self.policy
         if p.building is not None:
@@ -533,7 +537,7 @@ class ExplorationFallback:
             return None
         cost = assemble_cost_grid(p.planner.fields_for(world), planner.params, planner.params.inflate_floor_m)[0]
         ids, graph = passable_graph(cost)
-        ranked = ranked_frontier_goals(world, cost, np.ones(world.grid.shape, bool),
+        ranked = ranked_frontier_goals(self._frontier_world(world), cost, np.ones(world.grid.shape, bool),
                                        (obs.pose.x, obs.pose.y), obs.pose.yaw, p.sweep.settings.ranking,
                                        ids=ids, graph=graph)
         admissible = p.sweep.admissible(obs, world, self._unblocked(ranked))
