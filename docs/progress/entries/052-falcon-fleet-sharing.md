@@ -73,7 +73,8 @@ Compare coverage over time, overlap between drones and traffic volume.
 - [x] Stage 2 core (`codec`, `radio`, `own_map`, `falcon_step`, `explorer`, `ObservedMap.origin_xy`) with tests.
 - [x] Pivot to Gazebo/SJTU (user, 2026-12-14): several namespaced drones per world, ROS2 nodes, launcher, metrics.
 - [x] First A/B pairs in the hospital world.
-- [ ] Repeated A/B trials (several seeds and spawn pairs) before any claim about sharing.
+- [x] Repeated A/B campaign: 4 spawn pairs x 2 repeats x 2 arms (see below). No measurable gain from sharing yet.
+- [ ] A campaign where the drones' areas overlap (shared start region, longer runs), where sharing has something to give.
 - [ ] Reduce stuck events: the 2.5D map misses obstacles the drone then pushes into.
 - [ ] Bring up R1 + R2 in Sphera with the same explorer (needs a Rooster adapter for pose, depth and cmd_vel).
 
@@ -122,3 +123,28 @@ hospital. One run per arm, and the no-sharing arm lost a drone to an early
 "exhausted" after 9 m, which inflates the gap. Stuck events (1-4 per drone per
 5 min) show the 2.5D band misses obstacles. Collisions are not counted: the host
 ROS has no `gazebo_msgs` for `bumper_states`.
+
+### Campaign (2026-12-14, `campaign_sjtu.sh`, code `ad109790`)
+
+Two drones, hospital, 300 s per run, 4 spawn pairs x 2 repeats x 2 arms = 16 runs,
+arm order alternating. Two fixes came out of the first, aborted campaign: depth is
+now placed at the pose interpolated at the image's own stamp (CPU-rendered depth
+arrives at ~3.4 Hz and late, and pairing it with the latest odometry rejected every
+frame in heavier scenes), and the (-8, 8) start is gone (a drone taking off there
+drifts under furniture and stays pinned at 0.67 m).
+
+| | coverage (union) mean ± sd | travel mean ± sd | m² per m flown | radio |
+|---|---|---|---|---|
+| sharing on | 567 ± 194 m² | 108 ± 34 m | 5.3 ± 0.9 | ~370 kB per run |
+| sharing off | 531 ± 131 m² | 93 ± 28 m | 6.0 ± 1.7 | 0 |
+
+Paired by spawn pair and repeat (n = 8): coverage on − off = +36 ± 188 m², sharing
+ahead in 4 of 8. **No measurable difference**: the run-to-run spread (the same pair
+gave 505 and 817 m² on two repeats) is five times the mean gain. Sharing drones flew
+slightly more, not less.
+
+Why the hospital does not show what the toy building does: the pairs start far
+apart in a large building and, in 300 s, rarely work the same area, so there is
+little duplicated effort for claims and merged maps to remove. Stuck events add
+noise to every run. The next useful experiment starts both drones in one region
+(or runs much longer) so their areas overlap, and reduces stuck events first.
