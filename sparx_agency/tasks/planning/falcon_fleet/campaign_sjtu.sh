@@ -29,6 +29,8 @@ CAMPAIGN_DIR="${FLEET_RUN_ROOT:-${HOME}/falcon_fleet_runs}/campaign_$(date +%Y%m
 mkdir -p "${CAMPAIGN_DIR}/configs"
 export PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}"
 IFS='|' read -r -a PAIR_LIST <<< "${PAIRS}"
+shopt -s nullglob   # an empty campaign dir must count as zero runs, not fail `ls` under pipefail
+run_dirs() { RUNS=("${CAMPAIGN_DIR}"/*_sharing-*); }
 echo "[campaign] ${#PAIR_LIST[@]} pairs x ${REPEATS} repeats x 2 arms, ${DURATION_S}s each -> ${CAMPAIGN_DIR}"
 
 trial=0
@@ -41,12 +43,12 @@ for repeat in $(seq 1 "${REPEATS}"); do
     if (( trial % 2 == 0 )); then arms=(on off); else arms=(off on); fi
     for arm in "${arms[@]}"; do
       echo "[campaign] ${pair} repeat ${repeat} sharing ${arm}"
-      before="$(ls -d "${CAMPAIGN_DIR}"/*_sharing-* 2>/dev/null | wc -l)"
+      run_dirs; before=${#RUNS[@]}
       FLEET_RUN_ROOT="${CAMPAIGN_DIR}" "${SCRIPT_DIR}/run_fleet_sjtu.sh" --config "${config}" \
         --sharing "${arm}" --duration "${DURATION_S}" --skip-build > /dev/null 2>&1 || true
-      run_dir="$(ls -d "${CAMPAIGN_DIR}"/*_sharing-* 2>/dev/null | tail -1)"
-      if [[ "$(ls -d "${CAMPAIGN_DIR}"/*_sharing-* 2>/dev/null | wc -l)" -gt "${before}" ]]; then
-        echo "${pair} ${repeat}" > "${run_dir}/trial.txt"
+      run_dirs
+      if (( ${#RUNS[@]} > before )); then
+        echo "${pair} ${repeat}" > "${RUNS[-1]}/trial.txt"
       else
         echo "[campaign] ${pair} repeat ${repeat} sharing ${arm}: no run directory created" >&2
       fi
