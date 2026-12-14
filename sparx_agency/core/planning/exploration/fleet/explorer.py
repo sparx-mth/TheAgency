@@ -1,0 +1,205 @@
+"""One drone's cooperative exploration, ROS-free: depth and pose in, velocity and messages out.
+
+Holds altitude, flies one target at a time, and replans when it arrives, when a
+peer claimed the spot first, when the route becomes unsafe or when it times out.
+With `sharing=False` it neither sends nor reads peer messages: the no-sharing arm.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass
+import math
+from typing import List, Optional, Tuple
+
+from sparx_agency.core.common.types import Intrinsics, Pose2D, normalize_angle
+from sparx_agency.core.planning.exploration.fleet.claims import ClaimBoard, ClaimSettings
+from sparx_agency.core.planning.exploration.fleet.codec import decode, encode
+from sparx_agency.core.planning.exploration.fleet.detections import DetectionBoard
+from sparx_agency.core.planning.exploration.fleet.falcon_step import FleetFalconStep, Target
+from sparx_agency.core.planning.exploration.fleet.fleet_state import FleetState
+from sparx_agency.core.planning.exploration.fleet.messages import (
+    Capabilities, Detection, FailedViewpoint, Intent, PoseReport, Status)
+from sparx_agency.core.planning.exploration.fleet.own_map import BodyPose, OwnMap
+from sparx_agency.core.planning.objnav.types.camera import CameraSpec
+from sparx_agency.core.planning.objnav.types.pose import AgentPose
+from sparx_agency.core.planning.trackers.multi_axis_follower.follower import MultiAxisFollower
+from sparx_agency.core.planning.trackers.multi_axis_follower.params import MultiAxisFollowerParams
+
+
+@dataclass(frozen=True)
+class ExplorerSettings:
+    flight_altitude_m: float = 1.2
+    altitude_gain: float = 1.0
+    max_climb_mps: float = 0.4
+    altitude_tolerance_m: float = 0.25
+    arrival_m: float = 0.4
+    facing_tolerance_rad: float = math.radians(20)
+    turn_gain: float = 1.2
+    max_yaw_rate: float = 0.8
+    target_timeout_s: float = 45.0
+    min_replan_interval_s: float = 0.5
+    pose_period_s: float = 0.5
+    map_period_s: float = 1.0
+    capabilities_period_s: float = 10.0
+    look_around_rad: float = 2 * math.pi
+    max_in_place_targets: int = 3
+    sharing: bool = True
+
+
+@dataclass(frozen=True)
+class VelocityCommand:
+    """Body FLU, yaw-aligned: what /<ns>/cmd_vel takes on SJTU."""
+    vx: float = 0.0
+    vy: float = 0.0
+    vz: float = 0.0
+    wz: float = 0.0
+
+
+class FleetExplorer:
+
+    def __init__(self, capabilities: Capabilities, own_map: OwnMap, step: FleetFalconStep,
+                 settings: ExplorerSettings = ExplorerSettings(),
+                 follower: MultiAxisFollowerParams = MultiAxisFollowerParams(),
+                 claims: ClaimSettings = ClaimSettings()):
+        self.id = capabilities.drone_id
+        self.capabilities = capabilities
+        self.own_map = own_map
+        self.step = step
+        self.settings = settings
+        # Multi-axis, not the one-axis WaypointFollower: SJTU takes vx, vy and wz together,
+        # and the one-axis yaw bursts assume an XTEND coast that drifts it off the safe line.
+        self.follower = MultiAxisFollower(follower)
+        self.state = FleetState(self.id, own_map.settings.empty_shared_grid(),
+                                ClaimBoard(self.id, claims), DetectionBoard())
+        self.target: Optional[Target] = None
+        self.intent: Optional[Intent] = None
+        self.mode = "mapping"
+        self._camera: Optional[CameraSpec] = None
+        self._target_since = 0.0
+        self._last_plan = -math.inf
+        self._last_sent = {"pose": -math.inf, "map": -math.inf, "capabilities": -math.inf}
+        self._outbox: List[str] = []
+        self._plans = 0
+        self._turned_rad = 0.0
+        self._in_place = 0
+
+    def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
+        world = self.own_map.integrate(depth_m, body, intrinsics, min_depth_m, max_depth_m)
+        self.state.grid.replace_layer(self.id, world.grid)
+        self._camera = CameraSpec(intrinsics, body.z, min_depth_m, max_depth_m)
+
+    def receive(self, text: str) -> None:
+        if not self.settings.sharing:
+            return
+        message = decode(text)
+        if message.drone_id != self.id:
+            self.state.ingest(message)
+
+    def report_detection(self, label: str, x: float, y: float, z: float, confidence: float, now_s: float):
+        detection = Detection(self.id, now_s, label, x, y, z, confidence)
+        self.state.detections.add(detection)
+        self._send(detection)
+
+    def tick(self, body: BodyPose, now_s: float, dt: float) -> Tuple[VelocityCommand, List[str]]:
+        self._share(body, now_s)
+        vz = self._hold_altitude(body.z)
+        if self._camera is None or abs(body.z - self.settings.flight_altitude_m) > self.settings.altitude_tolerance_m:
+            self._set_mode("climbing" if self._camera is not None else "mapping", now_s)
+            return VelocityCommand(vz=vz), self._flush()
+        if self._turned_rad < self.settings.look_around_rad:
+            # One full turn at altitude maps the surroundings before the first plan.
+            self._turned_rad += self.settings.max_yaw_rate * dt
+            self._set_mode("looking_around", now_s)
+            return VelocityCommand(vz=vz, wz=self.settings.max_yaw_rate), self._flush()
+        if self.target is not None and self._target_finished(body, now_s):
+            self.target = None
+        if self.target is None and now_s - self._last_plan >= self.settings.min_replan_interval_s:
+            self._plan(body, now_s)
+        if self.target is None:
+            return VelocityCommand(vz=vz), self._flush()
+        return self._fly(body, vz, dt), self._flush()
+
+    def _plan(self, body: BodyPose, now_s: float) -> None:
+        self._last_plan = now_s
+        self._plans += 1
+        pose = AgentPose(body.x, body.y, 0.0, body.yaw, 0.0)
+        claims = self.state.claims
+        prefer_global = self._in_place >= self.settings.max_in_place_targets
+        result = self.step.plan(self.state.grid.merged(), pose, self._camera, self.own_map.settings.band_top_m,
+                                claims.claimed(now_s), claims.peer_rejected(now_s), self._plans, prefer_global)
+        if result.target is None:
+            waiting = result.status == "exhausted" and claims.peer_intents(now_s)
+            self._set_mode("waiting" if waiting else result.status, now_s)
+            return
+        in_place = math.dist((body.x, body.y), result.target.xy) <= self.settings.arrival_m
+        self._in_place = self._in_place + 1 if in_place else 0
+        self.target, self._target_since = result.target, now_s
+        self.follower.set_path([Pose2D(x, y) for x, y in result.target.path], Pose2D(body.x, body.y, body.yaw))
+        self.intent = Intent(self.id, now_s, result.target.xy[0], result.target.xy[1], result.target.yaw,
+                             tuple(result.target.path))
+        self._send(self.intent)
+        self._set_mode(result.status, now_s)
+
+    def _target_finished(self, body: BodyPose, now_s: float) -> bool:
+        target = self.target
+        if self.settings.sharing and self.state.claims.must_yield(self.intent, now_s):
+            return True
+        if now_s - self._target_since > self.settings.target_timeout_s or not self._route_safe(target):
+            self.step.retire(target, rejected=True)
+            self._send(FailedViewpoint(self.id, now_s, target.xy[0], target.xy[1], target.yaw))
+            return True
+        arrived = math.dist((body.x, body.y), target.xy) <= self.settings.arrival_m
+        facing = abs(normalize_angle(target.yaw - body.yaw)) <= self.settings.facing_tolerance_rad
+        if arrived and facing:
+            self.step.retire(target, rejected=False)
+            return True
+        return False
+
+    def _route_safe(self, target: Target) -> bool:
+        world = self.state.grid.merged()
+        occupied = world.values.occupied
+        for x, y in target.path:
+            gx, gy = world.world_to_grid(x, y)
+            if world.in_bounds(gx, gy) and world.grid[gy, gx] == occupied:
+                return False
+        return True
+
+    def _fly(self, body: BodyPose, vz: float, dt: float) -> VelocityCommand:
+        if math.dist((body.x, body.y), self.target.xy) <= self.settings.arrival_m:
+            error = normalize_angle(self.target.yaw - body.yaw)
+            wz = max(-self.settings.max_yaw_rate, min(self.settings.max_yaw_rate, self.settings.turn_gain * error))
+            return VelocityCommand(vz=vz, wz=wz)
+        command = self.follower.step(Pose2D(body.x, body.y, body.yaw), dt).command
+        return VelocityCommand(command.x, command.y, vz, command.yaw_rate)
+
+    def _hold_altitude(self, z: float) -> float:
+        climb = self.settings.altitude_gain * (self.settings.flight_altitude_m - z)
+        return max(-self.settings.max_climb_mps, min(self.settings.max_climb_mps, climb))
+
+    def _share(self, body: BodyPose, now_s: float) -> None:
+        if self._due("capabilities", self.settings.capabilities_period_s, now_s):
+            self._send(self.capabilities)
+        if self._due("pose", self.settings.pose_period_s, now_s):
+            self._send(PoseReport(self.id, now_s, body.x, body.y, body.z, body.yaw))
+        if self._due("map", self.settings.map_period_s, now_s):
+            patch = self.own_map.patch(now_s)
+            if patch is not None:
+                self._send(patch)
+
+    def _due(self, key: str, period_s: float, now_s: float) -> bool:
+        if now_s - self._last_sent[key] < period_s:
+            return False
+        self._last_sent[key] = now_s
+        return True
+
+    def _set_mode(self, mode: str, now_s: float) -> None:
+        if mode != self.mode:
+            self.mode = mode
+            self._send(Status(self.id, now_s, mode, stuck=mode in ("start_not_safe", "planning_capacity")))
+
+    def _send(self, message) -> None:
+        if self.settings.sharing:
+            self._outbox.append(encode(message))
+
+    def _flush(self) -> List[str]:
+        out, self._outbox = self._outbox, []
+        return out

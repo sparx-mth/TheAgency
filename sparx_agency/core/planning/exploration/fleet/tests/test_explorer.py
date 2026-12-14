@@ -1,0 +1,124 @@
+"""Two FleetExplorers in a toy building, with and without sharing, end to end."""
+import math
+
+import numpy as np
+import pytest
+
+from sparx_agency.core.planning.exploration.falcon.params import FalconParams
+from sparx_agency.core.planning.exploration.fleet import Capabilities, ClaimSettings
+from sparx_agency.core.planning.exploration.fleet.explorer import ExplorerSettings, FleetExplorer
+from sparx_agency.core.planning.exploration.fleet.falcon_step import FleetFalconStep
+from sparx_agency.core.planning.exploration.fleet.own_map import BodyPose, FleetMapSettings, OwnMap
+from sparx_agency.core.planning.exploration.fleet.radio import Radio, RadioSettings
+from sparx_agency.core.planning.exploration.fleet.tests import sim2d
+from sparx_agency.core.planning.planners.astar.params import WeightedAStarParams
+from sparx_agency.core.planning.trackers.multi_axis_follower.params import MultiAxisFollowerParams
+
+DT = 0.1
+CLAIM_RADIUS = 1.0
+STARTS = {"d1": BodyPose(2.0, 2.5, 1.0, 0.0), "d2": BodyPose(2.0, 5.5, 1.0, 0.0)}
+MAP = FleetMapSettings(origin_xy=(-8.0, -10.0), size_m=30.0, resolution_m=0.1, stride=1, band_top_m=1.6,
+                       body_radius_m=0.25)
+
+
+def explorer(drone_id, sharing):
+    capabilities = Capabilities(drone_id, "toy", sim2d.FOV, sim2d.MAX_DEPTH, 1.2, 0.5, 0.26)
+    step = FleetFalconStep(FalconParams(planning_deadline_s=5, cell_size_m=2.0, scope_radius_m=3.0),
+                           WeightedAStarParams(inflate_radius_m=0.25, inflate_floor_m=0.25), body_radius_m=0.25)
+    return FleetExplorer(capabilities, OwnMap(drone_id, MAP), step,
+                         ExplorerSettings(sharing=sharing, target_timeout_s=30.0),
+                         MultiAxisFollowerParams(cruise_speed=0.5, lateral_speed_max=0.4),
+                         ClaimSettings(claim_radius_m=CLAIM_RADIUS))
+
+
+def fly(sharing, seconds=90.0):
+    walls = sim2d.two_room_building()
+    drones = {name: sim2d.KinematicDrone(pose) for name, pose in STARTS.items()}
+    brains = {name: explorer(name, sharing) for name in STARTS}
+    radio = Radio(list(STARTS), RadioSettings(latency_s=0.0))
+    log = {"messages": 0, "claim_overlaps": 0, "collisions": 0, "travel": {n: 0.0 for n in STARTS}}
+    for tick in range(int(seconds / DT)):
+        now = tick * DT
+        for receiver, payload in radio.deliver(now):
+            brains[receiver].receive(payload)
+        for name, brain in brains.items():
+            drone = drones[name]
+            if tick % 2 == 0:
+                brain.on_depth(sim2d.render_depth(walls, drone.pose), drone.pose, sim2d.INTRINSICS,
+                               0.1, sim2d.MAX_DEPTH)
+            command, outgoing = brain.tick(drone.pose, now, DT)
+            for payload in outgoing:
+                radio.send(name, payload, "fleet", now)
+                log["messages"] += 1
+            before = (drone.pose.x, drone.pose.y)
+            drone.apply(command.vx, command.vy, command.vz, command.wz, DT)
+            log["travel"][name] += math.dist(before, (drone.pose.x, drone.pose.y))
+            log["collisions"] += drone.inside_wall(walls)
+        if tick == int(20.0 / DT):
+            log["merged_over_own_at_20s"] = {n: known(b.state.grid.merged()) / known(b.own_map.world)
+                                             for n, b in brains.items()}
+        targets = [b.target.xy for b in brains.values() if b.target is not None]
+        if sharing and len(targets) == 2 and math.dist(*targets) < CLAIM_RADIUS:
+            log["claim_overlaps"] += 1
+    return brains, log
+
+
+def known(world):
+    return int(np.count_nonzero(world.grid != world.values.unknown))
+
+
+@pytest.fixture(scope="module")
+def shared_run():
+    return fly(sharing=True)
+
+
+@pytest.fixture(scope="module")
+def solo_run():
+    return fly(sharing=False)
+
+
+def test_both_drones_explore_without_hitting_a_wall(shared_run):
+    _, log = shared_run
+    assert log["collisions"] == 0
+    assert all(distance > 2.0 for distance in log["travel"].values()), log["travel"]
+
+
+def test_mid_mission_each_drone_knows_more_than_it_saw_itself(shared_run):
+    """Measured at 20 s: by the end both may have flown everywhere and seen it all themselves.
+    Starting 3 m apart in one room they overlap a lot, so this checks flow, not its size."""
+    _, log = shared_run
+    for drone, ratio in log["merged_over_own_at_20s"].items():
+        assert ratio > 1.0, (drone, ratio)
+
+
+def test_drones_do_not_chase_the_same_spot(shared_run):
+    _, log = shared_run
+    assert log["claim_overlaps"] <= 2, log
+
+
+def test_without_sharing_nothing_is_sent_and_each_map_is_its_own(solo_run):
+    brains, log = solo_run
+    assert log["messages"] == 0
+    for brain in brains.values():
+        assert known(brain.state.grid.merged()) == known(brain.own_map.world)
+
+
+def union_known(brains):
+    union = MAP.empty_shared_grid()
+    for name, brain in brains.items():
+        union.replace_layer(name, brain.own_map.world.grid)
+    return known(union.merged())
+
+
+def test_both_arms_map_most_of_the_building_through_the_door(shared_run, solo_run):
+    building_cells = sim2d.two_room_building().size
+    for brains, _ in (shared_run, solo_run):
+        assert union_known(brains) >= 0.85 * building_cells
+
+
+def test_sharing_maps_the_same_building_for_less_flying(shared_run, solo_run):
+    """The feasibility claim: shared maps and claims cut duplicated flight."""
+    shared_travel = sum(shared_run[1]["travel"].values())
+    solo_travel = sum(solo_run[1]["travel"].values())
+    assert union_known(shared_run[0]) >= 0.95 * union_known(solo_run[0])
+    assert shared_travel < 0.8 * solo_travel, (shared_travel, solo_travel)

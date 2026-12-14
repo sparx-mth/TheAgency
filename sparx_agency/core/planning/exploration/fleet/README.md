@@ -15,6 +15,31 @@ for free: every drone's ground-truth pose (`/<ID>/sphera/state`) is global.
 | `claims.py` | `ClaimBoard`: live peer targets (expire after `intent_ttl_s`), shared failed viewpoints, first-come yield rule |
 | `detections.py` | `DetectionBoard`: one object per label within `merge_radius_m`, seen-by set, best confidence |
 | `fleet_state.py` | `FleetState.ingest(message)`: the single entry a transport node calls |
+| `own_map.py` | `OwnMap`: one drone's 2.5D map from depth + ground-truth pose, in the shared frame (`FleetMapSettings`); emits patches |
+| `codec.py` | Messages to and from JSON for `std_msgs/String`; grid cells zlib + base64 |
+| `radio.py` | `Radio`: per-sender byte budget, seeded loss, latency, byte counts |
+| `falcon_step.py` | `FleetFalconStep`: bounded FALCON in a disc on the merged map; else the nearest reachable unclaimed frontier |
+| `explorer.py` | `FleetExplorer`: depth + pose in, body velocity + messages out; `sharing=False` is the no-sharing arm |
+
+## Behaviour of one drone
+
+Climb to `flight_altitude_m`, turn once in place to map the surroundings, then
+plan. FALCON runs in a `scope_radius_m` disc; when the disc holds nothing
+useful, or after `max_in_place_targets` viewpoints in a row at the drone's own
+spot, the drone relocates to the nearest reachable frontier no peer has claimed.
+Frontiers shorter than `min_frontier_cells` are ignored, and a reached or failed
+relocation is never offered again. Paths are flown with `MultiAxisFollower`
+(forward, sideways and yaw together); the one-axis `WaypointFollower`'s yaw
+bursts assume an XTEND-style coast and drift a holonomic drone off the safe line.
+
+## First result (toy building, `tests/test_explorer.py`)
+
+Two drones, 14 m x 8 m, two rooms joined by a 1.4 m door, 90 s. Both arms map
+about 97 % of the building with no collisions; with sharing the two fly about
+24 m in total, without it about 44 m. The test asserts the shared arm flies
+under 80 % of the solo distance for at least 95 % of its coverage. Starting 3 m
+apart in one room, a drone's merged map is only ~2 % larger than its own at
+20 s: here the gain is in flight, not in knowledge.
 
 ## Merge rule
 

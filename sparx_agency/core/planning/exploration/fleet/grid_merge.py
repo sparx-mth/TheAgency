@@ -37,6 +37,12 @@ class SharedGrid:
         layer = self._layers.setdefault(patch.drone_id, np.full(self.shape, UNKNOWN, np.int8))
         layer[gy:gy + rows, gx:gx + cols] = patch.cells
 
+    def replace_layer(self, drone_id: str, cells: np.ndarray) -> None:
+        """A drone's whole layer at once: its own live map, which it never sends to itself."""
+        if cells.shape != self.shape:
+            raise ValueError("layer shape %r != grid %r" % (cells.shape, self.shape))
+        self._layers[drone_id] = np.asarray(cells, dtype=np.int8).copy()
+
     def merged(self) -> OccupancyGrid2D:
         occupied_votes = np.zeros(self.shape, np.int16)
         free_votes = np.zeros(self.shape, np.int16)
