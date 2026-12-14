@@ -1,0 +1,51 @@
+"""fleet_spawn.py lives in the sim overlay (copied into sjtu_project), so it is loaded by path."""
+import importlib.util
+import math
+from pathlib import Path
+
+import pytest
+import yaml
+
+OVERLAY = Path(__file__).resolve().parents[1] / "sim_overlay" / "sjtu_drone_bringup" / "sjtu_drone_bringup"
+_spec = importlib.util.spec_from_file_location("fleet_spawn", OVERLAY / "fleet_spawn.py")
+fleet_spawn = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(fleet_spawn)
+
+
+def test_two_drones_with_and_without_yaw():
+    fleet = fleet_spawn.parse_fleet("d1:1,1,2; d2:4,1,2,3.14")
+    assert fleet[0] == fleet_spawn.DroneSpec("/d1", 1.0, 1.0, 2.0, 0.0)
+    assert fleet[1].namespace == "/d2" and fleet[1].yaw == pytest.approx(3.14)
+
+
+@pytest.mark.parametrize("bad", [
+    "", ";", "d1", "d1:1,1", "d1:1,1,2,3,4", "1d:1,1,2", "d-1:1,1,2", "d1:a,1,2", "d1:nan,1,2",
+])
+def test_malformed_specs_raise(bad):
+    with pytest.raises(ValueError):
+        fleet_spawn.parse_fleet(bad)
+
+
+def test_repeated_names_raise():
+    with pytest.raises(ValueError, match="repeats"):
+        fleet_spawn.parse_fleet("d1:0,0,2;d1:5,5,2")
+
+
+def test_drones_stacked_on_one_spot_raise_but_stacked_vertically_do_not():
+    with pytest.raises(ValueError, match="closer than"):
+        fleet_spawn.parse_fleet("d1:0,0,2;d2:0.5,0,2")
+    assert len(fleet_spawn.parse_fleet("d1:0,0,1;d2:0,0,2")) == 2
+
+
+def test_namespaced_params_changes_only_the_namespace():
+    original = "namespace: /simple_drone\nmaxForce: 30\nyawLimit: 1.5\n"
+    renamed = yaml.safe_load(fleet_spawn.namespaced_params(original, "/d2"))
+    assert renamed == {"namespace": "/d2", "maxForce": 30, "yawLimit": 1.5}
+    with pytest.raises(ValueError, match="namespace"):
+        fleet_spawn.namespaced_params("maxForce: 30\n", "/d2")
+
+
+def test_spawn_argument_round_trips_through_spawn_drone_format():
+    drone = fleet_spawn.parse_fleet("d1:1.5,-2,2,%r" % (math.pi / 2))[0]
+    values = [float(v) for v in fleet_spawn.spawn_argument(drone).split(",")]
+    assert values == pytest.approx([1.5, -2.0, 2.0, math.pi / 2], abs=1e-4)

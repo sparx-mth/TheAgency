@@ -28,12 +28,32 @@ checkout to be overlaid rather than a repo to be edited.
 |---|---|
 | `sjtu_drone_bringup/sjtu_drone_bringup/spawn_drone.py` | `sjtu_drone/sjtu_drone_bringup/sjtu_drone_bringup/spawn_drone.py` |
 | `sjtu_drone_bringup/launch/sjtu_drone_gazebo.launch.py` | `sjtu_drone/sjtu_drone_bringup/launch/sjtu_drone_gazebo.launch.py` |
+| `sjtu_drone_bringup/sjtu_drone_bringup/fleet_spawn.py` | `sjtu_drone/sjtu_drone_bringup/sjtu_drone_bringup/fleet_spawn.py` (added; the checkout has none) |
 
 `spawn_drone.py` takes an optional third argument, `"x,y,z"` or `"x,y,z,yaw"`;
 the launch file passes it from the `SJTU_DRONE_SPAWN` environment variable,
 which `bringup_world.sh` forwards into the container. **Unset spawns exactly
 where it always did**, so every existing caller is unaffected and the overlay
 is a pure extension.
+
+## Several drones in one world
+
+Set `SJTU_DRONES` instead, e.g.
+
+```bash
+SJTU_DRONES="d1:1,1,2;d2:4,1,2,3.14" ./setup/bringup_world.sh hospital
+```
+
+Each entry is `name:x,y,z[,yaw]`. The namespace is baked into the URDF when the
+xacro is processed (`drone.yaml`'s `namespace`), so the launch file processes it
+once per drone with a namespaced copy of `drone.yaml` (`fleet_spawn.py`). Every
+topic and URDF frame then sits under `/d1`, `/d2`; a `world -> dN/odom` identity
+TF is published for each, so all drones share the `world` frame. Two caveats:
+both front cameras still stamp images with the unnamespaced frame `camera`, so
+use `dN/front_cam_link` plus the 0.2 m offset; and a malformed `SJTU_DRONES`
+fails the launch rather than stacking drones on a default pose.
+`adapters/drone_topics.py` composes every topic name for a namespace.
+`SJTU_DRONES` takes precedence over `SJTU_DRONE_SPAWN`.
 
 ## Both the source tree and the install tree
 

@@ -290,6 +290,7 @@ docker run "${TTY_ARGS[@]}" --rm \
   -e USE_GUI="${USE_GUI}" \
   -e SKIP_BUILD="${SKIP_BUILD}" \
   -e SJTU_DRONE_SPAWN="${SJTU_DRONE_SPAWN:-}" \
+  -e SJTU_DRONES="${SJTU_DRONES:-}" \
   -e OVERLAY_DIR="/agency_sim_overlay" \
   "${IMAGE}" \
   bash -c '
@@ -364,6 +365,7 @@ docker run "${TTY_ARGS[@]}" --rm \
       overlay_applied=0
       for rel in \
           "sjtu_drone_bringup/sjtu_drone_bringup/spawn_drone.py" \
+          "sjtu_drone_bringup/sjtu_drone_bringup/fleet_spawn.py" \
           "sjtu_drone_bringup/launch/sjtu_drone_gazebo.launch.py"; do
         src="$OVERLAY_DIR/$rel"
         [[ -f "$src" ]] || { echo "[sjtu/bringup] overlay missing: $rel" >&2; continue; }
@@ -371,7 +373,9 @@ docker run "${TTY_ARGS[@]}" --rm \
         tail_path="${rel#*/}"                 # the package-relative remainder
         # The source tree, which the build reads.
         dst_src="$SJTU_CONTAINER_WS/sjtu_drone/$pkg/$tail_path"
-        if [[ -f "$dst_src" ]] && ! cmp -s "$src" "$dst_src"; then
+        # A directory test, not a file test, so a file the checkout lacks
+        # (fleet_spawn.py) is added rather than skipped.
+        if [[ -d "$(dirname "$dst_src")" ]] && ! cmp -s "$src" "$dst_src"; then
           cp "$src" "$dst_src" && overlay_applied=$((overlay_applied + 1))
         fi
         # The install tree, which --skip-build reads. Python packages land
@@ -380,7 +384,7 @@ docker run "${TTY_ARGS[@]}" --rm \
           "$pkg"/*) dst_ins=$(ls -d "$SJTU_CONTAINER_WS/install/$pkg/lib/python"*/site-packages 2>/dev/null | head -1)/"$tail_path" ;;
           *)        dst_ins="$SJTU_CONTAINER_WS/install/$pkg/share/$pkg/$tail_path" ;;
         esac
-        if [[ -f "$dst_ins" ]] && ! cmp -s "$src" "$dst_ins"; then
+        if [[ -d "$(dirname "$dst_ins")" ]] && ! cmp -s "$src" "$dst_ins"; then
           cp "$src" "$dst_ins" && overlay_applied=$((overlay_applied + 1))
         fi
       done
