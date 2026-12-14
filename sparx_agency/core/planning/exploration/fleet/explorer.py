@@ -92,6 +92,7 @@ class FleetExplorer:
         self._backoff_until = -math.inf
         self.stuck_events = 0
         self.stuck_log: List[dict] = []
+        self._stuck_window = (0.0, 0.0)   # (net displacement, path length) in the last stuck window, m
 
     def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
         world = self.own_map.integrate(depth_m, body, intrinsics, min_depth_m, max_depth_m)
@@ -192,7 +193,8 @@ class FleetExplorer:
                 "yaw": round(body.yaw, 3), "push_heading": round(self._push_heading, 3),
                 "push_off_camera_rad": round(normalize_angle(self._push_heading - body.yaw), 3),
                 "target": [round(target.xy[0], 2), round(target.xy[1], 2), target.source],
-                "map_ahead_0.2_0.4_0.6m": ahead}
+                "map_ahead_0.2_0.4_0.6m": ahead,
+                "window_net_m": self._stuck_window[0], "window_path_m": self._stuck_window[1]}
 
     def _route_safe(self, target: Target) -> bool:
         world = self.state.grid.merged()
@@ -235,6 +237,9 @@ class FleetExplorer:
         progress = math.dist(window[0][1:], window[-1][1:])
         if progress >= self.settings.stuck_min_progress_m:
             return False
+        # A long path with no net progress is oscillation, not a body against an obstacle.
+        self._stuck_window = (round(progress, 3),
+                              round(sum(math.dist(a[1:], b[1:]) for a, b in zip(window, window[1:])), 3))
         self._push.clear()
         return True
 

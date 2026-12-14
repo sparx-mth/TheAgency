@@ -291,6 +291,7 @@ docker run "${TTY_ARGS[@]}" --rm \
   -e SKIP_BUILD="${SKIP_BUILD}" \
   -e SJTU_DRONE_SPAWN="${SJTU_DRONE_SPAWN:-}" \
   -e SJTU_DRONES="${SJTU_DRONES:-}" \
+  -e SJTU_SIDE_CAM="${SJTU_SIDE_CAM:-}" \
   -e OVERLAY_DIR="/agency_sim_overlay" \
   "${IMAGE}" \
   bash -c '

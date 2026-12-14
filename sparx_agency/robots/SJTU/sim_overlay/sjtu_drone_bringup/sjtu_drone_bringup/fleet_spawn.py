@@ -6,6 +6,7 @@ fleet spec raises: two drones silently stacked on one default pose collide.
 """
 import math
 import re
+import xml.etree.ElementTree as ET
 from collections import namedtuple
 
 import yaml
@@ -73,6 +74,58 @@ def without_body_name(robot_description):
     if count != 1:
         raise ValueError("expected one <bodyName> in the drone URDF, found %d" % count)
     return stripped
+
+
+# Gazebo renders every camera on the CPU in one thread here, so each Hz a camera
+# nobody reads is taken from the depth the mapper needs (3.4 Hz with two drones).
+FLEET_CAMERA_RATES_HZ = {"front_camera": 10, "down_camera": 1}
+
+# Above and to the right of the drone, looking back at it and down: high enough
+# to clear most furniture, close enough that a corridor wall rarely sits between.
+SIDE_CAMERA_POSE = "0 -1.6 1.3 0 0.68 1.5708"
+
+
+def with_camera_rates(robot_description, rates_hz=None):
+    """The URDF with the named sensors' <update_rate> replaced."""
+    rates_hz = FLEET_CAMERA_RATES_HZ if rates_hz is None else rates_hz
+    root = ET.fromstring(robot_description)
+    found = set()
+    for sensor in root.iter("sensor"):
+        name = sensor.get("name")
+        if name in rates_hz:
+            sensor.find("update_rate").text = str(rates_hz[name])
+            found.add(name)
+    missing = set(rates_hz) - found
+    if missing:
+        raise ValueError("drone URDF has no sensors named %s" % sorted(missing))
+    return ET.tostring(root, encoding="unicode")
+
+
+def with_side_camera(robot_description, namespace, width=320, height=240, rate_hz=5):
+    """The URDF plus a camera that rides with the drone and films it from the side, for videos."""
+    root = ET.fromstring(robot_description)
+    gazebo = ET.SubElement(root, "gazebo", reference="base_link")
+    sensor = ET.SubElement(gazebo, "sensor", name="side_camera", type="camera")
+    ET.SubElement(sensor, "always_on").text = "1"
+    ET.SubElement(sensor, "update_rate").text = str(rate_hz)
+    ET.SubElement(sensor, "pose").text = SIDE_CAMERA_POSE
+    camera = ET.SubElement(sensor, "camera")
+    ET.SubElement(camera, "horizontal_fov").text = "1.4"
+    image = ET.SubElement(camera, "image")
+    ET.SubElement(image, "width").text = str(width)
+    ET.SubElement(image, "height").text = str(height)
+    ET.SubElement(image, "format").text = "R8G8B8"
+    clip = ET.SubElement(camera, "clip")
+    ET.SubElement(clip, "near").text = "0.1"
+    ET.SubElement(clip, "far").text = "40"
+    plugin = ET.SubElement(sensor, "plugin", name="camera_side", filename="libgazebo_ros_camera.so")
+    ros = ET.SubElement(plugin, "ros")
+    ET.SubElement(ros, "namespace").text = namespace
+    ET.SubElement(ros, "remapping").text = "image_raw:=side/image_raw"
+    ET.SubElement(ros, "remapping").text = "camera_info:=side/camera_info"
+    ET.SubElement(plugin, "frame_name").text = namespace.strip("/") + "/side_cam"
+    ET.SubElement(plugin, "camera_name").text = "side"
+    return ET.tostring(root, encoding="unicode")
 
 
 def spawn_argument(drone):

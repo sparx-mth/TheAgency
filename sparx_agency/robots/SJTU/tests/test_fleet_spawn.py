@@ -63,6 +63,43 @@ def test_the_real_xacro_has_exactly_one_body_name():
     assert xacro.read_text().count("<bodyName>") == 1
 
 
+URDF = """<?xml version="1.0" ?><robot name="sjtu_drone">
+  <link name="base_link"/>
+  <gazebo reference="front_cam_link">
+    <sensor name="front_camera" type="camera"><update_rate>60</update_rate></sensor>
+    <sensor name="front_depth_camera" type="depth"><update_rate>30</update_rate></sensor>
+  </gazebo>
+  <gazebo reference="bottom_cam_link">
+    <sensor name="down_camera" type="camera"><update_rate>15</update_rate></sensor>
+  </gazebo>
+</robot>"""
+
+
+def rates(urdf):
+    root = fleet_spawn.ET.fromstring(urdf)
+    return {s.get("name"): s.find("update_rate").text for s in root.iter("sensor")}
+
+
+def test_unused_cameras_slow_down_and_depth_is_untouched():
+    assert rates(fleet_spawn.with_camera_rates(URDF)) == {
+        "front_camera": "10", "front_depth_camera": "30", "down_camera": "1"}
+
+
+def test_a_renamed_sensor_fails_loudly():
+    with pytest.raises(ValueError, match="no sensors named"):
+        fleet_spawn.with_camera_rates(URDF, {"rear_camera": 5})
+
+
+def test_side_camera_rides_on_the_drone_in_its_namespace():
+    root = fleet_spawn.ET.fromstring(fleet_spawn.with_side_camera(URDF, "/d2"))
+    side = next(s for s in root.iter("sensor") if s.get("name") == "side_camera")
+    plugin = side.find("plugin")
+    assert plugin.find("ros/namespace").text == "/d2"
+    assert "image_raw:=side/image_raw" in [r.text for r in plugin.findall("ros/remapping")]
+    assert side.find("pose").text == fleet_spawn.SIDE_CAMERA_POSE
+    assert len(list(root.iter("sensor"))) == 4
+
+
 def test_spawn_argument_round_trips_through_spawn_drone_format():
     drone = fleet_spawn.parse_fleet("d1:1.5,-2,2,%r" % (math.pi / 2))[0]
     values = [float(v) for v in fleet_spawn.spawn_argument(drone).split(",")]

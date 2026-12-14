@@ -11,8 +11,8 @@ import os
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import Twist
-from nav_msgs.msg import Odometry
+from geometry_msgs.msg import PointStamped, Twist
+from nav_msgs.msg import OccupancyGrid, Odometry
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image
@@ -27,6 +27,7 @@ from sparx_agency.tasks.planning.falcon_fleet.pose_history import PoseHistory
 
 CONTROL_HZ = 10.0
 METRICS_PERIOD_S = 2.0
+MAP_PERIOD_S = 1.0
 TAKEOFF_RETRY_S = 1.0
 
 
@@ -68,6 +69,8 @@ class FalconFleetNode(Node):
         self.cmd_pub = self.create_publisher(Twist, t.cmd_vel, 10)
         self.takeoff_pub = self.create_publisher(Empty, t.takeoff, 10)
         self.fleet_pub = self.create_publisher(String, "/fleet/out/" + drone_id, 100)
+        self.map_pub = self.create_publisher(OccupancyGrid, t.namespace + "/fleet_map", 1)
+        self.target_pub = self.create_publisher(PointStamped, t.namespace + "/fleet_target", 1)
         self.create_timer(1.0 / CONTROL_HZ, self._tick)
 
     def _now(self) -> float:
@@ -137,6 +140,22 @@ class FalconFleetNode(Node):
         if now - self._last["metrics"] >= METRICS_PERIOD_S:
             self._last["metrics"] = now
             self._record(now)
+        if now - self._last.get("map", -math.inf) >= MAP_PERIOD_S:
+            self._last["map"] = now
+            self._publish_map()
+
+    def _publish_map(self) -> None:
+        """The merged map and current target, for RViz and the video recorder."""
+        grid = OccupancyGrid()
+        grid.header.stamp = self.get_clock().now().to_msg()
+        conv.fill_occupancy_grid(grid, self.explorer.state.grid.merged())
+        self.map_pub.publish(grid)
+        target = self.explorer.target
+        if target is not None:
+            point = PointStamped()
+            point.header = grid.header
+            point.point.x, point.point.y = float(target.xy[0]), float(target.xy[1])
+            self.target_pub.publish(point)
 
     def _record(self, now: float) -> None:
         e = self.explorer

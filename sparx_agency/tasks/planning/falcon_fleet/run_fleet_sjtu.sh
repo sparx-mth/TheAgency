@@ -2,7 +2,10 @@
 # One cooperative-FALCON run on SJTU drones in Gazebo: world + fleet + radio + one
 # explorer node per drone, for a fixed duration, then a summary.
 #
-#   run_fleet_sjtu.sh [--config FILE] [--sharing on|off] [--duration S] [--gui] [--skip-build]
+#   run_fleet_sjtu.sh [--config FILE] [--sharing on|off] [--duration S] [--gui] [--skip-build] [--record]
+#
+# --record adds a side camera to each drone and writes fleet.mp4 into the run
+# directory. The extra camera costs render time, so recorded runs are not comparable.
 #
 # Needs: SJTU_PROJECT_DIR (see robots/SJTU/setup/env.sh), an X display, and the
 # fleet venv ($FLEET_PYTHON, default ~/venvs/falcon_fleet/bin/python; see README).
@@ -18,6 +21,7 @@ CONFIG="${SCRIPT_DIR}/config/fleet_sjtu_hospital.yaml"
 SHARING="on"
 DURATION_S=600
 BRINGUP_FLAGS=(--headless)
+RECORD=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config) CONFIG="${2:?--config needs a file}"; shift 2 ;;
@@ -25,7 +29,8 @@ while [[ $# -gt 0 ]]; do
     --duration) DURATION_S="${2:?--duration needs seconds}"; shift 2 ;;
     --gui) BRINGUP_FLAGS=(--gui); shift ;;
     --skip-build) BRINGUP_FLAGS+=(--skip-build); shift ;;
-    -h|--help) sed -n '2,10p' "$0"; exit 0 ;;
+    --record) RECORD=1; shift ;;
+    -h|--help) sed -n '2,14p' "$0"; exit 0 ;;
     *) echo "[fleet] unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -50,6 +55,7 @@ config_query() { "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.c
 WORLD="$(config_query --world)"
 DRONES=($(config_query --ids))
 export SJTU_DRONES="$(config_query --sjtu-drones)"
+if [[ "${RECORD}" -eq 1 ]]; then export SJTU_SIDE_CAM=1; else export SJTU_SIDE_CAM=; fi
 
 RUN_DIR="${FLEET_RUN_ROOT:-${HOME}/falcon_fleet_runs}/$(date +%Y%m%d_%H%M%S)_sharing-${SHARING}"
 mkdir -p "${RUN_DIR}"
@@ -92,6 +98,13 @@ for d in "${DRONES[@]}"; do
     > "${RUN_DIR}/${d}.log" 2>&1 &
   PIDS+=($!)
 done
+
+if [[ "${RECORD}" -eq 1 ]]; then
+  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_recorder_node --ros-args \
+    -r __node:=fleet_recorder -p "title:=sharing ${SHARING}" "${NODE_ARGS[@]}" > "${RUN_DIR}/recorder.log" 2>&1 &
+  PIDS+=($!)
+  echo "[fleet] recording ${RUN_DIR}/fleet.mp4"
+fi
 
 echo "[fleet] flying for ${DURATION_S}s (Ctrl-C ends early and still summarizes)"
 sleep "${DURATION_S}"

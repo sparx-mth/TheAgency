@@ -26,14 +26,17 @@ from launch.launch_description_sources import PythonLaunchDescriptionSource
 
 import xacro
 
-from sjtu_drone_bringup.fleet_spawn import namespaced_params, parse_fleet, spawn_argument, without_body_name
+from sjtu_drone_bringup.fleet_spawn import (
+    namespaced_params, parse_fleet, spawn_argument, with_camera_rates, with_side_camera, without_body_name)
 
 
 def drone_nodes(xacro_file, params_path, namespace, spawn, use_sim_time, in_fleet=False):
     """One aircraft: its own URDF (namespace baked in), state publishers, spawn and world->odom TF."""
     robot_desc = xacro.process_file(xacro_file, mappings={"params_path": params_path}).toxml()
     if in_fleet:
-        robot_desc = without_body_name(robot_desc)
+        robot_desc = with_camera_rates(without_body_name(robot_desc))
+        if os.environ.get("SJTU_SIDE_CAM") == "1":
+            robot_desc = with_side_camera(robot_desc, namespace)
     return [
         Node(package="robot_state_publisher", executable="robot_state_publisher",
              name="robot_state_publisher", namespace=namespace, output="screen",

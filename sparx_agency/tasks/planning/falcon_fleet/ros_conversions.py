@@ -47,6 +47,30 @@ def camera_info_to_intrinsics(info) -> Intrinsics:
     return Intrinsics(int(info.width), int(info.height), float(k[0]), float(k[4]), float(k[2]), float(k[5]))
 
 
+def fill_occupancy_grid(message, world) -> None:
+    """A ternary OccupancyGrid2D (-1 / 0 / 100) into nav_msgs/OccupancyGrid fields, in its world frame."""
+    message.header.frame_id = "world"
+    message.info.resolution = float(world.resolution)
+    message.info.height, message.info.width = (int(n) for n in world.grid.shape)
+    message.info.origin.position.x = float(world.origin_x)
+    message.info.origin.position.y = float(world.origin_y)
+    message.info.origin.orientation.w = 1.0
+    message.data = np.asarray(world.grid, dtype=np.int8).ravel().tolist()
+
+
+def occupancy_grid_to_array(message) -> np.ndarray:
+    return np.asarray(message.data, dtype=np.int8).reshape(message.info.height, message.info.width)
+
+
+def rgb_image_to_bgr(image) -> np.ndarray:
+    """sensor_msgs/Image rgb8 or bgr8 to an HxWx3 BGR array for OpenCV, copied."""
+    if image.encoding not in ("rgb8", "bgr8"):
+        raise ValueError("expected rgb8 or bgr8, got %r" % image.encoding)
+    rows = np.frombuffer(bytes(image.data), dtype=np.uint8).reshape(image.height, image.step)
+    pixels = rows[:, :image.width * 3].reshape(image.height, image.width, 3).copy()
+    return pixels[:, :, ::-1].copy() if image.encoding == "rgb8" else pixels
+
+
 def fill_twist(twist, command: VelocityCommand) -> None:
     """Flight fields only: angular.x/y mean roll/pitch on SJTU while not flying."""
     twist.linear.x, twist.linear.y, twist.linear.z = command.vx, command.vy, command.vz

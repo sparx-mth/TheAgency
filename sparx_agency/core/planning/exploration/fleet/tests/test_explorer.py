@@ -82,6 +82,7 @@ def test_a_drone_that_cannot_move_gives_up_its_target_and_marks_the_block():
     assert len(brain.stuck_log) == brain.stuck_events
     assert -math.pi <= record["push_off_camera_rad"] <= math.pi
     assert len(record["map_ahead_0.2_0.4_0.6m"]) == 3
+    assert record["window_path_m"] == 0.0 and record["window_net_m"] == 0.0   # pinned: no motion at all
 
 
 def test_after_a_block_the_drone_backs_away_from_it_before_replanning():
