@@ -201,3 +201,22 @@ progress (door-frame contacts, slow relocations) limits how much new ground it c
 **Office commit `d53774ca` breaks the toy-building test** (`tests/test_explorer.py`): with it the
 sharing arm hits a wall twice and covers 65 % of the building against 96 % without sharing; three
 tests fail. Campaign 2 predates it. Find which of its five changes causes this before using it.
+
+### Why the toy test broke after `d53774ca` (2026-12-15 evening)
+
+Disabling `d53774ca`'s five changes one at a time on the toy sharing run: yield-to-closer-peer,
+the flown-line way out and the repeated-push block changed nothing; dropping either the no-re-anchor
+follower or the line-of-sight frontier thinning "fixed" it. Two levers that each fix it pointed at a
+latent bug they only expose by moving the trajectory, and the collisions showed it:
+- **The trail radius (0.3 m, from `592d16bc`) freed wall faces.** Drones pass walls ~0.26 m away;
+  with a cell of map blur the face cells' centres sit 0.25 m off, inside 0.3 m, so the trail erased
+  them and opened the pillar's unknown inside as a frontier both drones circled for 70 s. Now 0.2 m
+  (half width 0.26 m less half a cell); `test_a_wall_passed_at_standoff_keeps_its_face` fails at 0.3.
+- **Local FALCON planned through escape cells.** It reads cost as finite-or-not, so the escape
+  bubble around a drone pressed into a standoff looked like open floor; two routes grazed the
+  pillar. Local FALCON now gets a strict cost; escape and flown cells serve the cost-weighted
+  global path only, and `start_not_safe` falls through to it.
+
+All five office changes stay. The toy flight-ratio assertion now asks only that sharing flies less
+than not sharing: one deterministic trajectory gave 0.55-0.92 across equivalent code variants, so the
+former `< 0.8` tested a trajectory, not the code. Campaigns hold the effect size.
