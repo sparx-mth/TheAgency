@@ -1,0 +1,21 @@
+{
+  "clustering_block": "opening_visit",
+  "manifest_sha256": "e93e007b372fb786bcae15a2417f3779b629ac920f4974900e301fc359cbe574",
+  "shared_config_sha256": "ec2a599af67762bd3304e5a88916b1835b20a497aad39ec926c432fbb566dc3c",
+  "shared_config": {
+    "benchmark": "mp3d_v1",
+    "split": "val",
+    "agent": "rpt",
+    "explorer": "frontier",
+    "perception": "service",
+    "vlm_model": "qwen2.5vl:7b",
+    "seed": 17,
+    "llm_temperature": 0,
+    "llm_num_ctx": 4096,
+    "llm_max_tokens": 32,
+    "validate_starts": true,
+    "lean_records": true,
+    "max_steps": 500
+  },
+  "dry_run": false
+}

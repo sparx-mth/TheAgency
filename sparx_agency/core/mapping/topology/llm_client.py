@@ -41,12 +41,14 @@ Ported from the SJTU ``semantic_mapper/llm_client.py``.
 
 from __future__ import annotations
 
+import base64
+import hashlib
 import json
 import os
 import re
 import time
 from dataclasses import dataclass
-from typing import Any, Dict, Optional, Tuple
+from typing import Any, Dict, Optional, Sequence, Tuple
 
 import requests
 
@@ -58,6 +60,7 @@ from sparx_agency.core.mapping.topology.llm_answer_cache import request_key
 TRUNCATION_CHARS_PER_TOKEN = 6.0
 #: Below this many prompt characters the template's own tokens dominate and the ratio says nothing.
 TRUNCATION_MIN_CHARS = 2000
+DEFAULT_VISION_MODEL = "qwen2.5vl:7b"
 
 
 def _seed_from_env(raw: str) -> Optional[int]:
@@ -101,12 +104,13 @@ class LLMConfig:
             a JSON fragment otherwise runs until ``timeout_s``, producing the
             same silent uniform-fallback tick.
         reasoning_model: The model for the REASONING call -- the search
-            oracle that values every node of the search (rooms and stairs)
-            from the whole state of the map. That judgement is where a small
-            model fails (a 3B double-counts search effort into semantics and
-            cannot weigh a staircase against an unknown room), and the search
-            makes it only at loop points, so a larger and slower model is
-            affordable here. ``qwen2.5:14b-instruct`` by default: ~9 GB at
+            oracle that values every node of the search from the whole
+            state of the map. That judgement is where a small model is
+            weakest, and the search makes it only at loop points, so a
+            larger and slower model is affordable here. The oracle's prompt
+            is a named version tuned per model
+            (``search_node_prompts.py``): name the version that goes with
+            the model named here. ``qwen2.5:14b-instruct`` by default: ~9 GB at
             Q4, which fits beside Habitat in the 30 GB of the development
             laptop and answers a dozen-node prompt in about a minute on its
             CPU; ``qwen2.5:32b-instruct`` (~20 GB, several minutes) where the
@@ -122,7 +126,7 @@ class LLMConfig:
         reasoning_num_ctx: Context window requested for that call (Ollama
             ``num_ctx``). The node prompt is ~1.5K tokens plus the reply;
             Ollama truncates a request that outgrows its window from the
-            FRONT, which would silently drop the system prompt's rules, so
+            FRONT, which would silently drop the system prompt, so
             the window is asked for explicitly rather than left to the
             server's default.
         num_ctx: Context window requested for the DEFAULT route (Ollama
@@ -160,6 +164,8 @@ class LLMConfig:
     reasoning_num_ctx: int = 8192
     num_gpu: Optional[int] = None
     num_ctx: Optional[int] = None
+    num_batch: Optional[int] = None   # Ollama prefill tokens per batch, not concurrent requests
+    vision_think: Optional[bool] = None  # Ollama image requests only; None preserves the model default.
 
     def __post_init__(self) -> None:
         if not str(self.reasoning_model).strip():
@@ -168,30 +174,42 @@ class LLMConfig:
             self.num_ctx = int(self.reasoning_num_ctx)      # one model, one window: see ``num_ctx``
         if self.num_gpu is not None and (isinstance(self.num_gpu, bool) or int(self.num_gpu) < -1):
             raise ValueError("num_gpu must be None, -1 (all layers) or a non-negative layer count")
+        if self.num_batch is not None and (type(self.num_batch) is not int or self.num_batch < 1):
+            raise ValueError("num_batch must be a positive integer")
 
     @classmethod
-    def from_env(cls) -> "LLMConfig":
-        """Build a config from ``LLM_*`` environment variables."""
+    def from_env(cls, *, vision: bool = False) -> "LLMConfig":
+        """Build the text routes, or one bounded multimodal route for the ObjectNav frontier scorer."""
 
         def get(k: str, d: str) -> str:
             return os.environ.get(k, d)
 
+        model = get("LLM_MODEL", DEFAULT_VISION_MODEL if vision else "qwen2.5:3b-instruct")
+        ctx = get("LLM_NUM_CTX", "4096" if vision else "").strip()
+        batch = get("LLM_NUM_BATCH", "256" if vision else "").strip()
+        timeout = float(get("LLM_TIMEOUT_S", "120" if vision else "30"))
+        tokens = int(get("LLM_MAX_TOKENS", "32" if vision else "768"))
+        backend = get("LLM_BACKEND", "ollama").strip().lower()
+        think = get("LLM_VISION_THINK", "").strip() if vision and backend == "ollama" else ""
+        if think not in ("", "0", "1"):
+            raise ValueError("LLM_VISION_THINK must be unset, 0 or 1")
         return cls(
-            backend=get("LLM_BACKEND", "ollama").strip().lower(),
+            backend=backend,
             base_url=get("LLM_BASE_URL", "http://localhost:11434").rstrip("/"),
-            model=get("LLM_MODEL", "qwen2.5:3b-instruct"),
+            model=model,
             api_key=get("LLM_API_KEY", ""),
             temperature=float(get("LLM_TEMPERATURE", "0")),
-            timeout_s=float(get("LLM_TIMEOUT_S", "30")),
+            timeout_s=timeout,
             seed=_seed_from_env(get("LLM_SEED", "0")),
             keep_alive=get("LLM_KEEP_ALIVE", "30m"),
-            max_tokens=int(get("LLM_MAX_TOKENS", "768")),
-            reasoning_model=get("LLM_REASONING_MODEL", "qwen2.5:14b-instruct"),
-            reasoning_timeout_s=float(get("LLM_REASONING_TIMEOUT_S", "600")),
-            reasoning_max_tokens=int(get("LLM_REASONING_MAX_TOKENS", "2048")),
-            reasoning_num_ctx=int(get("LLM_REASONING_NUM_CTX", "8192")),
+            max_tokens=tokens,
+            reasoning_model=model if vision else get("LLM_REASONING_MODEL", "qwen2.5:14b-instruct"),
+            reasoning_timeout_s=timeout if vision else float(get("LLM_REASONING_TIMEOUT_S", "600")),
+            reasoning_max_tokens=tokens if vision else int(get("LLM_REASONING_MAX_TOKENS", "2048")),
+            reasoning_num_ctx=int(ctx or "4096") if vision else int(get("LLM_REASONING_NUM_CTX", "8192")),
             num_gpu=int(get("LLM_NUM_GPU", "").strip()) if get("LLM_NUM_GPU", "").strip() else None,
-            num_ctx=int(get("LLM_NUM_CTX", "").strip()) if get("LLM_NUM_CTX", "").strip() else None,
+            num_ctx=int(ctx) if ctx else None, num_batch=int(batch) if batch else None,
+            vision_think=None if not think else think == "1",
         )
 
     def models(self) -> Tuple[str, ...]:
@@ -215,15 +233,17 @@ class LLMClient:
     text for logging.
     """
 
-    def __init__(self, cfg: Optional[LLMConfig] = None, answers=None):
+    def __init__(self, cfg: Optional[LLMConfig] = None, answers=None, *, validate_answer=None):
         """Args:
             cfg: The connection settings; read from the environment when None.
             answers: An :class:`~sparx_agency.core.mapping.topology.llm_answer_cache.LLMAnswerStore`
                 that answers a request it holds and records every answer used, or None.
+            validate_answer: Optional JSON schema check before an answer enters the replay store.
         """
         self.cfg = cfg or LLMConfig.from_env()
         self.sess = requests.Session()
         self.answers = answers
+        self.validate_answer = validate_answer
         self.exclusive = None       # an ExclusiveColdStart (llm_exclusive.py): one request at a time, model reloaded
         self.last_reply: Dict[str, Any] = {}
 
@@ -235,7 +255,9 @@ class LLMClient:
 
     def chat_json(self, system: str, user: str,
                   temperature: Optional[float] = None,
-                  reasoning: bool = False) -> Dict[str, Any]:
+                  reasoning: bool = False, *, image_jpeg: Optional[bytes] = None,
+                  max_tokens: Optional[int] = None,
+                  images_jpeg: Optional[Sequence[bytes]] = None, validate_answer=None) -> Dict[str, Any]:
         """Send system+user prompt, return the parsed JSON dict.
 
         Args:
@@ -245,40 +267,85 @@ class LLMClient:
             reasoning: Use the config's ``reasoning_model``, with its own
                 timeout and reply cap, instead of the default model. For the
                 one call per loop point that values every node of the search.
+            max_tokens: Reply cap for this call alone; the route's own when
+                None. For a caller whose answer is longer than the route's
+                usual one (the object verifier reasons before it answers,
+                where the frontier scorer's route is capped at a number).
+            images_jpeg: Several JPEGs sent as separate images of one user
+                message, in order, instead of ``image_jpeg`` (give one or the
+                other). For a prompt that speaks of "image 1", "image 2":
+                the object verifier's views of one region. A list of one is
+                the same request as ``image_jpeg``.
 
         Raises:
             ValueError: The model's reply was not rescuable JSON.
             RuntimeError: The HTTP request failed after retry, or the
                 server reply had an unexpected shape.
         """
-        text = self.chat_text(system, user, temperature, reasoning=reasoning)
+        text = self.chat_text(system, user, temperature, reasoning=reasoning, image_jpeg=image_jpeg,
+                              max_tokens=max_tokens, images_jpeg=images_jpeg, validate_answer=validate_answer)
         return _best_effort_json(text)
 
     def chat_text(self, system: str, user: str,
                   temperature: Optional[float] = None,
-                  reasoning: bool = False) -> str:
+                  reasoning: bool = False, *, image_jpeg: Optional[bytes] = None,
+                  max_tokens: Optional[int] = None,
+                   images_jpeg: Optional[Sequence[bytes]] = None, validate_answer=None) -> str:
         """Send system+user prompt, return the raw reply text."""
         t = self.cfg.temperature if temperature is None else float(temperature)
+        if max_tokens is not None and (type(max_tokens) is not int or max_tokens < 1):
+            raise ValueError("max_tokens must be a positive integer or None, got %r" % (max_tokens,))
+        frames = None
+        if images_jpeg is not None:
+            if image_jpeg is not None:
+                raise ValueError("give image_jpeg or images_jpeg, not both")
+            frames = [bytes(frame) for frame in images_jpeg]
+            if not frames:
+                raise ValueError("images_jpeg must hold at least one image")
+            if len(frames) == 1:                 # one image is the single-image request, replay key included
+                image_jpeg, frames = frames[0], None
+        cap = (self.cfg.reasoning_max_tokens if reasoning else self.cfg.max_tokens) if max_tokens is None else max_tokens
         route = _Route(model=self.cfg.reasoning_model if reasoning else self.cfg.model,
                        timeout_s=self.cfg.reasoning_timeout_s if reasoning else self.cfg.timeout_s,
-                       max_tokens=self.cfg.reasoning_max_tokens if reasoning else self.cfg.max_tokens,
+                       max_tokens=cap,
                        num_ctx=int(self.cfg.reasoning_num_ctx) if reasoning else self.cfg.num_ctx)
         ollama = self.cfg.backend == "ollama"
         if not ollama and self.cfg.backend not in ("openai", "openai-compat"):
             raise ValueError(f"Unknown LLM_BACKEND: {self.cfg.backend!r}")
         key = entry = None
+        validate = self.validate_answer if validate_answer is None else validate_answer
         if self.answers is not None:
+            digest = hashlib.sha256(image_jpeg).hexdigest() if image_jpeg is not None else None
+            if frames is not None:               # several images: one digest over theirs, in order
+                digest = hashlib.sha256("".join(hashlib.sha256(f).hexdigest() for f in frames).encode()).hexdigest()
+            think = self.cfg.vision_think if ollama and digest is not None else None
             key = request_key(self.cfg.backend, route.model, system, user, t, self.cfg.seed if ollama else None,
-                              route.num_ctx if ollama else None, route.max_tokens, scope=self.answers.scope)
+                              route.num_ctx if ollama else None, route.max_tokens, scope=self.answers.scope,
+                              image_sha256=digest, think=think)
             entry = {"route": "reasoning" if reasoning else "default", "model": route.model, "system": system,
                      "user": user}
+            if digest is not None:
+                entry["image_sha256"] = digest
+            if frames is not None:
+                entry["images"] = len(frames)
+            if think is not None:
+                entry["think"] = think
             stored = self.answers.get(key)
             if stored is not None:
+                if validate is not None:
+                    validate(_best_effort_json(stored))
                 self.answers.put(key, stored, dict(entry, source="replay"))
                 return stored
         self.last_reply = {}
-        text = self._ollama_chat(system, user, t, route) if ollama else self._openai_chat(system, user, t, route)
+        image = base64.b64encode(image_jpeg).decode("ascii") if image_jpeg is not None else None
+        chat = self._ollama_chat if ollama else self._openai_chat
+        if frames is not None:
+            text = chat(system, user, t, route, images=[base64.b64encode(f).decode("ascii") for f in frames])
+        else:
+            text = chat(system, user, t, route, image=image) if image is not None else chat(system, user, t, route)
         if key is not None:
+            if validate is not None:
+                validate(_best_effort_json(text))
             self.answers.put(key, text, dict(entry, source="model", reply=dict(self.last_reply)))
         return text
 
@@ -308,7 +375,8 @@ class LLMClient:
 
     # -- Backends ------------------------------------------------------
     def _ollama_chat(self, system: str, user: str, temperature: float,
-                     route: "_Route") -> str:
+                     route: "_Route", image: Optional[str] = None,
+                     images: Optional[Sequence[str]] = None) -> str:
         url = f"{self.cfg.base_url}/api/chat"
         options = {"temperature": temperature,
                    "num_predict": int(route.max_tokens)}
@@ -318,6 +386,8 @@ class LLMClient:
             options["seed"] = int(self.cfg.seed)
         if self.cfg.num_gpu is not None:
             options["num_gpu"] = int(self.cfg.num_gpu)
+        if self.cfg.num_batch is not None:
+            options["num_batch"] = self.cfg.num_batch
         payload = {
             "model": route.model,
             "stream": False,
@@ -329,6 +399,11 @@ class LLMClient:
                 {"role": "user", "content": user},
             ],
         }
+        pictures = [image] if image is not None else list(images or ())
+        if pictures:
+            payload["messages"][1]["images"] = pictures
+            if self.cfg.vision_think is not None:
+                payload["think"] = self.cfg.vision_think
         if self.exclusive is not None:
             with self.exclusive.held():
                 self.exclusive.unload(self.sess, self.cfg.base_url, route.model)
@@ -343,11 +418,14 @@ class LLMClient:
             content = data["message"]["content"]
         except (KeyError, TypeError) as e:
             raise RuntimeError(f"unexpected Ollama reply: {data}") from e
+        if not isinstance(content, str):
+            raise ValueError("Ollama message has no text content")
         _refuse_truncation(data, len(system) + len(user), route.num_ctx)
         return content
 
     def _openai_chat(self, system: str, user: str, temperature: float,
-                     route: "_Route") -> str:
+                     route: "_Route", image: Optional[str] = None,
+                     images: Optional[Sequence[str]] = None) -> str:
         url = f"{self.cfg.base_url}/chat/completions"
         payload = {
             "model": route.model,
@@ -359,14 +437,22 @@ class LLMClient:
                 {"role": "user", "content": user},
             ],
         }
+        pictures = [image] if image is not None else list(images or ())
+        if pictures:
+            payload["messages"][1]["content"] = [{"type": "text", "text": user}] + [
+                {"type": "image_url", "image_url": {"url": "data:image/jpeg;base64," + picture}}
+                for picture in pictures]
         r = self._post_with_retry(url, payload,
                                   extra_headers=self._auth_header(),
                                   timeout_s=route.timeout_s)
         data = r.json()
         try:
-            return data["choices"][0]["message"]["content"]
+            content = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as e:
             raise RuntimeError(f"unexpected OpenAI-compat reply: {data}") from e
+        if not isinstance(content, str):
+            raise ValueError("OpenAI-compatible message has no text content")
+        return content
 
     # -- HTTP plumbing -------------------------------------------------
     def _auth_header(self) -> Dict[str, str]:

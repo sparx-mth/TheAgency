@@ -4,6 +4,7 @@ ROS-free geometry and persistent object bookkeeping, shared by the scene-graph
 runtime and simulator adapters. Inputs are predictions and measured geometry,
 not privileged scene annotations.
 
+- `ascent_cloud.py`: recent measured points of **one** MP3D candidate, including the source frame, box and XYZ point behind its terminal range. Floor association, view freshness and verification belong to the closing, not to this geometry class.
 - `geometry.py`: camera-intrinsic box transforms, robust box depth and world
   projection. Camera optical and body/world frame conventions are documented
   there; do not substitute unrotated image coordinates. `robust_mask_depth`
@@ -37,6 +38,11 @@ or turn distinct object classes into equivalent navigation goals.
 The object-search method's policy-free pieces live here too (they import
 nothing from `core/planning`; the method imports them):
 
+- `ascent_cloud.py`: stores one floor's confirmed points and provisional mask groups,
+  returns separate steering and terminal ranges, and remembers the exact rejected XY cells.
+  The half-range cone is applied after inserting all current masks, not just to older groups.
+  Nearest-point selection scans the stored groups without concatenating the map on every step.
+  It does not own detection, verification, STOP, or motion planning.
 - `detection_dedup.py`: that alias/overlap suppression -- `deduplicate_detections`
   folds `couch -> sofa`, `tv -> television` and drops a box that overlaps a
   kept box of the same class by half (any class by 0.9). Works on any record

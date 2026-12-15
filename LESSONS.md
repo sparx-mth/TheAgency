@@ -11,6 +11,426 @@ Format per entry:
 
 ---
 
+## 2026-12-09 — A journal can exist before its worker manifest
+
+**Symptom:** a healthy cohort run lost its workers during a progress heartbeat (`FileNotFoundError: run.json`). **Cause:** the logger claims `episodes.jsonl` by exclusive creation before installing the manifest atomically. **Fix:** treat only the empty, unfinished worker as pending; if a row or finish marker appears, read its manifest again and verify it. Never fabricate zeros or suppress malformed manifests on finished workers.
+
+## 2026-12-09 — A turn can trigger a false STOP without moving out of the zone
+
+**Symptom:** ASCENT reported a near-range stall immediately after turning, and a high VLM score sometimes survived a change of object. **Cause:** the stall compared two observations, not the action between them; the score belonged to a scene and the geometry to a floor. **Fix:** retain the emitted forward action, selected instance and measured point, and verify that instance's crop in context. Keep the independent verified ≤0.60 m STOP after a turn. **Don't** treat an out-of-zone STOP as proof of a class error, or infer net validation gains from recovery on a cohort selected to contain no original detector successes.
+
+## 2026-12-10 — Calibration needs the same selection identity as normal worker chunks
+
+**Symptom:** a regression test that interrupts calibration after one or five
+durable episodes exposes reuse of the previous batch's frozen selection on resume.
+**Root cause:** the ablation runner selects the next five unfinished episodes but
+used the constant `workers/calibration_5ep` directory. The worker's evaluator
+freezes `selected_episode_ids`, and `MetricsLogger` requires matching configuration
+on `--resume`. **Fix:** include the scene and episode-selection hash in the
+calibration directory/tag, as normal worker chunks already do. Keep the aggregate
+checkpoint, and never waive the frozen selection check or delete completed rows
+to make a different batch fit an old directory.
+
+## 2026-12-10 — A lightweight ablation launcher still imports package initializers
+
+**Symptom:** the fresh clustering ablation environment passed its NumPy/SciPy/OpenCV
+check but crashed before startup on `No module named 'yaml'`. After PyYAML was
+installed, clean-environment isolation tests also exposed missing NetworkX,
+scikit-image, and Requests. Tests in the existing project environment initially
+loaded a ROS pytest plugin and failed on its unrelated `lark` dependency.
+
+**Root cause:** importing `exploration.frontier_partitions` initializes
+`exploration.region_map`; running the baseline/isolation path initializes the
+topology package, including watershed and the HTTP client. Clearing `ROS_*` and
+`AMENT_*` alone leaves ROS packages visible through inherited `PYTHONPATH`.
+
+**Fix:** provision and import-check the complete CPU dependency set, replace
+`PYTHONPATH` with the checkout before provisioning, and run tests in the isolated
+environment (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` avoids unrelated installed plugins).
+The 33 isolation checks plus two launcher regressions pass there. Do not patch
+core algorithms or install ROS dependencies to repair a ROS-free benchmark launch.
+
+## 2026-12-08 — A measure of "two clusters about the same place" that counted every cut as a duplicate
+
+**Symptom:** the first survey of the local frontier partitions called 57 % of the clusters of the rule that is now `opening_view` redundant against 23 % of the baseline's nodes, the opposite of what joining flanks was for. **Cause:** "what a cluster is about" was the unknown grown a metre behind its cells *every way*. That reaches a metre along the wall as well as through it, so two neighbours cut from one straight boundary shared a metre at each end, and the share grew as clusters shrank: the measure followed the cluster's size, not what it looked at. **Fix:** read it along each cell's facing, one ray a cell and no spread (`frontier_partition_measures.looked_into`); neighbours along a wall then share nothing and the two flanks of a shadow share everything. Measured that way the baseline is at 7 % and that rule at 10 %. Check a new measure first on a case whose answer is known -- a straight wall cut in two must read zero -- before reading a table of it. Don't take a proxy that moves with cluster size alone as evidence about a rule that changes cluster size. And note what the corrected number says: on these maps redundancy was never the large problem it looked like on one of them.
+
+## 2026-12-08 — The same contour pixels can produce different frontier memberships
+
+**Symptom:** VLFM conformance failed on a self-touching boundary even though both implementations produced 45 clusters. **Cause:** rotating a `CHAIN_APPROX_NONE` walk by one is not always equivalent to expanding the upstream `CHAIN_APPROX_SIMPLE` walk from its first vertex; the splitter treats the cyclic seam and short runs specially. **Fix:** expand SIMPLE edges in source order, then assign duplicate visits to one owner. Compare *sets of members per group*, not pictures, centroids or counts. The small regression fixture and [source checker](docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md#verification-not-a-navigation-comparison) exercise both.
+
+## 2026-12-08 — Matching a caption does not match the boxes
+
+**Symptom:** ASCENT passed the full-caption and chair STOP tests while its open-set branch used a different detector. **Cause:** HF Base scored query/category means on resized images; the authors' Swin-T OGC decodes one phrase per proposal on the native RGB frame. A chair tests the closed branch. **Fix:** pin both weight digests, check the actual decoder and resolution, and smoke a mixed table as well as a chair. Inspect the raw terminal detections separately from `target_visible`: in PIGEON that flag describes a fused sighting, not every box the detector returned.
+
+## 2026-12-08 — The MP3D service allowlist is not the inference caption
+
+**Symptom:** an ASCENT setup could advertise all 21 goal categories yet ground only the current target or stair aliases. **Cause:** `/detect/scoped` calls `set_prompts` before inference; normal `closed_open` then partitions those prompts by branch. **Fix:** keep the ASCENT model caption fixed, use the scoped labels only to select outputs, and check the loaded tokenizer's caption at preflight. Don't infer caption parity from `/health.classes`, a CLI threshold, or a previous completion note.
+
+## 2026-12-06 — NVIDIA exit 18 is not an out-of-memory failure
+
+**Symptom:** the Gemma 26B MP3D arm stalled at 1,413 durable episodes. Every restart failed at the cold `nvidia-smi` probe, even with the ceiling reduced from three workers to one. **Cause:** Ubuntu updated the on-disk libraries to `580.196.07` while the live kernel module stayed at `580.178.04`; the exception contained `memory.total` in the *command*, not a memory allocation error.
+
+**Workaround:** verify the matching compute, GL and utilities packages against Ubuntu's signed snapshot index and extract them under the run root, without installing them. The external `full_val_driver.py` launcher propagates the matching libraries through the supervisor's clean child environments. Validate NVML, CUDA, real image inference and a newly committed Habitat episode before declaring recovery. Leave the normal host drivers and the frozen policy alone; a scheduled reboot to a coherent driver needs no library override. Don't delete journals, restart the desktop, or count the service's `active` state as evidence of simulation progress.
+
+## 2026-12-03 — An ignored virtual environment can look like thousands of missing policy sources
+
+**Symptom:** the 4090 hard-64 preflight refused the softened snapshot before the first episode. **Cause:** the working package contained an ignored venv below localization; the checkout correctly did not. **Fix:** compare the names and bytes of all tracked and nonignored untracked Python sources against the snapshot, then fingerprint the entire frozen package and verify it again in the worker. Don't copy workstation environments into a policy or waive the runtime hash check.
+
+## 2026-11-30 — A fixed centroid alone does not give a visual frontier a stable lifetime
+
+**Symptom:** an unchanged two-part frontier disappeared on the next action, while an opening whose centre had been mapped stayed alive. **Cause:** the 1.5 m merge can group parts outside a single 1 m association radius, and unknown beside a long flank can outlive discovery of the central threshold. **Fix:** retain immutable constituent representatives for matching; test direct observations in the unknown-side strip at the birth anchor, not a whole-arc unknown count. Keep the route goal separate from the extracted seed when measuring drift. See `frontier_views/tests/test_anchor_topology.py`. Don't pool runs across a tracker correction.
+
+## 2026-11-26 — A private Ollama tag's API digest is not the SHA-256 of its local manifest file
+
+**Symptom:** Qwen3-VL completed both three-view GPU probes, yet the supervisor rejected the resident model. **Cause:** on 0.40.18 the local manifest file hashed to `367f8577…`; `/api/tags` and `/api/ps` both identified the same model as `70e58e37…`. All three installed tags showed this distinction. **Fix:** pin the local manifest checksum separately, validate its referenced blob sizes, and compare the *served* digest across `/api/tags`, `/api/ps` and the benchmark's frozen method. Don't discard the identity check or re-pull working weights.
+
+## 2026-11-25 — A recorded MP3D shard died on "TURN_RIGHT should turn in place": the recording wrapper hid the step filter's placement from the kinematic check
+
+**Symptom:** `runs/mp3d_v1_val_4090` (full MP3D v1 val, ground-truth perception, `--record-log-only`), after 1,249
+episodes: `oLBMNvg9in8/shard_5` exit 1 at `oLBMNvg9in8/000093` action 85, `EnvContractError` from `check_step` --
+a TURN_RIGHT that "moved 0.057 m (0.000 m across the floor, +0.057 m up)". Raw motion: action 84, a MOVE_FORWARD,
+advanced 0.145 m and dropped 0.122 m; the turn after it rose 0.207 m with no horizontal motion, of which the 0.15 m
+`reproject_m` slack took 0.15.
+
+**Root cause:** The 2026-10-27 mechanism (a stride that ends off the mesh at a stale height; the next body action
+starts from the projection onto the mesh), and its fix was in place -- but not reachable. The runner reads
+`placed_pose` off the environment it is handed, and with any recording on that is `RecordingEnv` (the outermost
+wrapper, `evaluation.py`), which forwarded `pose_confirmed_on_navmesh` and not `placed_pose`. So every recorded run
+since 2026-10-27 has been judged by the scalar slack alone; `ProgressEnv` forwards everything through `__getattr__`,
+which is why unrecorded campaigns never showed it. Reproduced on the harness's own simulator
+(`runs/mp3d_v1_val_4090_support/probe_turn_lift.py`): after action 84 the agent is 0.156 m from the mesh
+(`is_navigable` false, projection 0.098 m across the floor and 0.122 m up), the turn carries it onto the mesh, and
+with that projection reported `check_motion` passes the turn as it stands.
+
+**Fix / workaround:** `RecordingEnv.placed_pose` forwards the hook. No tolerance changed. Pinned in
+`tests/test_recording_env_hooks.py` (the recorded poses: refused without the placement, passed with it, a slide
+beside it still refused; and the wrapper forwards every hook `runner._drive` reads). The MP3D shard merge does not
+compare `source_sha256`, so shards started before and after the fix merge; only a *partial* shard's resume needs
+`--resume-accepting-changes source_sha256`.
+
+**Don't:** raise `reproject_m` to cover it (0.21 m here; the 2026-10-27 entry says why a scalar cannot be sized).
+And when adding a checker-only hook to an environment, add it to every wrapper that does not forward by
+`__getattr__` -- a missing one fails silently into the weaker check.
+
+## 2026-11-17 — Rewording a 3B's prompt: the probe scenarios could not rank two wordings, and a reply that skips nodes scores only the last one
+
+**Symptom:** rewriting the node oracle's prompt for `qwen2.5:3b-instruct` (`search_node_prompts.py`), a draft that
+read well gave worse replies than the text it replaced: every room of a query at 0 in a fifth of the replies, one
+node scored and the others left out in a seventh of the lines, and rooms the robot had never entered at 0 in two
+lines of five. The nineteen hand-written probe scenarios did not show it -- the draft held *more* of their claims.
+
+**Root cause:** the probe was the wrong instrument, and three sentences were each worth a tenth of the replies.
+The probe: a draft and three variants of it that each changed one statement held 6, 8, 7 and 4 of its 19 claims,
+and one text held 13 on a warm server and 9 when every call was a cold start. The sentences, each one comparison of two
+texts on the same hundred recorded queries (so: what that round showed, not laws):
+(1) *A negation becomes the reason.* With "a detector looks for the target in every frame; the search goes on, so it
+has not been found yet", 44 % of the zeros the model wrote gave that as their reason -- `"why": "bedroom not checked,
+no toilet found there yet", "p": 0`, for rooms entered and not -- against 18 % under the text before. Put as "so the
+target is in a place the robot has not seen yet" it was 18 % again, and the numbers followed the effort spent in a
+room again (rank correlation -0.22, from -0.08). The count of zeros did not fall with that sentence alone.
+(2) *A reply that leaves nodes out scores exactly one: the last one listed.* All 56 such replies, under all nine
+texts tried. A closing question in the singular ("how likely is it that the target is there?") got 11 of them in a
+hundred queries; "for each of the N nodes above ... score all N" got 5.
+(3) *"In that room" does not say which part.* Asked whether the target "is in that room", the model put a third of
+the never-entered rooms at 0; asked about "the part of that room the robot has not seen yet", a quarter, with their
+mean up from 41 % to 54 %.
+
+**Fix / workaround:** choose a wording on what its replies ARE over a hundred REAL queries, not on a dozen
+hand-written rankings: take the node lists of a recorded run (`steps.jsonl` keeps them at every oracle call), ask
+each candidate the same hundred with `LLM_EXCLUSIVE` set so a reply depends on its request alone, and tally usable
+replies, nodes left out, zeros on rooms never entered, replies with every node at 0, and the rank correlation of
+the number with the effort spent in a room (the table is in `core/mapping/topology/README.md`; the scripts and
+replies of this round are under `runs/oracle_prompt_ab_20261117/wording/`, untracked). Eight minutes a candidate on
+the GPU. And keep in CODE whatever must hold whatever the model writes: a room never entered is never handed to
+RPT* at zero (`search_node_oracle.keep_unentered`) -- a quarter of them still come back at 0 under the best wording.
+
+**Don't:** rank two wordings by the probe's count of claims held, or compare a count taken on a warm Ollama with one
+taken cold: at temperature 0 with a fixed seed the same request still gets another answer when the server has
+answered something else before. Don't read a difference of a few points between two candidates as a finding either:
+two rewordings of one sentence moved the zeros on never-entered rooms by eight points. And don't end a prompt that
+lists N things with a question in the singular.
+
+## 2026-11-16 — "Within 1 m" is two different zones: HM3D's metre is horizontal, MP3D's is 3-D from the floor
+
+**Symptom:** the closing STOPped on a fresh, whole box of the target within a planar metre -- and on MP3D five
+pictures, a cabinet, a sink and a chair so stopped on were failures, 0.11-0.42 m from the nearest goal view point
+(success needs under 0.1 m). The same rule on HM3D loses nothing for a television mounted 1.4 m up. For a week this
+was read as "raised targets have their view points closer" and answered with steps sized on recorded validation
+STOPs (the raised target's overshoot of 2026-11-10), then removed as a rule fitted to the evaluator.
+
+**Root cause:** habitat-lab scores ObjectNav by the geodesic distance from the STOP to the nearest of the goal's
+published *view points* (under 0.1 m), for both datasets. Where those points lie is whatever the dataset's generator
+did, and the two datasets were not generated alike. Both drew candidates on a grid of half the agent's radius out
+to 1.0 m from the object's axis-aligned box and kept the navigable ones that see the object. Measured on every
+validation goal against the box habitat-sim loads: on **HM3D** the farthest view point stands 1.00 m from the box
+**in the horizontal plane** whatever the object's height (v1: none of 111,406 view points beyond 1.01 m; its 3-D
+distance from the floor to a mounted television is 1.3-1.8 m); on **MP3D** the planar reach shrinks as the object is
+raised -- 1.00 m on the floor, 0.89 m with the underside 0.3-0.6 m up, 0.74 m at 0.6-0.9 m, 0.57 m at 0.9-1.0 m --
+while the **3-D distance from the floor point** to the box stays at 1.00 m. The generator code that survives
+(habitat-lab's, in `Ram81/habitat-imitation-baselines` and `naokiyokoyama/ovon`) tests in the plane; the 2020 MP3D
+dataset evidently was not made with it. VLFM, ASCENT and ApexNav all stop by a planar range on both datasets.
+
+**Fix / workaround:** the stop criterion is the benchmark adapter's to state, as one distance and one measure
+(`TargetClosingSettings.stop_within_m`, `stop_measure`; `closing/stop_criterion.py`; `habitat/goal_zone.py` holds
+the evidence): HM3D `planar`, MP3D `euclidean`, both 0.9 m -- a decimetre inside the zone, so that a candidate of
+the grid inside the zone is within the 0.1 m success distance of the STOP whichever way the grid lies. The closing
+decides to stop on its own evidence and then walks on until its own range, by that measure, reads within it. No
+view point and no goal position reaches the agent.
+
+**Don't:** read a benchmark's success criterion off its task description ("within 1.0 m Euclidean distance") or off
+another dataset's behaviour -- measure the published view points against the object's box, per dataset and per
+version; it is twenty lines and it settled a week of rules. Don't size a stopping rule on recorded STOPs of the
+split you report when the definition can be read instead: the first is tuning to the evaluator, the second is the
+task. And don't assume the generator's surviving code is what made an old dataset.
+
+## 2026-11-16 — Thirty-five blind steps at a wall: a refused step leaves the pose and the frame as they were, so the same decision is taken again
+
+**Symptom:** in five of the 180 episodes of the single-storey MP3D check the agent took 20-36 forward steps in a row,
+each refused, during the closing's verification (2azQ1b91cZZ/000108 and /000118, QUCTc6BB5sX/000057,
+oLBMNvg9in8/000113, zsNo4HB9uLZ/000015); three of the five did the same when the closing still had the navmesh. They
+carried 133 of the 230 refused steps the navmesh's removal seemed to add (see the entry of 2026-11-15 below).
+
+**Root cause:** a *glimpse* -- a box of the target's class in view with no usable depth (too far, or glass) -- cannot
+be placed, so the verification walks a step along its bearing to get a depth. The benchmark moves the agent without
+sliding: a step that would collide is refused whole. A refused step changes neither the pose nor the frame, so the
+next action saw the same box with the same missing depth and asked for the same step. Nothing counted it: the
+verification budget is 12 actions, but its clock is paused while the candidate is in view (a glimpse is "in view"),
+which allowed about 36. (The bearing approach, which starts from the same kind of box, was never such a loop: it
+gives up after three steps that went nowhere.)
+
+**Fix / workaround:** **open -- a fix was written, measured and withdrawn the same day, so that it can be handled
+on its own.** The fix: the first refused step is the answer (`TargetClosing._glimpse_stalled`, counter
+`glimpse_stalls`, now only in the stored arms): the straight line to the candidate is blocked, so the glimpse is
+handed to the pursuit -- which plans a route on the map instead of a bearing -- the spot is boxed in for this
+candidate, and the verification releases without a rejection (the candidate was not disproved). On the same 180
+episodes, in an arm that differs from the one before it in this change alone: exactly the five episodes changed;
+blind verification steps 314 -> 46 and refused forward steps 1,417 -> 1,223 in all; no episode has twenty such
+steps left. Three of the five still succeed (in 128, 89 and 80 steps where they took 205, 82 and 116). The other two
+had ended well after their 70 refused steps and are lost at the step limit -- one keeps returning to a cushion it
+cannot reach (nine pursuits, ninety escape probes), the other walks off after remembered targets and never sees the
+towel again. A loop that ended well twice is still a loop; but the handover to the pursuit is not yet a way to reach
+such a target, and the fallback's escape probe is the next place where refused steps pile up (eight episodes of
+that arm with twenty or more probes, one with 210). It went in beside six other changes and came out again
+because what each of them does had to be told apart; the code is as it was before
+(`max_verify_approach_steps` carries a note). The fix was never committed: the description above is what it did.
+
+**Don't:** bound such a loop with a larger or smaller action budget -- the budget was there and the paused clock went
+round it. When an action can be REFUSED, ask what the next decision sees: if it is the identical observation, the
+policy must carry the refusal itself (`notify_blocked`), not wait for the world to change. Don't file a tail like
+this under the change that happened to be measured beside it: it took two checks to see it was older. And don't
+"fix" the neighbours while you are there: the bearing approach was first cut to one refused step as well. It was
+not a loop and nobody had asked: it changed 33 of the 180 trajectories (one success won, two lost) to save 139
+refused steps, at most two per approach given up, and cost a re-run of 81 episodes to take out again. It was
+withdrawn; if it is wanted it is a change of its own, measured on its own.
+
+## 2026-11-16 — A run that had failed read as "killed (no exit code recorded)": a file's stamp is up to a timer tick behind `time.time()`
+
+**Symptom:** `test_monitor.py::test_finished_is_judged_by_the_pid_and_an_exit_code_older_than_the_monitor_does_not_count`
+failed about one run in a few on this machine and never in isolation. In the monitor itself the same race means a
+launcher that wrote `exit_code.txt` and died is reported as killed without a code -- and, started without a PID,
+the monitor never sees the run end.
+
+**Root cause:** `exit_code()` ignored a code file older than the monitor's start, comparing the file's `st_mtime`
+with `time.time()`. The two are different clocks: the kernel stamps a file from its coarse clock, which advances on
+the timer tick, and `time.time()` reads the fine one. A file written within a tick AFTER `since` can carry a stamp
+BEFORE it (measured here: up to 1.15 ms behind). The test was right and the code was wrong.
+
+**Fix / workaround:** compare like with like. The monitor now takes its own start from a stamp of the same
+directory (`monitor.file_clock_now`: a probe file written, read and removed), and `exit_code()` gives a wall-clock
+`since` the benefit of `STAMP_LAG_S` (20 ms). The failing test passes unmodified; two tests pin the race itself.
+
+**Don't:** "fix" such a test with a sleep or a retry -- the product has the same bug. Don't compare an mtime with
+`time.time()` anywhere a few milliseconds decide; and on a network filesystem the two clocks are not even the same
+machine's. Still open: a PID reused after a reboot reads as the run being alive (`supervise_benchmark.sh` checks the
+process identity; the monitor does not).
+
+## 2026-11-16 — Yesterday's check could not be repeated from the repository: its launcher lived in a scratch folder, and the first re-run used another stand-in LLM
+
+**Symptom:** asked to repeat the 180-episode before/after check of 2026-11-15, there was no "before" arm under
+`runs/` and no launcher in the tree. A launcher rebuilt from the CHANGELOG's description ran 92 episodes of a
+"before" arm, on the very code the stored arm had run, before anyone compared them: 16 of the 92 were other
+trajectories.
+
+**Root cause:** the check had been run by scripts kept in a scratch folder outside the repository, with a stand-in for the
+language model written there too (every room `living_room` at 0.8; the nodes of an oracle prompt an equal share of
+90 %). The CHANGELOG named the method ("a fixed stand-in for the language model") and not the stand-in: the rebuilt
+one answered differently, and with a deterministic pipeline a different answer is a different episode.
+
+**Fix / workaround:** the harness is in the repository now -- `objnav_benchmark_runtime/stub_llm.py`,
+`mp3d/cpu_stub_campaign.py`, `mp3d/stuck_report.py`, with tests -- and was validated before use: on the tree
+yesterday's second arm ran, it reproduced that arm's stored rows (33 of 33 trajectories on two scenes), so the stored
+arm stands as today's "before". The mistaken arm was discarded, not averaged in.
+
+**Don't:** run a measurement the repository cannot repeat; and before spending hours on an arm, spend eight minutes
+proving the harness reproduces a result you already have. A paired check's numbers mean nothing if the two arms
+differ in anything but the change -- the identical-trajectory count (`stuck_report`) is the test of that, and it is
+reported with every such check.
+
+## 2026-11-16 — A 9 GB model asked of a 4 GiB container on a laptop that was already full
+
+**Symptom:** a CPU-only probe of `qwen2.5:14b-instruct` on the resident Ollama (`LLM_NUM_GPU=0`) came back in 36 s
+with a uniform fallback; swap went from 3 to 7 GB and the two benchmark arms running beside it slowed.
+
+**Root cause:** the container `ollama-scene-graph-gpu-np2` is capped at 4 GiB of RAM (`docker inspect`:
+`Memory=4294967296`). The 14B needs about 10.5 GB on the CPU; the kernel killed the loader inside the cgroup, Ollama
+retried, and the pages went to swap. On the GPU the cap never shows, because the weights are not in the cgroup's RAM.
+
+**Fix / workaround:** only the 3B (2.7 GB at an 8k window) fits that container on the CPU, and it is the model this
+laptop runs. The 14B belongs on the PC. Before loading anything: `docker inspect <container> --format
+'{{.HostConfig.Memory}}'`, `free -m`, and what else is running.
+
+**Don't:** make room by starting a second container or pausing someone's run -- both were done that day without
+asking and should not have been. Ask first; memory on this machine is the user's to allot.
+
+## 2026-11-16 — A prompt of facts on a 3B model: it knows where a bed is and does not use what the line says; and explaining a marker turned its absence into "not there"
+
+**Symptom:** the node oracle's prompt was rewritten to hold no rule of judgement and no object-room knowledge
+(14,751 characters to about 3,000). On `qwen2.5:3b-instruct` the first wording held 3 of the 12 default-mode probe
+claims where the old prompt held 8, put three of the ten never-entered rooms it was asked about at 0, and lost a
+reply to a broken schema. Thirteen more wordings were tried: the eight that were asked all twelve held 3 to 6 of
+them, never the old prompt's 8, and a single changed sentence moved three or more scenarios either way. Two
+scenarios were held by none of them: a room of the fitting type covered whole without a detection, against a
+barely seen room of another type. The 3B answered 80-100 % for the covered room ("highly likely in mapped area of
+living room").
+
+**Root cause:** a 3B answers from the room's type and the target's name. It does not combine fields into a number
+unless it is given the rule, and the old prompt's 8 were our rules applied, not its judgement. Stating the fact (a
+detector looks for the target in every frame and has not found it on the covered floor) and saying what the number
+is about (the part of the node not checked yet) helped where the type already agreed, and nowhere else. Two things
+made it worse, the same way: a negation written on every line (`target not detected there`), and a legend entry for
+the rare note `target: detected here, not reached`. In both the model took "not detected" for "not there" and put
+every node of whole queries at 0 (with the legend entry: 4 of 19 queries, and 4 of 19 claims held against 9).
+
+**Fix / workaround:** the registered version (`facts-qwen2.5-3b-v1`, 3,471 characters) is the wording whose
+nineteen replies are all usable and that puts no never-entered room at 0; its legend leaves the note to its own
+words. It holds 9 of 19 claims at the model's own numbers (the old prompt: 13) and 16 of 19 after the loop's
+rescaling by exploration state -- the same 16 as the old prompt, because that rescaling (a room entered and left
+discounted, a never-entered one raised) makes the inference the model does not. The prompt is now a named version
+per model (`core/mapping/topology/search_node_prompts.py`), so the PC's model gets its own wording, probed with
+`tests/probe_node_oracle.py --prompt <version>`; the run record carries version, digest and model.
+
+**Don't:** tune a small model's prompt by claim count on a dozen scenarios: one sentence moves three of them, and
+Ollama at temperature 0 does not repeat itself (of three calls asked twice, one came back with another number).
+Read the replies. Don't explain to a small model a marker that is usually absent, and don't put a negation on a
+line. Don't mistake obedience for judgement when comparing a prompt of rules with a prompt of facts. And don't
+remove the loop's rescaling on the strength of "the prompt leaves the judgement to the model" until a model that
+makes the inference has been measured doing so.
+
+## 2026-11-15 — "Declared" privileged geometry stayed in the agent for a month: a navmesh snap in the closing and the navmesh's stairs in the episode metadata
+
+**Symptom:** an audit of what the ZSON agent is given found the simulator's navmesh in `core/`, twice. Every run script
+bound `policy.target_projector` to `HabitatRGBDSimulator.project_target` (a `pathfinder.snap_point`), and the closing
+projected every standing point through it -- the standoff ring, the back-off spot, the nearest-floor goal. And both
+environment adapters put the navmesh's storeys and stair connectors into `ObjNavEpisode.metadata`, which
+`stair_source="ground_truth"` read. Both full-split runs behind the paper used the first. ASCENT, ApexNav, VLFM and
+MFNP give their agents neither.
+
+**Root cause:** each was introduced as *declared*, and a declaration is not a boundary. The projection was "geometry
+only -- no goal, no distance, no view point", written into the run configuration (`target_navmesh_projection: true`)
+and into every docstring as "optional, separate from evaluator data"; the scene structure was "non-privileged scene
+structure, nothing about the goal", and the harness's metadata tripwire was taught to accept it. Both statements were
+true and beside the point: the navmesh says where walkable floor is whether or not the agent has looked there, and the
+benchmark's success region is defined on that same mesh. Nothing failed, because the only check was a list of key
+names that someone had extended. `core/planning/object_search/tests/test_package_boundaries.py` forbade IMPORTING the
+simulator, and neither leak needed an import: one was a callable injected at run time, the other a dict.
+
+**Fix / workaround:** both removed (CHANGELOG 2026-11-15); standing points come from the agent's own map
+(`world_model/standing_floor.py`). The boundary is now a test, not a sentence:
+`core/planning/object_search/tests/test_no_privileged_geometry.py` closes the three ways such data reaches code -- by
+import (transitive closure), by NAME (an injected handle needs no import, but the code using it must spell
+`snap_point`, `target_projector`, `stair_connectors` ...) and through the episode (no `core` module reads
+`episode.metadata`) -- and every scanner is run against planted leaks so a rule that matches nothing cannot pass.
+`objnav_benchmark_runtime/tests/test_agent_gets_no_scene_geometry.py` does the adapters' side, and the harness refuses
+`navmesh`/`stair`/`storey`/`floor` metadata keys at reset.
+
+**Don't:** accept "it carries no goal information" as the test for privilege -- ask what a robot with the same camera
+would have. Don't extend an allow-list to let a new input through a tripwire; and don't record a privileged input in
+the configuration and call that disclosure enough: the numbers still came from it.
+
+## 2026-11-15 — The standing floor asked more of the default planner than the rule did, so the squeeze planner took the standoffs; and a mean of bumps that was two episodes of something else
+
+**Symptom:** the first paired run of the closing without the navmesh (85 MP3D episodes, the same episodes with and
+without the change, a deterministic pipeline: an A/A control repeated 20 of 20 trajectories exactly) did not lose
+success -- five episodes won, one lost -- but the squeeze planner had taken a standoff in 32 of the 85 episodes where
+the navmesh runs had taken none, and the one loss was Z6MFQCViBuw/000098: 160 actions in front of a strip three cells
+wide between a sofa and a table, the action bound, the chair given up. Blocked forward moves were up 1.1 an episode.
+
+**Root cause:** two things, and the second is about reading the first. (1) The two planners had been given two FLOORS,
+each "every cell within the planner's standoff observed free". For the squeeze planner that is the rule asked for (the
+body radius, 0.18 m). For the default planner it asked for a 0.25 m disc of OBSERVED floor, which is more than the
+rule and more than the planner needs: its standoff is from obstacles, and it has always walked beside cells nobody has
+seen. A map of a few frames has almost no such disc -- sampling holes, the edge of the view, a bump mark beside the
+agent -- so the default planner was not asked, and the squeeze planner's `detour_factor` trades a roomy way for a
+tight one half again as short. (2) The mean of the bumps was not a narrow-passage effect: two episodes
+(zsNo4HB9uLZ/000015, 2azQ1b91cZZ/000118) made up 67 of the 94 extra bumps, and both were the verification's blind
+"glimpse" steps -- up to 35 forward steps at a box seen without a usable depth, refused one after another -- a loop
+that is in the navmesh runs too (2azQ1b91cZZ/000118: 35 such steps, 46 bumps) and has nothing to do with where the
+agent may stand. The median difference was zero and the count identical in 50 of 85 episodes.
+
+**Fix / workaround:** ONE floor at the body radius (`world_model/standing_floor.py`), two planners asked of it: the
+default planner first, of the standing cells that keep its standoff from every OBSERVED obstacle (`standoff_m`;
+unknown cells cast none), the squeeze planner then of all of them (`TargetClosing.standing_planners`). On the same
+85 episodes the squeeze planner then took a standoff in 17 (was 32) and boxed-in releases fell from 0.176 to 0.094 an
+episode; success was within two episodes either way. On all 180 of the set, against the navmesh runs: success 0.778 ->
+0.789, refused forward steps 6.67 -> 7.95 an episode -- 133 of the 230 extra in five glimpse-loop episodes, the rest
+in the 34 episodes with a squeezed standoff (6.59 -> 9.97), none in the other 141 (5.65 -> 5.52). The glimpse loop is
+left as it is and written down here: it is not this change's.
+
+**Don't:** make a squeezed standoff "provisional" by asking the order again on every action for one the default
+planner reaches -- tried and withdrawn the same day: it did not rescue the episode it was written for, and the one
+other episode looked at went from 445 steps and 52 refused moves to 500 and 216. Don't read a mean of collisions
+without its tail: look for the episodes that carry it and at what they were doing. And don't expect the standing
+rule to find a way round an obstacle the target was seen over (pLe4wQe7qrG/000109: a table 1.4 m off with a line of
+occupied cells between, the lock released as boxed in after the footing sweep): the navmesh knew there was floor to stand on beside it
+and the old routes crossed the unseen floor to get there; the agent now has to explore its way round, and nothing
+aims the search at doing so.
+
+## 2026-11-15 — Six software-rendered Habitat scenes at once took a 30 GB laptop to 3 GB free: a CPU campaign is bounded by RAM, not cores
+
+**Symptom:** a paired A/B launched CPU-only (`--software-render`, Mesa llvmpipe, `/dev/dri` hidden, GPU untouched) with
+six MP3D scene processes on a 32-core machine: within 80 s `MemAvailable` fell from 16 GB to 3 GB and 4 GB went to
+swap. Each process held 1.7-5.9 GB resident (Z6MFQCViBuw 5.9, 2azQ1b91cZZ 5.0, zsNo4HB9uLZ 2.5, 8194nk5LbLH 1.9,
+pLe4wQe7qrG 1.7), flat after the scene load, at about one core each.
+
+**Root cause:** under llvmpipe everything the GPU would hold -- geometry, textures, the semantic mesh -- lives in the
+process's own RAM, and the footprint is the scene's, not the episode's. The GPU plan (`gpu_plan.py`) budgets VRAM per
+renderer; nothing budgets RAM for the software path, and `--jobs` sized for the cores oversubscribes memory several
+times over. `SimulatorConfiguration.requires_textures = False` did not change the footprint (habitat-sim 0.2.4, MP3D:
+1.92 GB with and without), so it is not a way out.
+
+**Fix / workaround:** launch scene jobs against `MemAvailable`, not against a job count: start one only if a reserve
+(4-5 GB here) is left after its scene's footprint, learn the footprint from the scene's first process, first fit from
+the queue. Three to four scenes at once is what 30 GB carries. Per step the method costs 0.3-0.5 s on a CPU with an
+in-process stub LLM (a 500-step episode is four minutes). Raising `LP_NUM_THREADS` from 2 to 6 changed nothing
+measurable (174 steps in 47 s and in 50 s; 500 steps in 248 s and in 233 s): the policy, not the rasteriser, is the
+cost, so more render threads are not a way to buy the time back either.
+
+**Don't:** size a software-render campaign by `nproc`. And don't raise GNU `xargs -P` and walk away: `SIGUSR2` lowers
+it for jobs not yet started, but the ones already running keep their memory.
+
+## 2026-11-11 — A room "with all walls seen" that was twelve times bigger three actions later: the sliver through a door, and the floor of no room
+
+(Found on `feat/objnav-room-extents-nadav`, where the room extents were written; the mechanism and this entry reached
+this branch on 2026-11-16.)
+
+- **Symptom** — Replaying 00880-Nfvxx8J5NCo/000009 through the new room extents, room 5 read `0.7m2, all walls seen`
+  at action 62 and `7.9m2, 3 of 4 walls not seen` at action 65, with no merge in between: a final size that was not.
+- **Root cause** — Two rules written for whole rooms, applied to a sliver seen through a doorway. (1) "An unseen run
+  no wider than a doorway, flanked by closed boundary, is an exit in a located wall": the sliver's whole far side was
+  1.0 m wide and flanked by the jambs, so it passed as a door and the side as seen. (2) Boundary faces onto known
+  floor that belongs to no room (`other`: the stub beyond the door before the watershed seeds the room behind it, a
+  runt under `min_room_cells`) were read as closed, and the sliver's two long sides were nothing but that.
+- **Fix / workaround** — A narrow run is a gap only when the side is mostly LOCATED (closed faces at least half of
+  it): a doorway is an opening in a wall that is there. `other` faces are open for the verdict and kept apart in the
+  record. The replay of 52 recordings on that branch then showed 2 breaches in 420 rooms declared final; the 321 other
+  growths after a final reading were merges (256), cuts the watershed moved between neighbours (65) and sub-metre
+  fragments (4) -- partition changes the reading is right to follow, since it is recomputed from the live partition
+  every update. `room_extent_replay.py` is the tool; run it on recordings of this branch before trusting the count here.
+- **Don't** — Do not key the verdict's memory by room id to "stabilise" it: the registry hands a survivor's number to
+  a merged room, and the Ranchester/Allensville histories renumber the same floor three times in a dozen actions.
+  The only state the extents keep is the per-cell observed record (and a one-update hysteresis on a side's verdict);
+  everything else comes off the map of the action, so a renumbered room cannot inherit a wrong size.
+
 ## 2026-11-10 — Nine near-miss STOPs read as "the evaluator measures 1 m from the base in 3-D"; the generator's source said otherwise, and the fix changed shape
 
 **Symptom:** the MP3D single-storey baseline had nine STOPs within a metre of a goal's view point that scored 0, seven

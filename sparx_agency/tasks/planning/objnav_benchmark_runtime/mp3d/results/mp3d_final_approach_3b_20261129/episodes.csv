@@ -1,0 +1,457 @@
+arm,cohort,historical_trigger,episode_id,category,stop_within_m,sidestep_enabled,success,stop,dtg_m,spl,path_m,steps,collisions,blocked_forwards,terminal_steps,side_attempt,side_refused,stop_end
+r90_straight,control,control,2azQ1b91cZZ/000053,table,0.9,0,1,1,0.04207025095820427,0.5447290292126412,3.2500001203786546,37,0,0,0,0,0,"the target stands 0.80 m away, within 0.90 m"
+r90_straight,control,control,8194nk5LbLH/000113,chair,0.9,0,1,1,0.0046371156349778175,0.6286996788724706,3.7499996522125714,28,0,0,0,0,0,"the target stands 0.88 m away, within 0.90 m"
+r90_straight,control,control,EU6Fwq7SyZv/000007,cabinet,0.9,0,1,1,0.04122408106923103,0.6202637199653234,2.250000056182425,11,0,0,1,0,0,"the target stands 0.68 m away, within 0.90 m"
+r90_straight,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.9,0,0,1,0.10794899612665176,0.0,15.194671525299933,104,4,2,2,0,0,a step was blocked
+r90_straight,control,control,EU6Fwq7SyZv/000067,cushion,0.9,0,1,1,0.0341564305126667,0.7331996034415715,5.775040900436751,53,0,0,1,0,0,"the target stands 0.68 m away (0.61 m in the plane, 0.31 m up), within 0.90 m"
+r90_straight,control,control,EU6Fwq7SyZv/000103,chair,0.9,0,1,1,0.04669694975018501,0.6404886101985922,3.258321606297087,19,0,0,1,0,0,"the target stands 0.65 m away, within 0.90 m"
+r90_straight,control,control,EU6Fwq7SyZv/000123,chair,0.9,0,1,1,0.043677687644958496,0.6734949581598437,5.000000359330349,54,0,0,1,0,0,"the target stands 0.73 m away, within 0.90 m"
+r90_straight,control,control,QUCTc6BB5sX/000073,sink,0.9,0,1,1,0.011372667737305164,0.5967626474868831,4.031209364286934,48,1,1,0,0,0,"the target stands 0.78 m away (0.64 m in the plane, 0.45 m up), within 0.90 m"
+r90_straight,control,control,QUCTc6BB5sX/000083,stool,0.9,0,1,1,0.04072941839694977,0.7506021391508578,11.913191662919138,116,7,5,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_straight,near_miss,range,QUCTc6BB5sX/000123,bed,0.9,0,0,1,0.16930533945560455,0.0,14.846364065219618,120,1,1,1,0,0,"the target stands 0.77 m away, within 0.90 m"
+r90_straight,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.9,0,0,1,0.2401992380619049,0.0,7.768612499367986,66,1,1,3,0,0,a step was blocked
+r90_straight,near_miss,range,TbHJrupSAjP/000001,counter,0.9,0,0,1,0.4907608926296234,0.0,32.343467079778264,288,3,1,1,0,0,"the target stands 0.67 m away, within 0.90 m"
+r90_straight,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.9,0,0,1,0.3283819854259491,0.0,6.042408733745859,45,1,1,3,0,0,a step was blocked
+r90_straight,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.9,0,0,1,0.16320039331912994,0.0,3.601035600877923,29,5,3,2,0,0,a step was blocked
+r90_straight,control,control,TbHJrupSAjP/000143,table,0.9,0,1,1,0.04182376712560654,0.8172440326710839,4.344884682580649,49,0,0,0,0,0,"the target stands 0.89 m away, within 0.90 m"
+r90_straight,control,control,TbHJrupSAjP/000153,picture,0.9,0,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r90_straight,control,control,TbHJrupSAjP/000177,shower,0.9,0,1,1,0.03507481515407562,0.5544418796580459,11.865622094217922,106,5,4,0,0,0,"the target stands 0.81 m away, within 0.90 m"
+r90_straight,control,control,X7HyMhZNoso/000013,chair,0.9,0,1,1,0.042889632284641266,0.5288827223621589,17.904392999728664,163,1,0,0,0,0,"the target stands 0.86 m away, within 0.90 m"
+r90_straight,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.9,0,1,1,0.03801800683140755,0.4656716064560669,9.740151004283362,136,14,12,0,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_straight,control,control,X7HyMhZNoso/000077,cushion,0.9,0,1,1,0.010103275999426842,0.7845109157313127,9.750000182046174,73,0,0,1,0,0,"the target stands 0.81 m away (0.66 m in the plane, 0.47 m up), within 0.90 m"
+r90_straight,control,control,X7HyMhZNoso/000117,shower,0.9,0,1,1,0.02494565024971962,0.7093487612474649,11.106349017580236,83,4,2,2,0,0,a step was blocked
+r90_straight,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.9,0,0,1,0.13581427931785583,0.0,3.2283083367639174,30,5,3,3,0,0,a step was blocked
+r90_straight,control,control,Z6MFQCViBuw/000083,chair,0.9,0,1,1,0.021072376519441605,0.645830990003504,5.79898784864504,38,1,1,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_straight,control,control,Z6MFQCViBuw/000147,table,0.9,0,1,1,0.047041237354278564,0.4017565427312371,28.186923010252418,193,4,2,1,0,0,"the target stands 0.65 m away, within 0.90 m"
+r90_straight,control,control,Z6MFQCViBuw/000187,stool,0.9,0,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r90_straight,control,control,oLBMNvg9in8/000003,cabinet,0.9,0,1,1,0.021678360179066658,0.7681493288160886,5.000003100001935,26,0,0,0,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_straight,near_miss,range,oLBMNvg9in8/000033,table,0.9,0,0,1,0.4687022566795349,0.0,7.292421692138005,73,0,0,1,0,0,"the target stands 0.75 m away, within 0.90 m"
+r90_straight,control,control,oLBMNvg9in8/000077,picture,0.9,0,1,1,0.015074159018695354,0.7620924490834191,2.7500005096936517,25,0,0,0,0,0,"the target stands 0.80 m away, within 0.90 m"
+r90_straight,near_miss,min_range,oLBMNvg9in8/000083,picture,0.9,0,0,1,0.3829532265663147,0.0,3.4901745379348825,21,1,0,3,0,0,the memory would stand 0.25 m away after another step
+r90_straight,control,control,oLBMNvg9in8/000103,picture,0.9,0,1,1,0.020443489775061607,0.8531949806569976,6.371421355488754,59,2,1,3,0,0,"the target stands 0.86 m away (0.29 m in the plane, 0.81 m up), within 0.90 m"
+r90_straight,control,control,oLBMNvg9in8/000117,picture,0.9,0,1,1,0.03821305185556412,0.5965121075264994,9.059144966017026,62,0,0,2,0,0,"the target stands 0.70 m away (0.59 m in the plane, 0.38 m up), within 0.90 m"
+r90_straight,control,control,oLBMNvg9in8/000123,picture,0.9,0,1,1,0.03751426190137863,0.7942750183024239,6.0364217916994765,48,0,0,2,0,0,the memory would stand 0.19 m away after another step
+r90_straight,control,control,oLBMNvg9in8/000153,fireplace,0.9,0,1,1,0.05924435704946518,0.7854219060346257,5.752789397575669,51,1,0,1,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_straight,near_miss,range,oLBMNvg9in8/000191,bed,0.9,0,0,1,0.1820387989282608,0.0,2.503285118170502,34,0,0,1,0,0,"the target stands 0.76 m away, within 0.90 m"
+r90_straight,near_miss,range,oLBMNvg9in8/000192,bed,0.9,0,0,1,0.14833010733127594,0.0,6.792884039122147,104,6,4,1,0,0,"the target stands 0.82 m away, within 0.90 m"
+r90_straight,near_miss,range,oLBMNvg9in8/000193,bed,0.9,0,0,1,0.15499348938465118,0.0,8.787221239708375,88,5,4,0,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_straight,near_miss,range,oLBMNvg9in8/000198,bed,0.9,0,0,1,0.10725148767232895,0.0,6.283904990916829,44,0,0,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_straight,control,control,pLe4wQe7qrG/000013,shower,0.9,0,1,1,0.04595564678311348,0.7947657343168631,6.5649604223376326,65,1,0,1,0,0,"the target stands 0.73 m away, within 0.90 m"
+r90_straight,control,control,pLe4wQe7qrG/000123,table,0.9,0,1,1,0.031795307993888855,0.6244679605527115,2.8767202386555106,52,1,0,1,0,0,"the target stands 0.72 m away, within 0.90 m"
+r90_straight,control,control,pLe4wQe7qrG/000153,seating,0.9,0,1,1,0.04022945091128349,0.6049188936380823,1.7163806263056829,17,1,0,2,0,0,the memory would stand 0.11 m away after another step
+r90_straight,control,control,x8F5xyUWy9e/000027,table,0.9,0,1,1,0.03118571825325489,0.6030094247162191,7.250000353705715,72,0,0,0,0,0,"the target stands 0.86 m away, within 0.90 m"
+r90_straight,control,control,x8F5xyUWy9e/000057,sink,0.9,0,1,1,0.024294564500451088,0.5217182443657192,2.0124925054447584,29,3,2,1,0,0,"the target stands 0.68 m away, within 0.90 m"
+r90_straight,control,control,x8F5xyUWy9e/000083,cabinet,0.9,0,1,1,0.03553183749318123,0.5904884655543475,6.916926588997844,91,2,1,0,0,0,"the target stands 0.85 m away, within 0.90 m"
+r90_straight,control,control,x8F5xyUWy9e/000093,seating,0.9,0,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r90_straight,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.9,0,0,1,0.18187390267848969,0.0,13.503701102472862,164,17,10,1,0,0,a step was blocked
+r90_straight,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.9,0,0,1,0.17849093675613403,0.0,7.416942686883867,67,2,0,1,0,0,"the target stands 0.79 m away, within 0.90 m"
+r90_straight,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.9,0,0,1,0.22034107148647308,0.0,6.999999269194603,56,0,0,1,0,0,"the target stands 0.68 m away, within 0.90 m"
+r90_straight,near_miss,range,zsNo4HB9uLZ/000016,bed,0.9,0,0,1,0.24266046285629272,0.0,3.7499995986353576,27,0,0,1,0,0,"the target stands 0.77 m away, within 0.90 m"
+r90_straight,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.9,0,0,1,0.12012235820293427,0.0,8.999997653035965,81,0,0,2,0,0,the memory would stand 0.23 m away after another step
+r90_straight,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.9,0,0,1,0.18493929505348206,0.0,3.0000001730926895,19,0,0,2,0,0,the memory would stand 0.27 m away after another step
+r90_straight,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.9,0,0,1,0.24000132083892822,0.0,4.668727110332721,25,2,1,2,0,0,a step was blocked
+r90_straight,near_miss,range,zsNo4HB9uLZ/000052,table,0.9,0,0,1,0.17926058173179626,0.0,5.510908289266363,49,0,0,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_straight,control,control,zsNo4HB9uLZ/000073,cushion,0.9,0,1,1,0.01794440671801567,0.7982617879017189,5.851934568701284,62,2,1,1,0,0,"the target stands 0.84 m away (0.74 m in the plane, 0.38 m up), within 0.90 m"
+r90_straight,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.9,0,0,1,0.34295591711997986,0.0,3.935787908005534,38,2,1,3,0,0,a step was blocked
+r90_straight,control,control,zsNo4HB9uLZ/000163,counter,0.9,0,1,1,0.037089236080646515,0.6920473480279379,1.7254832620525582,40,7,6,1,0,0,"the target stands 0.87 m away (0.67 m in the plane, 0.56 m up), within 0.90 m"
+r90_straight,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.9,0,0,1,0.21730107069015503,0.0,14.914793221113737,133,7,6,1,0,0,a step was blocked
+r90_straight,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.9,0,0,1,0.42022842168807983,0.0,4.452378238527717,47,2,1,0,0,0,"the target stands 0.83 m away, within 0.90 m"
+r60_straight,control,control,2azQ1b91cZZ/000053,table,0.6,0,1,1,0.012508273124694824,0.5058198332991497,3.4999999880744253,38,0,0,1,0,0,"the target stands 0.55 m away, within 0.60 m"
+r60_straight,control,control,8194nk5LbLH/000113,chair,0.6,0,1,1,0.01964779756963253,0.5547350226145674,4.24999951509463,30,0,0,2,0,0,"the target stands 0.38 m away, within 0.60 m"
+r60_straight,control,control,EU6Fwq7SyZv/000007,cabinet,0.6,0,1,1,0.04003193601965904,0.5582373495908411,2.500000055160757,12,0,0,2,0,0,"the target stands 0.45 m away, within 0.60 m"
+r60_straight,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.6,0,0,1,0.10794899612665176,0.0,15.194671525299933,104,4,2,2,0,0,a step was blocked
+r60_straight,control,control,EU6Fwq7SyZv/000067,cushion,0.6,0,1,1,0.045434899628162384,0.7167693572312185,5.907420086170309,54,1,0,2,0,0,"the target stands 0.58 m away (0.49 m in the plane, 0.30 m up), within 0.60 m"
+r60_straight,control,control,EU6Fwq7SyZv/000103,chair,0.6,0,1,1,0.025624431669712067,0.5945101703075131,3.5103148464521605,20,0,0,2,0,0,"the target stands 0.40 m away, within 0.60 m"
+r60_straight,control,control,EU6Fwq7SyZv/000123,chair,0.6,0,1,1,0.05622583255171776,0.6457052672662299,5.215189039828534,55,1,0,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_straight,control,control,QUCTc6BB5sX/000073,sink,0.6,0,1,1,0.02998436614871025,0.5619148850784144,4.281209195001264,49,1,1,1,0,0,"the target stands 0.59 m away (0.39 m in the plane, 0.45 m up), within 0.60 m"
+r60_straight,control,control,QUCTc6BB5sX/000083,stool,0.6,0,1,1,0.02928345650434494,0.7351744195860057,12.163191357143194,117,7,5,2,0,0,"the target stands 0.51 m away, within 0.60 m"
+r60_straight,near_miss,range,QUCTc6BB5sX/000123,bed,0.6,0,1,1,0.038391079753637314,0.587505560089539,15.10005214615129,121,1,1,2,0,0,"the target stands 0.53 m away, within 0.60 m"
+r60_straight,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.6,0,0,1,0.2401992380619049,0.0,7.768612499367986,66,1,1,3,0,0,a step was blocked
+r60_straight,near_miss,range,TbHJrupSAjP/000001,counter,0.6,0,0,1,0.32748615741729736,0.0,32.59346701958098,289,3,1,2,0,0,"the target stands 0.43 m away, within 0.60 m"
+r60_straight,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.6,0,0,1,0.3283819854259491,0.0,6.042408733745859,45,1,1,3,0,0,a step was blocked
+r60_straight,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.6,0,0,1,0.16320039331912994,0.0,3.601035600877923,29,5,3,2,0,0,a step was blocked
+r60_straight,control,control,TbHJrupSAjP/000143,table,0.6,0,1,1,0.03651491925120354,0.7321155564861276,4.850096474558815,51,0,0,2,0,0,"the target stands 0.39 m away, within 0.60 m"
+r60_straight,control,control,TbHJrupSAjP/000153,picture,0.6,0,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r60_straight,control,control,TbHJrupSAjP/000177,shower,0.6,0,1,1,0.0466725155711174,0.5430012460760787,12.115621952566356,107,5,4,1,0,0,"the target stands 0.57 m away, within 0.60 m"
+r60_straight,control,control,X7HyMhZNoso/000013,chair,0.6,0,1,1,0.03571947291493416,0.5145143431542338,18.404392876370984,165,1,0,2,0,0,"the target stands 0.36 m away, within 0.60 m"
+r60_straight,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.6,0,1,1,0.027620403096079826,0.4429207503326857,10.24045895768589,139,14,12,2,0,0,"the target stands 0.41 m away, within 0.60 m"
+r60_straight,control,control,X7HyMhZNoso/000077,cushion,0.6,0,1,1,0.047230981290340424,0.7790237938189344,9.818675157148453,75,2,1,3,0,0,a step was blocked
+r60_straight,control,control,X7HyMhZNoso/000117,shower,0.6,0,1,1,0.02494565024971962,0.7093487612474649,11.106349017580236,83,4,2,2,0,0,a step was blocked
+r60_straight,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.6,0,0,1,0.13581427931785583,0.0,3.2283083367639174,30,5,3,3,0,0,a step was blocked
+r60_straight,control,control,Z6MFQCViBuw/000083,chair,0.6,0,1,1,0.02655799873173237,0.6191072106811716,6.049301314368644,39,1,1,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_straight,control,control,Z6MFQCViBuw/000147,table,0.6,0,1,1,0.0281992070376873,0.3982245557617767,28.4369222715761,194,4,2,2,0,0,"the target stands 0.40 m away, within 0.60 m"
+r60_straight,control,control,Z6MFQCViBuw/000187,stool,0.6,0,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r60_straight,control,control,oLBMNvg9in8/000003,cabinet,0.6,0,1,1,0.03649897873401642,0.6983175870023485,5.5000032890936374,29,0,0,2,0,0,"the target stands 0.41 m away, within 0.60 m"
+r60_straight,near_miss,range,oLBMNvg9in8/000033,table,0.6,0,0,1,0.5023132562637329,0.0,7.54242174999303,74,0,0,2,0,0,"the target stands 0.50 m away, within 0.60 m"
+r60_straight,control,control,oLBMNvg9in8/000077,picture,0.6,0,1,1,0.029282143339514732,0.6985847274971451,3.0000006311641716,26,0,0,1,0,0,"the target stands 0.55 m away, within 0.60 m"
+r60_straight,near_miss,min_range,oLBMNvg9in8/000083,picture,0.6,0,0,1,0.3829532265663147,0.0,3.4901745379348825,21,1,0,3,0,0,the memory would stand 0.25 m away after another step
+r60_straight,control,control,oLBMNvg9in8/000103,picture,0.6,0,1,1,0.020443489775061607,0.8531949806569976,6.371421355488754,59,2,1,3,0,0,the memory would stand 0.10 m away after another step
+r60_straight,control,control,oLBMNvg9in8/000117,picture,0.6,0,1,1,0.06426094472408295,0.5844515431525189,9.246086727598376,64,1,0,3,0,0,"the target stands 0.52 m away (0.41 m in the plane, 0.31 m up), within 0.60 m"
+r60_straight,control,control,oLBMNvg9in8/000123,picture,0.6,0,1,1,0.03751426190137863,0.7942750183024239,6.0364217916994765,48,0,0,2,0,0,the memory would stand 0.19 m away after another step
+r60_straight,control,control,oLBMNvg9in8/000153,fireplace,0.6,0,1,1,0.05924435704946518,0.7854218734836049,5.752789635994248,53,2,1,2,0,0,a step was blocked
+r60_straight,near_miss,range,oLBMNvg9in8/000191,bed,0.6,0,1,1,0.0301671102643013,0.7985563969630661,2.7578086504800416,35,0,0,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_straight,near_miss,range,oLBMNvg9in8/000192,bed,0.6,0,1,1,0.04121634364128113,0.6201156958361035,7.048258372820439,106,6,4,2,0,0,"the target stands 0.57 m away, within 0.60 m"
+r60_straight,near_miss,range,oLBMNvg9in8/000193,bed,0.6,0,1,1,0.03153429180383682,0.7396778314353574,9.287221228869182,90,5,4,2,0,0,"the target stands 0.39 m away, within 0.60 m"
+r60_straight,near_miss,range,oLBMNvg9in8/000198,bed,0.6,0,1,1,0.08989518880844116,0.7696990473516699,6.533905023938962,45,0,0,2,0,0,"the target stands 0.54 m away, within 0.60 m"
+r60_straight,control,control,pLe4wQe7qrG/000013,shower,0.6,0,1,1,0.03966210409998894,0.7656105390104145,6.814960511860637,66,1,0,2,0,0,"the target stands 0.48 m away, within 0.60 m"
+r60_straight,control,control,pLe4wQe7qrG/000123,table,0.6,0,1,1,0.04662170261144638,0.5745380082455878,3.1267202425814653,53,1,0,2,0,0,"the target stands 0.47 m away, within 0.60 m"
+r60_straight,control,control,pLe4wQe7qrG/000153,seating,0.6,0,1,1,0.04022945091128349,0.6049188936380823,1.7163806263056829,17,1,0,2,0,0,the memory would stand 0.11 m away after another step
+r60_straight,control,control,x8F5xyUWy9e/000027,table,0.6,0,1,1,0.03445947542786598,0.5641056067156064,7.750000160314874,74,0,0,2,0,0,"the target stands 0.39 m away, within 0.60 m"
+r60_straight,control,control,x8F5xyUWy9e/000057,sink,0.6,0,1,1,0.056640785187482834,0.4640696287510463,2.262492504768208,30,3,2,2,0,0,"the target stands 0.45 m away, within 0.60 m"
+r60_straight,control,control,x8F5xyUWy9e/000083,cabinet,0.6,0,1,1,0.012445114552974701,0.5698907770664994,7.1669265976080325,92,2,1,1,0,0,"the target stands 0.60 m away, within 0.60 m"
+r60_straight,control,control,x8F5xyUWy9e/000093,seating,0.6,0,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r60_straight,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.6,0,0,1,0.18187390267848969,0.0,13.503701102472862,164,17,10,1,0,0,a step was blocked
+r60_straight,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.6,0,1,1,0.0253294687718153,0.21674136772689614,7.666942671477139,68,2,0,2,0,0,"the target stands 0.56 m away, within 0.60 m"
+r60_straight,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.6,0,0,1,0.22034107148647308,0.0,6.999999269194603,56,0,0,1,0,0,the memory would stand 0.29 m away after another step
+r60_straight,near_miss,range,zsNo4HB9uLZ/000016,bed,0.6,0,1,1,0.0025726151652634144,0.9492911329439929,3.9999996523305548,28,0,0,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_straight,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.6,0,0,1,0.12012235820293427,0.0,8.999997653035965,81,0,0,2,0,0,the memory would stand 0.23 m away after another step
+r60_straight,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.6,0,0,1,0.18493929505348206,0.0,3.0000001730926895,19,0,0,2,0,0,the memory would stand 0.27 m away after another step
+r60_straight,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.6,0,0,1,0.24000132083892822,0.0,4.668727110332721,25,2,1,2,0,0,a step was blocked
+r60_straight,near_miss,range,zsNo4HB9uLZ/000052,table,0.6,0,0,1,0.3843381106853485,0.0,5.763062727852777,50,0,0,2,0,0,"the target stands 0.49 m away, within 0.60 m"
+r60_straight,control,control,zsNo4HB9uLZ/000073,cushion,0.6,0,1,1,0.0324481725692749,0.7860986459728422,5.942480343181695,64,4,2,3,0,0,a step was blocked
+r60_straight,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.6,0,0,1,0.34295591711997986,0.0,3.935787908005534,38,2,1,3,0,0,a step was blocked
+r60_straight,control,control,zsNo4HB9uLZ/000163,counter,0.6,0,1,1,0.054998863488435745,0.6044679109837869,1.9754830552156424,41,7,6,2,0,0,the memory would stand 0.24 m away after another step
+r60_straight,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.6,0,0,1,0.21730107069015503,0.0,14.914793221113737,133,7,6,1,0,0,a step was blocked
+r60_straight,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.6,0,0,1,0.2656652331352234,0.0,4.952378556330648,49,2,1,2,0,0,"the target stands 0.41 m away, within 0.60 m"
+r50_straight,control,control,2azQ1b91cZZ/000053,table,0.5,0,1,1,0.0475117489695549,0.4720985276281359,3.749999855770196,39,0,0,2,0,0,"the target stands 0.32 m away, within 0.50 m"
+r50_straight,control,control,8194nk5LbLH/000113,chair,0.5,0,1,1,0.01964779756963253,0.5547350226145674,4.24999951509463,30,0,0,2,0,0,"the target stands 0.38 m away, within 0.50 m"
+r50_straight,control,control,EU6Fwq7SyZv/000007,cabinet,0.5,0,1,1,0.04003193601965904,0.5582373495908411,2.500000055160757,12,0,0,2,0,0,"the target stands 0.45 m away, within 0.50 m"
+r50_straight,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.5,0,0,1,0.10794899612665176,0.0,15.194671525299933,104,4,2,2,0,0,a step was blocked
+r50_straight,control,control,EU6Fwq7SyZv/000067,cushion,0.5,0,1,1,0.045434899628162384,0.7167693572312185,5.907420086170309,54,1,0,2,0,0,the memory would stand 0.28 m away after another step
+r50_straight,control,control,EU6Fwq7SyZv/000103,chair,0.5,0,1,1,0.025624431669712067,0.5945101703075131,3.5103148464521605,20,0,0,2,0,0,"the target stands 0.40 m away, within 0.50 m"
+r50_straight,control,control,EU6Fwq7SyZv/000123,chair,0.5,0,1,1,0.056226350367069244,0.6457052064108759,5.215189531341026,56,2,1,3,0,0,a step was blocked
+r50_straight,control,control,QUCTc6BB5sX/000073,sink,0.5,0,1,1,0.02998436614871025,0.5619148850784144,4.281209195001264,49,1,1,1,0,0,the measured near edge would stand 0.14 m away after another step
+r50_straight,control,control,QUCTc6BB5sX/000083,stool,0.5,0,1,1,0.03609583526849747,0.7225757077978184,12.37526677108182,118,8,5,3,0,0,"the target stands 0.34 m away, within 0.50 m"
+r50_straight,near_miss,range,QUCTc6BB5sX/000123,bed,0.5,0,1,1,0.05725254863500595,0.5777982739827225,15.353740211711212,122,1,1,3,0,0,"the target stands 0.30 m away, within 0.50 m"
+r50_straight,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.5,0,0,1,0.2401992380619049,0.0,7.768612499367986,66,1,1,3,0,0,a step was blocked
+r50_straight,near_miss,range,TbHJrupSAjP/000001,counter,0.5,0,0,1,0.32748615741729736,0.0,32.59346701958098,289,3,1,2,0,0,"the target stands 0.43 m away, within 0.50 m"
+r50_straight,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.5,0,0,1,0.3283819854259491,0.0,6.042408733745859,45,1,1,3,0,0,a step was blocked
+r50_straight,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.5,0,0,1,0.16320039331912994,0.0,3.601035600877923,29,5,3,2,0,0,a step was blocked
+r50_straight,control,control,TbHJrupSAjP/000143,table,0.5,0,1,1,0.03651491925120354,0.7321155564861276,4.850096474558815,51,0,0,2,0,0,"the target stands 0.39 m away, within 0.50 m"
+r50_straight,control,control,TbHJrupSAjP/000153,picture,0.5,0,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r50_straight,control,control,TbHJrupSAjP/000177,shower,0.5,0,1,1,0.022943612188100815,0.5320232106260361,12.365621810914789,108,5,4,2,0,0,"the target stands 0.33 m away, within 0.50 m"
+r50_straight,control,control,X7HyMhZNoso/000013,chair,0.5,0,1,1,0.03571947291493416,0.5145143431542338,18.404392876370984,165,1,0,2,0,0,"the target stands 0.36 m away, within 0.50 m"
+r50_straight,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.5,0,1,1,0.027620403096079826,0.4429207503326857,10.24045895768589,139,14,12,2,0,0,"the target stands 0.41 m away, within 0.50 m"
+r50_straight,control,control,X7HyMhZNoso/000077,cushion,0.5,0,1,1,0.047230981290340424,0.7790237938189344,9.818675157148453,75,2,1,3,0,0,a step was blocked
+r50_straight,control,control,X7HyMhZNoso/000117,shower,0.5,0,1,1,0.02494565024971962,0.7093487612474649,11.106349017580236,83,4,2,2,0,0,a step was blocked
+r50_straight,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.5,0,0,1,0.13581427931785583,0.0,3.2283083367639174,30,5,3,3,0,0,a step was blocked
+r50_straight,control,control,Z6MFQCViBuw/000083,chair,0.5,0,1,1,0.04461589455604553,0.5945366971646039,6.299301760799176,40,1,1,3,0,0,"the target stands 0.33 m away, within 0.50 m"
+r50_straight,control,control,Z6MFQCViBuw/000147,table,0.5,0,1,1,0.0281992070376873,0.3982245557617767,28.4369222715761,194,4,2,2,0,0,"the target stands 0.40 m away, within 0.50 m"
+r50_straight,control,control,Z6MFQCViBuw/000187,stool,0.5,0,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r50_straight,control,control,oLBMNvg9in8/000003,cabinet,0.5,0,1,1,0.03649897873401642,0.6983175870023485,5.5000032890936374,29,0,0,2,0,0,"the target stands 0.41 m away, within 0.50 m"
+r50_straight,near_miss,range,oLBMNvg9in8/000033,table,0.5,0,0,1,0.5023132562637329,0.0,7.54242174999303,74,0,0,2,0,0,the memory would stand 0.28 m away after another step
+r50_straight,control,control,oLBMNvg9in8/000077,picture,0.5,0,1,1,0.030482325702905655,0.6448474271010898,3.2500007526346915,27,0,0,2,0,0,"the target stands 0.30 m away, within 0.50 m"
+r50_straight,near_miss,min_range,oLBMNvg9in8/000083,picture,0.5,0,0,1,0.3829532265663147,0.0,3.4901745379348825,21,1,0,3,0,0,the memory would stand 0.25 m away after another step
+r50_straight,control,control,oLBMNvg9in8/000103,picture,0.5,0,1,1,0.020443489775061607,0.8531949806569976,6.371421355488754,59,2,1,3,0,0,the memory would stand 0.10 m away after another step
+r50_straight,control,control,oLBMNvg9in8/000117,picture,0.5,0,1,1,0.06426094472408295,0.5844515431525189,9.246086727598376,64,1,0,3,0,0,the memory would stand 0.23 m away after another step
+r50_straight,control,control,oLBMNvg9in8/000123,picture,0.5,0,1,1,0.03751426190137863,0.7942750183024239,6.0364217916994765,48,0,0,2,0,0,the memory would stand 0.19 m away after another step
+r50_straight,control,control,oLBMNvg9in8/000153,fireplace,0.5,0,1,1,0.05924435704946518,0.7854218734836049,5.752789635994248,53,2,1,2,0,0,a step was blocked
+r50_straight,near_miss,range,oLBMNvg9in8/000191,bed,0.5,0,1,1,0.026391010731458664,0.7318820151462929,3.0090447556642257,36,0,0,3,0,0,"the target stands 0.32 m away, within 0.50 m"
+r50_straight,near_miss,range,oLBMNvg9in8/000192,bed,0.5,0,1,1,0.04494670778512955,0.5988160463200678,7.298962130614026,107,6,4,3,0,0,"the target stands 0.32 m away, within 0.50 m"
+r50_straight,near_miss,range,oLBMNvg9in8/000193,bed,0.5,0,1,1,0.03153429180383682,0.7396778314353574,9.287221228869182,90,5,4,2,0,0,"the target stands 0.39 m away, within 0.50 m"
+r50_straight,near_miss,range,oLBMNvg9in8/000198,bed,0.5,0,1,1,0.04764385148882866,0.7413341518103076,6.7839050179074505,47,0,0,3,0,0,"the target stands 0.31 m away, within 0.50 m"
+r50_straight,control,control,pLe4wQe7qrG/000013,shower,0.5,0,1,1,0.03966210409998894,0.7656105390104145,6.814960511860637,66,1,0,2,0,0,"the target stands 0.48 m away, within 0.50 m"
+r50_straight,control,control,pLe4wQe7qrG/000123,table,0.5,0,1,1,0.04662170261144638,0.5745380082455878,3.1267202425814653,53,1,0,2,0,0,"the target stands 0.47 m away, within 0.50 m"
+r50_straight,control,control,pLe4wQe7qrG/000153,seating,0.5,0,1,1,0.04022945091128349,0.6049188936380823,1.7163806263056829,17,1,0,2,0,0,the memory would stand 0.11 m away after another step
+r50_straight,control,control,x8F5xyUWy9e/000027,table,0.5,0,1,1,0.03445947542786598,0.5641056067156064,7.750000160314874,74,0,0,2,0,0,"the target stands 0.39 m away, within 0.50 m"
+r50_straight,control,control,x8F5xyUWy9e/000057,sink,0.5,0,1,1,0.056640785187482834,0.4640696287510463,2.262492504768208,30,3,2,2,0,0,"the target stands 0.45 m away, within 0.50 m"
+r50_straight,control,control,x8F5xyUWy9e/000083,cabinet,0.5,0,1,1,0.04757180064916611,0.5506816481728624,7.416926606218221,93,2,1,2,0,0,"the target stands 0.35 m away, within 0.50 m"
+r50_straight,control,control,x8F5xyUWy9e/000093,seating,0.5,0,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r50_straight,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.5,0,0,1,0.18187390267848969,0.0,13.503701102472862,164,17,10,1,0,0,a step was blocked
+r50_straight,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.5,0,1,1,0.04133739694952965,0.20989714250683578,7.916942656070412,69,2,0,3,0,0,"the target stands 0.36 m away, within 0.50 m"
+r50_straight,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.5,0,0,1,0.22034107148647308,0.0,6.999999269194603,56,0,0,1,0,0,the memory would stand 0.29 m away after another step
+r50_straight,near_miss,range,zsNo4HB9uLZ/000016,bed,0.5,0,1,1,0.04058249667286873,0.8934506563926894,4.249998782325054,29,0,0,3,0,0,"the target stands 0.28 m away, within 0.50 m"
+r50_straight,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.5,0,0,1,0.12012235820293427,0.0,8.999997653035965,81,0,0,2,0,0,the memory would stand 0.23 m away after another step
+r50_straight,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.5,0,0,1,0.18493929505348206,0.0,3.0000001730926895,19,0,0,2,0,0,the memory would stand 0.27 m away after another step
+r50_straight,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.5,0,0,1,0.24000132083892822,0.0,4.668727110332721,25,2,1,2,0,0,a step was blocked
+r50_straight,near_miss,range,zsNo4HB9uLZ/000052,table,0.5,0,0,1,0.3843381106853485,0.0,5.763062727852777,50,0,0,2,0,0,"the target stands 0.49 m away, within 0.50 m"
+r50_straight,control,control,zsNo4HB9uLZ/000073,cushion,0.5,0,1,1,0.0324481725692749,0.7860986459728422,5.942480343181695,64,4,2,3,0,0,a step was blocked
+r50_straight,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.5,0,0,1,0.34295591711997986,0.0,3.935787908005534,38,2,1,3,0,0,a step was blocked
+r50_straight,control,control,zsNo4HB9uLZ/000163,counter,0.5,0,1,1,0.054998863488435745,0.6044679109837869,1.9754830552156424,41,7,6,2,0,0,the memory would stand 0.24 m away after another step
+r50_straight,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.5,0,0,1,0.21730107069015503,0.0,14.914793221113737,133,7,6,1,0,0,a step was blocked
+r50_straight,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.5,0,0,1,0.2656652331352234,0.0,4.952378556330648,49,2,1,2,0,0,"the target stands 0.41 m away, within 0.50 m"
+r40_straight,control,control,2azQ1b91cZZ/000053,table,0.4,0,1,1,0.0475117489695549,0.4720985276281359,3.749999855770196,39,0,0,2,0,0,"the target stands 0.32 m away, within 0.40 m"
+r40_straight,control,control,8194nk5LbLH/000113,chair,0.4,0,1,1,0.01964779756963253,0.5547350226145674,4.24999951509463,30,0,0,2,0,0,"the target stands 0.38 m away, within 0.40 m"
+r40_straight,control,control,EU6Fwq7SyZv/000007,cabinet,0.4,0,1,1,0.04003193601965904,0.5582373495908411,2.500000055160757,12,0,0,2,0,0,the memory would stand 0.28 m away after another step
+r40_straight,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.4,0,0,1,0.10794899612665176,0.0,15.194671525299933,104,4,2,2,0,0,a step was blocked
+r40_straight,control,control,EU6Fwq7SyZv/000067,cushion,0.4,0,1,1,0.045434899628162384,0.7167693572312185,5.907420086170309,54,1,0,2,0,0,the memory would stand 0.28 m away after another step
+r40_straight,control,control,EU6Fwq7SyZv/000103,chair,0.4,0,1,1,0.025624431669712067,0.5945101703075131,3.5103148464521605,20,0,0,2,0,0,the memory would stand 0.29 m away after another step
+r40_straight,control,control,EU6Fwq7SyZv/000123,chair,0.4,0,1,1,0.056226350367069244,0.6457052064108759,5.215189531341026,56,2,1,3,0,0,a step was blocked
+r40_straight,control,control,QUCTc6BB5sX/000073,sink,0.4,0,1,1,0.02998436614871025,0.5619148850784144,4.281209195001264,49,1,1,1,0,0,the measured near edge would stand 0.14 m away after another step
+r40_straight,control,control,QUCTc6BB5sX/000083,stool,0.4,0,1,1,0.03609583526849747,0.7225757077978184,12.37526677108182,118,8,5,3,0,0,"the target stands 0.34 m away, within 0.40 m"
+r40_straight,near_miss,range,QUCTc6BB5sX/000123,bed,0.4,0,1,1,0.05725254863500595,0.5777982739827225,15.353740211711212,122,1,1,3,0,0,"the target stands 0.30 m away, within 0.40 m"
+r40_straight,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.4,0,0,1,0.2401992380619049,0.0,7.768612499367986,66,1,1,3,0,0,a step was blocked
+r40_straight,near_miss,range,TbHJrupSAjP/000001,counter,0.4,0,0,1,0.32748615741729736,0.0,32.59346701958098,289,3,1,2,0,0,the memory would stand 0.28 m away after another step
+r40_straight,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.4,0,0,1,0.3283819854259491,0.0,6.042408733745859,45,1,1,3,0,0,a step was blocked
+r40_straight,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.4,0,0,1,0.16320039331912994,0.0,3.601035600877923,29,5,3,2,0,0,a step was blocked
+r40_straight,control,control,TbHJrupSAjP/000143,table,0.4,0,1,1,0.03651491925120354,0.7321155564861276,4.850096474558815,51,0,0,2,0,0,"the target stands 0.39 m away, within 0.40 m"
+r40_straight,control,control,TbHJrupSAjP/000153,picture,0.4,0,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r40_straight,control,control,TbHJrupSAjP/000177,shower,0.4,0,1,1,0.022943612188100815,0.5320232106260361,12.365621810914789,108,5,4,2,0,0,"the target stands 0.33 m away, within 0.40 m"
+r40_straight,control,control,X7HyMhZNoso/000013,chair,0.4,0,1,1,0.03571947291493416,0.5145143431542338,18.404392876370984,165,1,0,2,0,0,"the target stands 0.36 m away, within 0.40 m"
+r40_straight,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.4,0,1,1,0.027620403096079826,0.4429207503326857,10.24045895768589,139,14,12,2,0,0,the memory would stand 0.24 m away after another step
+r40_straight,control,control,X7HyMhZNoso/000077,cushion,0.4,0,1,1,0.047230981290340424,0.7790237938189344,9.818675157148453,75,2,1,3,0,0,a step was blocked
+r40_straight,control,control,X7HyMhZNoso/000117,shower,0.4,0,1,1,0.02494565024971962,0.7093487612474649,11.106349017580236,83,4,2,2,0,0,a step was blocked
+r40_straight,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.4,0,0,1,0.13581427931785583,0.0,3.2283083367639174,30,5,3,3,0,0,a step was blocked
+r40_straight,control,control,Z6MFQCViBuw/000083,chair,0.4,0,1,1,0.04461589455604553,0.5945366971646039,6.299301760799176,40,1,1,3,0,0,"the target stands 0.33 m away, within 0.40 m"
+r40_straight,control,control,Z6MFQCViBuw/000147,table,0.4,0,1,1,0.0281992070376873,0.3982245557617767,28.4369222715761,194,4,2,2,0,0,the memory would stand 0.24 m away after another step
+r40_straight,control,control,Z6MFQCViBuw/000187,stool,0.4,0,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r40_straight,control,control,oLBMNvg9in8/000003,cabinet,0.4,0,1,1,0.03649897873401642,0.6983175870023485,5.5000032890936374,29,0,0,2,0,0,the measured near edge would stand 0.16 m away after another step
+r40_straight,near_miss,range,oLBMNvg9in8/000033,table,0.4,0,0,1,0.5023132562637329,0.0,7.54242174999303,74,0,0,2,0,0,the memory would stand 0.28 m away after another step
+r40_straight,control,control,oLBMNvg9in8/000077,picture,0.4,0,1,1,0.030482325702905655,0.6448474271010898,3.2500007526346915,27,0,0,2,0,0,"the target stands 0.30 m away, within 0.40 m"
+r40_straight,near_miss,min_range,oLBMNvg9in8/000083,picture,0.4,0,0,1,0.3829532265663147,0.0,3.4901745379348825,21,1,0,3,0,0,the memory would stand 0.25 m away after another step
+r40_straight,control,control,oLBMNvg9in8/000103,picture,0.4,0,1,1,0.020443489775061607,0.8531949806569976,6.371421355488754,59,2,1,3,0,0,the memory would stand 0.10 m away after another step
+r40_straight,control,control,oLBMNvg9in8/000117,picture,0.4,0,1,1,0.06426094472408295,0.5844515431525189,9.246086727598376,64,1,0,3,0,0,the memory would stand 0.23 m away after another step
+r40_straight,control,control,oLBMNvg9in8/000123,picture,0.4,0,1,1,0.03751426190137863,0.7942750183024239,6.0364217916994765,48,0,0,2,0,0,the memory would stand 0.19 m away after another step
+r40_straight,control,control,oLBMNvg9in8/000153,fireplace,0.4,0,1,1,0.05924435704946518,0.7854218734836049,5.752789635994248,53,2,1,2,0,0,a step was blocked
+r40_straight,near_miss,range,oLBMNvg9in8/000191,bed,0.4,0,1,1,0.026391010731458664,0.7318820151462929,3.0090447556642257,36,0,0,3,0,0,"the target stands 0.32 m away, within 0.40 m"
+r40_straight,near_miss,range,oLBMNvg9in8/000192,bed,0.4,0,1,1,0.04494670778512955,0.5988160463200678,7.298962130614026,107,6,4,3,0,0,"the target stands 0.32 m away, within 0.40 m"
+r40_straight,near_miss,range,oLBMNvg9in8/000193,bed,0.4,0,1,1,0.03153429180383682,0.7396778314353574,9.287221228869182,90,5,4,2,0,0,"the target stands 0.39 m away, within 0.40 m"
+r40_straight,near_miss,range,oLBMNvg9in8/000198,bed,0.4,0,1,1,0.04764385148882866,0.7413341518103076,6.7839050179074505,47,0,0,3,0,0,"the target stands 0.31 m away, within 0.40 m"
+r40_straight,control,control,pLe4wQe7qrG/000013,shower,0.4,0,1,1,0.04206114262342453,0.7385187173135357,7.06496053316032,67,1,0,3,0,0,"the target stands 0.26 m away, within 0.40 m"
+r40_straight,control,control,pLe4wQe7qrG/000123,table,0.4,0,1,1,0.07201477885246277,0.5374692836484162,3.342367043414221,54,2,0,3,0,0,"the target stands 0.26 m away, within 0.40 m"
+r40_straight,control,control,pLe4wQe7qrG/000153,seating,0.4,0,1,1,0.04022945091128349,0.6049188936380823,1.7163806263056829,17,1,0,2,0,0,the memory would stand 0.11 m away after another step
+r40_straight,control,control,x8F5xyUWy9e/000027,table,0.4,0,1,1,0.03445947542786598,0.5641056067156064,7.750000160314874,74,0,0,2,0,0,"the target stands 0.39 m away, within 0.40 m"
+r40_straight,control,control,x8F5xyUWy9e/000057,sink,0.4,0,1,1,0.038126394152641296,0.4178934086489533,2.5124925040916577,31,3,2,3,0,0,"the target stands 0.26 m away, within 0.40 m"
+r40_straight,control,control,x8F5xyUWy9e/000083,cabinet,0.4,0,1,1,0.04757180064916611,0.5506816481728624,7.416926606218221,93,2,1,2,0,0,"the target stands 0.35 m away, within 0.40 m"
+r40_straight,control,control,x8F5xyUWy9e/000093,seating,0.4,0,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r40_straight,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.4,0,0,1,0.18187390267848969,0.0,13.503701102472862,164,17,10,1,0,0,a step was blocked
+r40_straight,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.4,0,1,1,0.04133739694952965,0.20989714250683578,7.916942656070412,69,2,0,3,0,0,"the target stands 0.36 m away, within 0.40 m"
+r40_straight,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.4,0,0,1,0.22034107148647308,0.0,6.999999269194603,56,0,0,1,0,0,the memory would stand 0.29 m away after another step
+r40_straight,near_miss,range,zsNo4HB9uLZ/000016,bed,0.4,0,1,1,0.04058249667286873,0.8934506563926894,4.249998782325054,29,0,0,3,0,0,"the target stands 0.28 m away, within 0.40 m"
+r40_straight,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.4,0,0,1,0.12012235820293427,0.0,8.999997653035965,81,0,0,2,0,0,the memory would stand 0.23 m away after another step
+r40_straight,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.4,0,0,1,0.18493929505348206,0.0,3.0000001730926895,19,0,0,2,0,0,the memory would stand 0.27 m away after another step
+r40_straight,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.4,0,0,1,0.24000132083892822,0.0,4.668727110332721,25,2,1,2,0,0,a step was blocked
+r40_straight,near_miss,range,zsNo4HB9uLZ/000052,table,0.4,0,0,1,0.3843381106853485,0.0,5.763062727852777,50,0,0,2,0,0,the memory would stand 0.29 m away after another step
+r40_straight,control,control,zsNo4HB9uLZ/000073,cushion,0.4,0,1,1,0.0324481725692749,0.7860986459728422,5.942480343181695,64,4,2,3,0,0,a step was blocked
+r40_straight,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.4,0,0,1,0.34295591711997986,0.0,3.935787908005534,38,2,1,3,0,0,a step was blocked
+r40_straight,control,control,zsNo4HB9uLZ/000163,counter,0.4,0,1,1,0.054998863488435745,0.6044679109837869,1.9754830552156424,41,7,6,2,0,0,the memory would stand 0.24 m away after another step
+r40_straight,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.4,0,0,1,0.21730107069015503,0.0,14.914793221113737,133,7,6,1,0,0,a step was blocked
+r40_straight,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.4,0,0,1,0.2656652331352234,0.0,4.952378556330648,49,2,1,2,0,0,the memory would stand 0.20 m away after another step
+r90_side,control,control,2azQ1b91cZZ/000053,table,0.9,1,1,1,0.04207025095820427,0.5447290292126412,3.2500001203786546,37,0,0,0,0,0,"the target stands 0.80 m away, within 0.90 m"
+r90_side,control,control,8194nk5LbLH/000113,chair,0.9,1,1,1,0.0046371156349778175,0.6286996788724706,3.7499996522125714,28,0,0,0,0,0,"the target stands 0.88 m away, within 0.90 m"
+r90_side,control,control,EU6Fwq7SyZv/000007,cabinet,0.9,1,1,1,0.04122408106923103,0.6202637199653234,2.250000056182425,11,0,0,1,0,0,"the target stands 0.68 m away, within 0.90 m"
+r90_side,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.9,1,1,1,0.05766088515520096,0.7223525887998032,15.449951762657724,107,4,2,3,1,0,one oblique step taken
+r90_side,control,control,EU6Fwq7SyZv/000067,cushion,0.9,1,1,1,0.0341564305126667,0.7331996034415715,5.775040900436751,53,0,0,1,0,0,"the target stands 0.68 m away (0.61 m in the plane, 0.31 m up), within 0.90 m"
+r90_side,control,control,EU6Fwq7SyZv/000103,chair,0.9,1,1,1,0.04669694975018501,0.6404886101985922,3.258321606297087,19,0,0,1,0,0,"the target stands 0.65 m away, within 0.90 m"
+r90_side,control,control,EU6Fwq7SyZv/000123,chair,0.9,1,1,1,0.043677687644958496,0.6734949581598437,5.000000359330349,54,0,0,1,0,0,"the target stands 0.73 m away, within 0.90 m"
+r90_side,control,control,QUCTc6BB5sX/000073,sink,0.9,1,1,1,0.011372667737305164,0.5967626474868831,4.031209364286934,48,1,1,0,0,0,"the target stands 0.78 m away (0.64 m in the plane, 0.45 m up), within 0.90 m"
+r90_side,control,control,QUCTc6BB5sX/000083,stool,0.9,1,1,1,0.04072941839694977,0.7506021391508578,11.913191662919138,116,7,5,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_side,near_miss,range,QUCTc6BB5sX/000123,bed,0.9,1,0,1,0.16930533945560455,0.0,14.846364065219618,120,1,1,1,0,0,"the target stands 0.77 m away, within 0.90 m"
+r90_side,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.9,1,1,1,0.08861780166625977,0.8260976373705425,8.018612633960434,69,1,1,4,1,0,one oblique step taken
+r90_side,near_miss,range,TbHJrupSAjP/000001,counter,0.9,1,0,1,0.4907608926296234,0.0,32.343467079778264,288,3,1,1,0,0,"the target stands 0.67 m away, within 0.90 m"
+r90_side,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.9,1,0,1,0.10571999847888947,0.0,6.292408397957006,48,1,1,4,1,0,one oblique step taken
+r90_side,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.9,1,0,1,0.16320039331912994,0.0,3.601035839296502,32,6,4,3,1,1,the oblique step was blocked
+r90_side,control,control,TbHJrupSAjP/000143,table,0.9,1,1,1,0.04182376712560654,0.8172440326710839,4.344884682580649,49,0,0,0,0,0,"the target stands 0.89 m away, within 0.90 m"
+r90_side,control,control,TbHJrupSAjP/000153,picture,0.9,1,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r90_side,control,control,TbHJrupSAjP/000177,shower,0.9,1,1,1,0.03507481515407562,0.5544418796580459,11.865622094217922,106,5,4,0,0,0,"the target stands 0.81 m away, within 0.90 m"
+r90_side,control,control,X7HyMhZNoso/000013,chair,0.9,1,1,1,0.042889632284641266,0.5288827223621589,17.904392999728664,163,1,0,0,0,0,"the target stands 0.86 m away, within 0.90 m"
+r90_side,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.9,1,1,1,0.03801800683140755,0.4656716064560669,9.740151004283362,136,14,12,0,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_side,control,control,X7HyMhZNoso/000077,cushion,0.9,1,1,1,0.010103275999426842,0.7845109157313127,9.750000182046174,73,0,0,1,0,0,"the target stands 0.81 m away (0.66 m in the plane, 0.47 m up), within 0.90 m"
+r90_side,control,control,X7HyMhZNoso/000117,shower,0.9,1,1,1,0.026448512449860573,0.6937330835183191,11.356348867848828,86,4,2,3,1,0,"the target stands 0.78 m away, within 0.90 m"
+r90_side,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.9,1,1,1,0.029695607721805573,0.7285176013168152,3.4783091747601307,34,5,3,4,1,0,one oblique step taken
+r90_side,control,control,Z6MFQCViBuw/000083,chair,0.9,1,1,1,0.021072376519441605,0.645830990003504,5.79898784864504,38,1,1,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_side,control,control,Z6MFQCViBuw/000147,table,0.9,1,1,1,0.047041237354278564,0.4017565427312371,28.186923010252418,193,4,2,1,0,0,"the target stands 0.65 m away, within 0.90 m"
+r90_side,control,control,Z6MFQCViBuw/000187,stool,0.9,1,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r90_side,control,control,oLBMNvg9in8/000003,cabinet,0.9,1,1,1,0.021678360179066658,0.7681493288160886,5.000003100001935,26,0,0,0,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_side,near_miss,range,oLBMNvg9in8/000033,table,0.9,1,0,1,0.4687022566795349,0.0,7.292421692138005,73,0,0,1,0,0,"the target stands 0.75 m away, within 0.90 m"
+r90_side,control,control,oLBMNvg9in8/000077,picture,0.9,1,1,1,0.015074159018695354,0.7620924490834191,2.7500005096936517,25,0,0,0,0,0,"the target stands 0.80 m away, within 0.90 m"
+r90_side,near_miss,min_range,oLBMNvg9in8/000083,picture,0.9,1,0,1,0.12417269498109818,0.0,3.7513276710092898,24,1,0,4,1,0,one oblique step taken
+r90_side,control,control,oLBMNvg9in8/000103,picture,0.9,1,1,1,0.020443489775061607,0.8531949806569976,6.371421355488754,59,2,1,3,0,0,"the target stands 0.86 m away (0.29 m in the plane, 0.81 m up), within 0.90 m"
+r90_side,control,control,oLBMNvg9in8/000117,picture,0.9,1,1,1,0.03821305185556412,0.5965121075264994,9.059144966017026,62,0,0,2,0,0,"the target stands 0.70 m away (0.59 m in the plane, 0.38 m up), within 0.90 m"
+r90_side,control,control,oLBMNvg9in8/000123,picture,0.9,1,1,1,0.04909949377179146,0.762573687722057,6.287364888507379,52,0,0,3,1,0,one oblique step taken
+r90_side,control,control,oLBMNvg9in8/000153,fireplace,0.9,1,1,1,0.05924435704946518,0.7854219060346257,5.752789397575669,51,1,0,1,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_side,near_miss,range,oLBMNvg9in8/000191,bed,0.9,1,0,1,0.1820387989282608,0.0,2.503285118170502,34,0,0,1,0,0,"the target stands 0.76 m away, within 0.90 m"
+r90_side,near_miss,range,oLBMNvg9in8/000192,bed,0.9,1,0,1,0.14833010733127594,0.0,6.792884039122147,104,6,4,1,0,0,"the target stands 0.82 m away, within 0.90 m"
+r90_side,near_miss,range,oLBMNvg9in8/000193,bed,0.9,1,0,1,0.15499348938465118,0.0,8.787221239708375,88,5,4,0,0,0,"the target stands 0.87 m away, within 0.90 m"
+r90_side,near_miss,range,oLBMNvg9in8/000198,bed,0.9,1,0,1,0.10725148767232895,0.0,6.283904990916829,44,0,0,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_side,control,control,pLe4wQe7qrG/000013,shower,0.9,1,1,1,0.04595564678311348,0.7947657343168631,6.5649604223376326,65,1,0,1,0,0,"the target stands 0.73 m away, within 0.90 m"
+r90_side,control,control,pLe4wQe7qrG/000123,table,0.9,1,1,1,0.031795307993888855,0.6244679605527115,2.8767202386555106,52,1,0,1,0,0,"the target stands 0.72 m away, within 0.90 m"
+r90_side,control,control,pLe4wQe7qrG/000153,seating,0.9,1,1,1,0.042581699788570404,0.5743765826740647,1.8076486765753976,21,2,0,3,1,0,one oblique step taken
+r90_side,control,control,x8F5xyUWy9e/000027,table,0.9,1,1,1,0.03118571825325489,0.6030094247162191,7.250000353705715,72,0,0,0,0,0,"the target stands 0.86 m away, within 0.90 m"
+r90_side,control,control,x8F5xyUWy9e/000057,sink,0.9,1,1,1,0.024294564500451088,0.5217182443657192,2.0124925054447584,29,3,2,1,0,0,"the target stands 0.68 m away, within 0.90 m"
+r90_side,control,control,x8F5xyUWy9e/000083,cabinet,0.9,1,1,1,0.03553183749318123,0.5904884655543475,6.916926588997844,91,2,1,0,0,0,"the target stands 0.85 m away, within 0.90 m"
+r90_side,control,control,x8F5xyUWy9e/000093,seating,0.9,1,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r90_side,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.9,1,0,1,0.18187390267848969,0.0,13.503701102472862,168,18,11,2,1,1,the oblique step was blocked
+r90_side,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.9,1,0,1,0.17849093675613403,0.0,7.416942686883867,67,2,0,1,0,0,"the target stands 0.79 m away, within 0.90 m"
+r90_side,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.9,1,0,1,0.22034107148647308,0.0,6.999999269194603,56,0,0,1,0,0,"the target stands 0.68 m away, within 0.90 m"
+r90_side,near_miss,range,zsNo4HB9uLZ/000016,bed,0.9,1,0,1,0.24266046285629272,0.0,3.7499995986353576,27,0,0,1,0,0,"the target stands 0.77 m away, within 0.90 m"
+r90_side,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.9,1,1,1,0.04399773105978966,0.48740920266781834,9.249997599436055,84,0,0,3,1,0,one oblique step taken
+r90_side,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.9,1,1,1,0.08775074034929276,0.9342296958454126,3.2500002837452295,22,0,0,3,1,0,one oblique step taken
+r90_side,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.9,1,0,1,0.24000132083892822,0.0,4.668727110332721,28,3,2,3,1,1,the oblique step was blocked
+r90_side,near_miss,range,zsNo4HB9uLZ/000052,table,0.9,1,0,1,0.17926058173179626,0.0,5.510908289266363,49,0,0,1,0,0,"the target stands 0.74 m away, within 0.90 m"
+r90_side,control,control,zsNo4HB9uLZ/000073,cushion,0.9,1,1,1,0.01794440671801567,0.7982617879017189,5.851934568701284,62,2,1,1,0,0,"the target stands 0.84 m away (0.74 m in the plane, 0.38 m up), within 0.90 m"
+r90_side,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.9,1,0,1,0.12282683700323105,0.0,4.185787812870579,41,2,1,4,1,0,"the target stands 0.88 m away (0.53 m in the plane, 0.71 m up), within 0.90 m"
+r90_side,control,control,zsNo4HB9uLZ/000163,counter,0.9,1,1,1,0.037089236080646515,0.6920473480279379,1.7254832620525582,40,7,6,1,0,0,"the target stands 0.87 m away (0.67 m in the plane, 0.56 m up), within 0.90 m"
+r90_side,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.9,1,0,1,0.21730107069015503,0.0,14.914793221113737,136,8,7,2,1,1,the oblique step was blocked
+r90_side,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.9,1,0,1,0.42022842168807983,0.0,4.452378238527717,47,2,1,0,0,0,"the target stands 0.83 m away, within 0.90 m"
+r60_side,control,control,2azQ1b91cZZ/000053,table,0.6,1,1,1,0.012508273124694824,0.5058198332991497,3.4999999880744253,38,0,0,1,0,0,"the target stands 0.55 m away, within 0.60 m"
+r60_side,control,control,8194nk5LbLH/000113,chair,0.6,1,1,1,0.01964779756963253,0.5547350226145674,4.24999951509463,30,0,0,2,0,0,"the target stands 0.38 m away, within 0.60 m"
+r60_side,control,control,EU6Fwq7SyZv/000007,cabinet,0.6,1,1,1,0.04003193601965904,0.5582373495908411,2.500000055160757,12,0,0,2,0,0,"the target stands 0.45 m away, within 0.60 m"
+r60_side,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.6,1,1,1,0.05766088515520096,0.7223525887998032,15.449951762657724,107,4,2,3,1,0,one oblique step taken
+r60_side,control,control,EU6Fwq7SyZv/000067,cushion,0.6,1,1,1,0.045434899628162384,0.7167693572312185,5.907420086170309,54,1,0,2,0,0,"the target stands 0.58 m away (0.49 m in the plane, 0.30 m up), within 0.60 m"
+r60_side,control,control,EU6Fwq7SyZv/000103,chair,0.6,1,1,1,0.025624431669712067,0.5945101703075131,3.5103148464521605,20,0,0,2,0,0,"the target stands 0.40 m away, within 0.60 m"
+r60_side,control,control,EU6Fwq7SyZv/000123,chair,0.6,1,1,1,0.05622583255171776,0.6457052672662299,5.215189039828534,55,1,0,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_side,control,control,QUCTc6BB5sX/000073,sink,0.6,1,1,1,0.02998436614871025,0.5619148850784144,4.281209195001264,49,1,1,1,0,0,"the target stands 0.59 m away (0.39 m in the plane, 0.45 m up), within 0.60 m"
+r60_side,control,control,QUCTc6BB5sX/000083,stool,0.6,1,1,1,0.02928345650434494,0.7351744195860057,12.163191357143194,117,7,5,2,0,0,"the target stands 0.51 m away, within 0.60 m"
+r60_side,near_miss,range,QUCTc6BB5sX/000123,bed,0.6,1,1,1,0.038391079753637314,0.587505560089539,15.10005214615129,121,1,1,2,0,0,"the target stands 0.53 m away, within 0.60 m"
+r60_side,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.6,1,1,1,0.08861780166625977,0.8260976373705425,8.018612633960434,69,1,1,4,1,0,one oblique step taken
+r60_side,near_miss,range,TbHJrupSAjP/000001,counter,0.6,1,0,1,0.32748615741729736,0.0,32.59346701958098,289,3,1,2,0,0,"the target stands 0.43 m away, within 0.60 m"
+r60_side,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.6,1,0,1,0.10571999847888947,0.0,6.292408397957006,48,1,1,4,1,0,one oblique step taken
+r60_side,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.6,1,0,1,0.16320039331912994,0.0,3.601035839296502,32,6,4,3,1,1,the oblique step was blocked
+r60_side,control,control,TbHJrupSAjP/000143,table,0.6,1,1,1,0.03651491925120354,0.7321155564861276,4.850096474558815,51,0,0,2,0,0,"the target stands 0.39 m away, within 0.60 m"
+r60_side,control,control,TbHJrupSAjP/000153,picture,0.6,1,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r60_side,control,control,TbHJrupSAjP/000177,shower,0.6,1,1,1,0.0466725155711174,0.5430012460760787,12.115621952566356,107,5,4,1,0,0,"the target stands 0.57 m away, within 0.60 m"
+r60_side,control,control,X7HyMhZNoso/000013,chair,0.6,1,1,1,0.03571947291493416,0.5145143431542338,18.404392876370984,165,1,0,2,0,0,"the target stands 0.36 m away, within 0.60 m"
+r60_side,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.6,1,1,1,0.027620403096079826,0.4429207503326857,10.24045895768589,139,14,12,2,0,0,"the target stands 0.41 m away, within 0.60 m"
+r60_side,control,control,X7HyMhZNoso/000077,cushion,0.6,1,1,1,0.018471548333764076,0.7596810224958951,10.068675331742726,78,2,1,4,1,0,one oblique step taken
+r60_side,control,control,X7HyMhZNoso/000117,shower,0.6,1,1,1,0.026448512449860573,0.6937330835183191,11.356348867848828,86,4,2,3,1,0,one oblique step taken
+r60_side,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.6,1,1,1,0.029695607721805573,0.7285176013168152,3.4783091747601307,34,5,3,4,1,0,one oblique step taken
+r60_side,control,control,Z6MFQCViBuw/000083,chair,0.6,1,1,1,0.02655799873173237,0.6191072106811716,6.049301314368644,39,1,1,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_side,control,control,Z6MFQCViBuw/000147,table,0.6,1,1,1,0.0281992070376873,0.3982245557617767,28.4369222715761,194,4,2,2,0,0,"the target stands 0.40 m away, within 0.60 m"
+r60_side,control,control,Z6MFQCViBuw/000187,stool,0.6,1,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r60_side,control,control,oLBMNvg9in8/000003,cabinet,0.6,1,1,1,0.03649897873401642,0.6983175870023485,5.5000032890936374,29,0,0,2,0,0,"the target stands 0.41 m away, within 0.60 m"
+r60_side,near_miss,range,oLBMNvg9in8/000033,table,0.6,1,0,1,0.5023132562637329,0.0,7.54242174999303,74,0,0,2,0,0,"the target stands 0.50 m away, within 0.60 m"
+r60_side,control,control,oLBMNvg9in8/000077,picture,0.6,1,1,1,0.029282143339514732,0.6985847274971451,3.0000006311641716,26,0,0,1,0,0,"the target stands 0.55 m away, within 0.60 m"
+r60_side,near_miss,min_range,oLBMNvg9in8/000083,picture,0.6,1,0,1,0.12417269498109818,0.0,3.7513276710092898,24,1,0,4,1,0,one oblique step taken
+r60_side,control,control,oLBMNvg9in8/000103,picture,0.6,1,1,1,0.009455190971493721,0.8195051822482371,6.633350023779551,62,2,1,4,1,0,one oblique step taken
+r60_side,control,control,oLBMNvg9in8/000117,picture,0.6,1,1,1,0.06426094472408295,0.5844515431525189,9.246086727598376,64,1,0,3,0,0,"the target stands 0.52 m away (0.41 m in the plane, 0.31 m up), within 0.60 m"
+r60_side,control,control,oLBMNvg9in8/000123,picture,0.6,1,1,1,0.04909949377179146,0.762573687722057,6.287364888507379,52,0,0,3,1,0,one oblique step taken
+r60_side,control,control,oLBMNvg9in8/000153,fireplace,0.6,1,1,1,0.03549959883093834,0.7527111656091099,6.002789675643126,56,2,1,3,1,0,one oblique step taken
+r60_side,near_miss,range,oLBMNvg9in8/000191,bed,0.6,1,1,1,0.0301671102643013,0.7985563969630661,2.7578086504800416,35,0,0,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_side,near_miss,range,oLBMNvg9in8/000192,bed,0.6,1,1,1,0.04121634364128113,0.6201156958361035,7.048258372820439,106,6,4,2,0,0,"the target stands 0.57 m away, within 0.60 m"
+r60_side,near_miss,range,oLBMNvg9in8/000193,bed,0.6,1,1,1,0.03153429180383682,0.7396778314353574,9.287221228869182,90,5,4,2,0,0,"the target stands 0.39 m away, within 0.60 m"
+r60_side,near_miss,range,oLBMNvg9in8/000198,bed,0.6,1,1,1,0.08989518880844116,0.7696990473516699,6.533905023938962,45,0,0,2,0,0,"the target stands 0.54 m away, within 0.60 m"
+r60_side,control,control,pLe4wQe7qrG/000013,shower,0.6,1,1,1,0.03966210409998894,0.7656105390104145,6.814960511860637,66,1,0,2,0,0,"the target stands 0.48 m away, within 0.60 m"
+r60_side,control,control,pLe4wQe7qrG/000123,table,0.6,1,1,1,0.04662170261144638,0.5745380082455878,3.1267202425814653,53,1,0,2,0,0,"the target stands 0.47 m away, within 0.60 m"
+r60_side,control,control,pLe4wQe7qrG/000153,seating,0.6,1,1,1,0.042581699788570404,0.5743765826740647,1.8076486765753976,21,2,0,3,1,0,one oblique step taken
+r60_side,control,control,x8F5xyUWy9e/000027,table,0.6,1,1,1,0.03445947542786598,0.5641056067156064,7.750000160314874,74,0,0,2,0,0,"the target stands 0.39 m away, within 0.60 m"
+r60_side,control,control,x8F5xyUWy9e/000057,sink,0.6,1,1,1,0.056640785187482834,0.4640696287510463,2.262492504768208,30,3,2,2,0,0,"the target stands 0.45 m away, within 0.60 m"
+r60_side,control,control,x8F5xyUWy9e/000083,cabinet,0.6,1,1,1,0.012445114552974701,0.5698907770664994,7.1669265976080325,92,2,1,1,0,0,"the target stands 0.60 m away, within 0.60 m"
+r60_side,control,control,x8F5xyUWy9e/000093,seating,0.6,1,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r60_side,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.6,1,0,1,0.18187390267848969,0.0,13.503701102472862,168,18,11,2,1,1,the oblique step was blocked
+r60_side,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.6,1,1,1,0.0253294687718153,0.21674136772689614,7.666942671477139,68,2,0,2,0,0,"the target stands 0.56 m away, within 0.60 m"
+r60_side,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.6,1,1,1,0.008064455352723598,0.26298134268153367,7.249999268261121,59,0,0,2,1,0,"the target stands 0.52 m away, within 0.60 m"
+r60_side,near_miss,range,zsNo4HB9uLZ/000016,bed,0.6,1,1,1,0.0025726151652634144,0.9492911329439929,3.9999996523305548,28,0,0,2,0,0,"the target stands 0.52 m away, within 0.60 m"
+r60_side,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.6,1,1,1,0.04399773105978966,0.48740920266781834,9.249997599436055,84,0,0,3,1,0,one oblique step taken
+r60_side,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.6,1,1,1,0.08775074034929276,0.9342296958454126,3.2500002837452295,22,0,0,3,1,0,one oblique step taken
+r60_side,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.6,1,0,1,0.24000132083892822,0.0,4.668727110332721,28,3,2,3,1,1,the oblique step was blocked
+r60_side,near_miss,range,zsNo4HB9uLZ/000052,table,0.6,1,0,1,0.3843381106853485,0.0,5.763062727852777,50,0,0,2,0,0,"the target stands 0.49 m away, within 0.60 m"
+r60_side,control,control,zsNo4HB9uLZ/000073,cushion,0.6,1,1,1,0.032462507486343384,0.7860967525799829,5.942494656241521,67,5,3,4,1,1,the oblique step was blocked
+r60_side,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.6,1,0,1,0.12282683700323105,0.0,4.185787812870579,41,2,1,4,1,0,one oblique step taken
+r60_side,control,control,zsNo4HB9uLZ/000163,counter,0.6,1,1,1,0.022485151886940002,0.5365648737741154,2.225483206104861,44,7,6,3,1,0,one oblique step taken
+r60_side,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.6,1,0,1,0.21730107069015503,0.0,14.914793221113737,136,8,7,2,1,1,the oblique step was blocked
+r60_side,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.6,1,0,1,0.2656652331352234,0.0,4.952378556330648,49,2,1,2,0,0,"the target stands 0.41 m away, within 0.60 m"
+r50_side,control,control,2azQ1b91cZZ/000053,table,0.5,1,1,1,0.0475117489695549,0.4720985276281359,3.749999855770196,39,0,0,2,0,0,"the target stands 0.32 m away, within 0.50 m"
+r50_side,control,control,8194nk5LbLH/000113,chair,0.5,1,1,1,0.01964779756963253,0.5547350226145674,4.24999951509463,30,0,0,2,0,0,"the target stands 0.38 m away, within 0.50 m"
+r50_side,control,control,EU6Fwq7SyZv/000007,cabinet,0.5,1,1,1,0.04003193601965904,0.5582373495908411,2.500000055160757,12,0,0,2,0,0,"the target stands 0.45 m away, within 0.50 m"
+r50_side,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.5,1,1,1,0.05766088515520096,0.7223525887998032,15.449951762657724,107,4,2,3,1,0,one oblique step taken
+r50_side,control,control,EU6Fwq7SyZv/000067,cushion,0.5,1,1,1,0.045434899628162384,0.7167693572312185,5.907420086170309,55,1,0,2,0,0,no safe oblique step remains
+r50_side,control,control,EU6Fwq7SyZv/000103,chair,0.5,1,1,1,0.025624431669712067,0.5945101703075131,3.5103148464521605,20,0,0,2,0,0,"the target stands 0.40 m away, within 0.50 m"
+r50_side,control,control,EU6Fwq7SyZv/000123,chair,0.5,1,1,1,0.006330552976578474,0.6161680195788299,5.46518956811191,59,2,1,4,1,0,"the target stands 0.50 m away, within 0.50 m"
+r50_side,control,control,QUCTc6BB5sX/000073,sink,0.5,1,1,1,0.029961753636598587,0.5309123787219784,4.531209422158831,52,1,1,2,1,0,one oblique step taken
+r50_side,control,control,QUCTc6BB5sX/000083,stool,0.5,1,1,1,0.03609583526849747,0.7225757077978184,12.37526677108182,118,8,5,3,0,0,"the target stands 0.34 m away, within 0.50 m"
+r50_side,near_miss,range,QUCTc6BB5sX/000123,bed,0.5,1,1,1,0.05725254863500595,0.5777982739827225,15.353740211711212,122,1,1,3,0,0,"the target stands 0.30 m away, within 0.50 m"
+r50_side,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.5,1,1,1,0.08861780166625977,0.8260976373705425,8.018612633960434,69,1,1,4,1,0,one oblique step taken
+r50_side,near_miss,range,TbHJrupSAjP/000001,counter,0.5,1,0,1,0.32748615741729736,0.0,32.59346701958098,289,3,1,2,0,0,"the target stands 0.43 m away, within 0.50 m"
+r50_side,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.5,1,0,1,0.10571999847888947,0.0,6.292408397957006,48,1,1,4,1,0,one oblique step taken
+r50_side,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.5,1,0,1,0.16320039331912994,0.0,3.601035839296502,32,6,4,3,1,1,the oblique step was blocked
+r50_side,control,control,TbHJrupSAjP/000143,table,0.5,1,1,1,0.03651491925120354,0.7321155564861276,4.850096474558815,51,0,0,2,0,0,"the target stands 0.39 m away, within 0.50 m"
+r50_side,control,control,TbHJrupSAjP/000153,picture,0.5,1,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r50_side,control,control,TbHJrupSAjP/000177,shower,0.5,1,1,1,0.022943612188100815,0.5320232106260361,12.365621810914789,108,5,4,2,0,0,"the target stands 0.33 m away, within 0.50 m"
+r50_side,control,control,X7HyMhZNoso/000013,chair,0.5,1,1,1,0.03571947291493416,0.5145143431542338,18.404392876370984,165,1,0,2,0,0,"the target stands 0.36 m away, within 0.50 m"
+r50_side,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.5,1,1,1,0.027620403096079826,0.4429207503326857,10.24045895768589,139,14,12,2,0,0,"the target stands 0.41 m away, within 0.50 m"
+r50_side,control,control,X7HyMhZNoso/000077,cushion,0.5,1,1,1,0.018471548333764076,0.7596810224958951,10.068675331742726,78,2,1,4,1,0,one oblique step taken
+r50_side,control,control,X7HyMhZNoso/000117,shower,0.5,1,1,1,0.026448512449860573,0.6937330835183191,11.356348867848828,86,4,2,3,1,0,one oblique step taken
+r50_side,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.5,1,1,1,0.029695607721805573,0.7285176013168152,3.4783091747601307,34,5,3,4,1,0,one oblique step taken
+r50_side,control,control,Z6MFQCViBuw/000083,chair,0.5,1,1,1,0.04461589455604553,0.5945366971646039,6.299301760799176,40,1,1,3,0,0,"the target stands 0.33 m away, within 0.50 m"
+r50_side,control,control,Z6MFQCViBuw/000147,table,0.5,1,1,1,0.0281992070376873,0.3982245557617767,28.4369222715761,194,4,2,2,0,0,"the target stands 0.40 m away, within 0.50 m"
+r50_side,control,control,Z6MFQCViBuw/000187,stool,0.5,1,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r50_side,control,control,oLBMNvg9in8/000003,cabinet,0.5,1,1,1,0.03649897873401642,0.6983175870023485,5.5000032890936374,29,0,0,2,0,0,"the target stands 0.41 m away, within 0.50 m"
+r50_side,near_miss,range,oLBMNvg9in8/000033,table,0.5,1,0,1,0.2810937464237213,0.0,7.792421733051673,77,0,0,3,1,0,"the target stands 0.43 m away, within 0.50 m"
+r50_side,control,control,oLBMNvg9in8/000077,picture,0.5,1,1,1,0.030482325702905655,0.6448474271010898,3.2500007526346915,27,0,0,2,0,0,"the target stands 0.30 m away, within 0.50 m"
+r50_side,near_miss,min_range,oLBMNvg9in8/000083,picture,0.5,1,0,1,0.12417269498109818,0.0,3.7513276710092898,24,1,0,4,1,0,one oblique step taken
+r50_side,control,control,oLBMNvg9in8/000103,picture,0.5,1,1,1,0.009455190971493721,0.8195051822482371,6.633350023779551,62,2,1,4,1,0,one oblique step taken
+r50_side,control,control,oLBMNvg9in8/000117,picture,0.5,1,1,1,0.06426094472408295,0.5844515431525189,9.246086727598376,64,1,0,3,0,0,the memory would stand 0.23 m away after another step
+r50_side,control,control,oLBMNvg9in8/000123,picture,0.5,1,1,1,0.04909949377179146,0.762573687722057,6.287364888507379,52,0,0,3,1,0,one oblique step taken
+r50_side,control,control,oLBMNvg9in8/000153,fireplace,0.5,1,1,1,0.03549959883093834,0.7527111656091099,6.002789675643126,56,2,1,3,1,0,one oblique step taken
+r50_side,near_miss,range,oLBMNvg9in8/000191,bed,0.5,1,1,1,0.026391010731458664,0.7318820151462929,3.0090447556642257,36,0,0,3,0,0,"the target stands 0.32 m away, within 0.50 m"
+r50_side,near_miss,range,oLBMNvg9in8/000192,bed,0.5,1,1,1,0.04494670778512955,0.5988160463200678,7.298962130614026,107,6,4,3,0,0,"the target stands 0.32 m away, within 0.50 m"
+r50_side,near_miss,range,oLBMNvg9in8/000193,bed,0.5,1,1,1,0.03153429180383682,0.7396778314353574,9.287221228869182,90,5,4,2,0,0,"the target stands 0.39 m away, within 0.50 m"
+r50_side,near_miss,range,oLBMNvg9in8/000198,bed,0.5,1,1,1,0.04764385148882866,0.7413341518103076,6.7839050179074505,47,0,0,3,0,0,"the target stands 0.31 m away, within 0.50 m"
+r50_side,control,control,pLe4wQe7qrG/000013,shower,0.5,1,1,1,0.03966210409998894,0.7656105390104145,6.814960511860637,66,1,0,2,0,0,"the target stands 0.48 m away, within 0.50 m"
+r50_side,control,control,pLe4wQe7qrG/000123,table,0.5,1,1,1,0.04662170261144638,0.5745380082455878,3.1267202425814653,53,1,0,2,0,0,"the target stands 0.47 m away, within 0.50 m"
+r50_side,control,control,pLe4wQe7qrG/000153,seating,0.5,1,1,1,0.042581699788570404,0.5743765826740647,1.8076486765753976,21,2,0,3,1,0,one oblique step taken
+r50_side,control,control,x8F5xyUWy9e/000027,table,0.5,1,1,1,0.03445947542786598,0.5641056067156064,7.750000160314874,74,0,0,2,0,0,"the target stands 0.39 m away, within 0.50 m"
+r50_side,control,control,x8F5xyUWy9e/000057,sink,0.5,1,1,1,0.056640785187482834,0.4640696287510463,2.262492504768208,30,3,2,2,0,0,"the target stands 0.45 m away, within 0.50 m"
+r50_side,control,control,x8F5xyUWy9e/000083,cabinet,0.5,1,1,1,0.04757180064916611,0.5506816481728624,7.416926606218221,93,2,1,2,0,0,"the target stands 0.35 m away, within 0.50 m"
+r50_side,control,control,x8F5xyUWy9e/000093,seating,0.5,1,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r50_side,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.5,1,0,1,0.18187390267848969,0.0,13.503701102472862,168,18,11,2,1,1,the oblique step was blocked
+r50_side,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.5,1,1,1,0.04133739694952965,0.20989714250683578,7.916942656070412,69,2,0,3,0,0,"the target stands 0.36 m away, within 0.50 m"
+r50_side,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.5,1,1,1,0.008064455352723598,0.26298134268153367,7.249999268261121,59,0,0,2,1,0,one oblique step taken
+r50_side,near_miss,range,zsNo4HB9uLZ/000016,bed,0.5,1,1,1,0.04058249667286873,0.8934506563926894,4.249998782325054,29,0,0,3,0,0,"the target stands 0.28 m away, within 0.50 m"
+r50_side,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.5,1,1,1,0.04399773105978966,0.48740920266781834,9.249997599436055,84,0,0,3,1,0,one oblique step taken
+r50_side,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.5,1,1,1,0.08775074034929276,0.9342296958454126,3.2500002837452295,22,0,0,3,1,0,one oblique step taken
+r50_side,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.5,1,0,1,0.24000132083892822,0.0,4.668727110332721,28,3,2,3,1,1,the oblique step was blocked
+r50_side,near_miss,range,zsNo4HB9uLZ/000052,table,0.5,1,0,1,0.3843381106853485,0.0,5.763062727852777,50,0,0,2,0,0,"the target stands 0.49 m away, within 0.50 m"
+r50_side,control,control,zsNo4HB9uLZ/000073,cushion,0.5,1,1,1,0.032462507486343384,0.7860967525799829,5.942494656241521,67,5,3,4,1,1,the oblique step was blocked
+r50_side,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.5,1,0,1,0.12282683700323105,0.0,4.185787812870579,41,2,1,4,1,0,one oblique step taken
+r50_side,control,control,zsNo4HB9uLZ/000163,counter,0.5,1,1,1,0.022485151886940002,0.5365648737741154,2.225483206104861,44,7,6,3,1,0,one oblique step taken
+r50_side,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.5,1,0,1,0.21730107069015503,0.0,14.914793221113737,136,8,7,2,1,1,the oblique step was blocked
+r50_side,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.5,1,0,1,0.2656652331352234,0.0,4.952378556330648,49,2,1,2,0,0,"the target stands 0.41 m away, within 0.50 m"
+r40_side,control,control,2azQ1b91cZZ/000053,table,0.4,1,1,1,0.0475117489695549,0.4720985276281359,3.749999855770196,39,0,0,2,0,0,"the target stands 0.32 m away, within 0.40 m"
+r40_side,control,control,8194nk5LbLH/000113,chair,0.4,1,1,1,0.01964779756963253,0.5547350226145674,4.24999951509463,30,0,0,2,0,0,"the target stands 0.38 m away, within 0.40 m"
+r40_side,control,control,EU6Fwq7SyZv/000007,cabinet,0.4,1,1,1,0.021121494472026825,0.5074884981133475,2.750000068884698,15,0,0,3,1,0,"the target stands 0.27 m away, within 0.40 m"
+r40_side,near_miss,blocked,EU6Fwq7SyZv/000021,picture,0.4,1,1,1,0.05766088515520096,0.7223525887998032,15.449951762657724,107,4,2,3,1,0,one oblique step taken
+r40_side,control,control,EU6Fwq7SyZv/000067,cushion,0.4,1,1,1,0.045434899628162384,0.7167693572312185,5.907420086170309,55,1,0,2,0,0,no safe oblique step remains
+r40_side,control,control,EU6Fwq7SyZv/000103,chair,0.4,1,1,1,0.04156343266367912,0.5716493371398472,3.6506958752699927,23,1,0,3,1,0,"the target stands 0.33 m away, within 0.40 m"
+r40_side,control,control,EU6Fwq7SyZv/000123,chair,0.4,1,1,1,0.006330552976578474,0.6161680195788299,5.46518956811191,59,2,1,4,1,0,one oblique step taken
+r40_side,control,control,QUCTc6BB5sX/000073,sink,0.4,1,1,1,0.029961753636598587,0.5309123787219784,4.531209422158831,52,1,1,2,1,0,one oblique step taken
+r40_side,control,control,QUCTc6BB5sX/000083,stool,0.4,1,1,1,0.03609583526849747,0.7225757077978184,12.37526677108182,118,8,5,3,0,0,"the target stands 0.34 m away, within 0.40 m"
+r40_side,near_miss,range,QUCTc6BB5sX/000123,bed,0.4,1,1,1,0.05725254863500595,0.5777982739827225,15.353740211711212,122,1,1,3,0,0,"the target stands 0.30 m away, within 0.40 m"
+r40_side,near_miss,blocked,QUCTc6BB5sX/000165,picture,0.4,1,1,1,0.08861780166625977,0.8260976373705425,8.018612633960434,69,1,1,4,1,0,one oblique step taken
+r40_side,near_miss,range,TbHJrupSAjP/000001,counter,0.4,1,0,1,0.5248335003852844,0.0,32.84346721513138,293,3,1,3,1,0,one oblique step taken
+r40_side,near_miss,blocked,TbHJrupSAjP/000025,cabinet,0.4,1,0,1,0.10571999847888947,0.0,6.292408397957006,48,1,1,4,1,0,one oblique step taken
+r40_side,near_miss,blocked,TbHJrupSAjP/000128,cushion,0.4,1,0,1,0.16320039331912994,0.0,3.601035839296502,32,6,4,3,1,1,the oblique step was blocked
+r40_side,control,control,TbHJrupSAjP/000143,table,0.4,1,1,1,0.03651491925120354,0.7321155564861276,4.850096474558815,51,0,0,2,0,0,"the target stands 0.39 m away, within 0.40 m"
+r40_side,control,control,TbHJrupSAjP/000153,picture,0.4,1,0,1,0.22877110540866852,0.0,15.26224671870586,148,5,3,3,0,0,the memory would stand 0.06 m away after another step
+r40_side,control,control,TbHJrupSAjP/000177,shower,0.4,1,1,1,0.022943612188100815,0.5320232106260361,12.365621810914789,108,5,4,2,0,0,"the target stands 0.33 m away, within 0.40 m"
+r40_side,control,control,X7HyMhZNoso/000013,chair,0.4,1,1,1,0.03571947291493416,0.5145143431542338,18.404392876370984,165,1,0,2,0,0,"the target stands 0.36 m away, within 0.40 m"
+r40_side,near_miss,blocked,X7HyMhZNoso/000070,cushion,0.4,1,1,1,0.03343268483877182,0.431795013399066,10.504317151753188,142,14,12,3,1,0,"the target stands 0.22 m away, within 0.40 m"
+r40_side,control,control,X7HyMhZNoso/000077,cushion,0.4,1,1,1,0.018471548333764076,0.7596810224958951,10.068675331742726,78,2,1,4,1,0,one oblique step taken
+r40_side,control,control,X7HyMhZNoso/000117,shower,0.4,1,1,1,0.026448512449860573,0.6937330835183191,11.356348867848828,86,4,2,3,1,0,one oblique step taken
+r40_side,near_miss,blocked,Z6MFQCViBuw/000065,chair,0.4,1,1,1,0.029695607721805573,0.7285176013168152,3.4783091747601307,34,5,3,4,1,0,one oblique step taken
+r40_side,control,control,Z6MFQCViBuw/000083,chair,0.4,1,1,1,0.04461589455604553,0.5945366971646039,6.299301760799176,40,1,1,3,0,0,"the target stands 0.33 m away, within 0.40 m"
+r40_side,control,control,Z6MFQCViBuw/000147,table,0.4,1,1,1,0.050048261880874634,0.39561161131172895,28.624743094073153,197,5,2,3,1,0,"the target stands 0.34 m away, within 0.40 m"
+r40_side,control,control,Z6MFQCViBuw/000187,stool,0.4,1,0,0,16.141347885131836,0.0,74.0886728797058,500,18,14,,0,0,step_limit
+r40_side,control,control,oLBMNvg9in8/000003,cabinet,0.4,1,1,1,0.0491570420563221,0.6679559616990941,5.750003361860941,32,0,0,3,1,0,"the target stands 0.30 m away, within 0.40 m"
+r40_side,near_miss,range,oLBMNvg9in8/000033,table,0.4,1,0,1,0.2810937464237213,0.0,7.792421733051673,77,0,0,3,1,0,one oblique step taken
+r40_side,control,control,oLBMNvg9in8/000077,picture,0.4,1,1,1,0.030482325702905655,0.6448474271010898,3.2500007526346915,27,0,0,2,0,0,"the target stands 0.30 m away, within 0.40 m"
+r40_side,near_miss,min_range,oLBMNvg9in8/000083,picture,0.4,1,0,1,0.12417269498109818,0.0,3.7513276710092898,24,1,0,4,1,0,one oblique step taken
+r40_side,control,control,oLBMNvg9in8/000103,picture,0.4,1,1,1,0.009455190971493721,0.8195051822482371,6.633350023779551,62,2,1,4,1,0,one oblique step taken
+r40_side,control,control,oLBMNvg9in8/000117,picture,0.4,1,1,1,0.06426094472408295,0.5844515431525189,9.246086727598376,64,1,0,3,0,0,the memory would stand 0.23 m away after another step
+r40_side,control,control,oLBMNvg9in8/000123,picture,0.4,1,1,1,0.04909949377179146,0.762573687722057,6.287364888507379,52,0,0,3,1,0,one oblique step taken
+r40_side,control,control,oLBMNvg9in8/000153,fireplace,0.4,1,1,1,0.03549959883093834,0.7527111656091099,6.002789675643126,56,2,1,3,1,0,one oblique step taken
+r40_side,near_miss,range,oLBMNvg9in8/000191,bed,0.4,1,1,1,0.026391010731458664,0.7318820151462929,3.0090447556642257,36,0,0,3,0,0,"the target stands 0.32 m away, within 0.40 m"
+r40_side,near_miss,range,oLBMNvg9in8/000192,bed,0.4,1,1,1,0.04494670778512955,0.5988160463200678,7.298962130614026,107,6,4,3,0,0,"the target stands 0.32 m away, within 0.40 m"
+r40_side,near_miss,range,oLBMNvg9in8/000193,bed,0.4,1,1,1,0.03153429180383682,0.7396778314353574,9.287221228869182,90,5,4,2,0,0,"the target stands 0.39 m away, within 0.40 m"
+r40_side,near_miss,range,oLBMNvg9in8/000198,bed,0.4,1,1,1,0.04764385148882866,0.7413341518103076,6.7839050179074505,47,0,0,3,0,0,"the target stands 0.31 m away, within 0.40 m"
+r40_side,control,control,pLe4wQe7qrG/000013,shower,0.4,1,1,1,0.04206114262342453,0.7385187173135357,7.06496053316032,67,1,0,3,0,0,"the target stands 0.26 m away, within 0.40 m"
+r40_side,control,control,pLe4wQe7qrG/000123,table,0.4,1,1,1,0.07201477885246277,0.5374692836484162,3.342367043414221,54,2,0,3,0,0,"the target stands 0.26 m away, within 0.40 m"
+r40_side,control,control,pLe4wQe7qrG/000153,seating,0.4,1,1,1,0.042581699788570404,0.5743765826740647,1.8076486765753976,21,2,0,3,1,0,one oblique step taken
+r40_side,control,control,x8F5xyUWy9e/000027,table,0.4,1,1,1,0.03445947542786598,0.5641056067156064,7.750000160314874,74,0,0,2,0,0,"the target stands 0.39 m away, within 0.40 m"
+r40_side,control,control,x8F5xyUWy9e/000057,sink,0.4,1,1,1,0.038126394152641296,0.4178934086489533,2.5124925040916577,31,3,2,3,0,0,"the target stands 0.26 m away, within 0.40 m"
+r40_side,control,control,x8F5xyUWy9e/000083,cabinet,0.4,1,1,1,0.04757180064916611,0.5506816481728624,7.416926606218221,93,2,1,2,0,0,"the target stands 0.35 m away, within 0.40 m"
+r40_side,control,control,x8F5xyUWy9e/000093,seating,0.4,1,0,0,6.947279453277588,0.0,48.1667645414802,500,27,18,,0,0,step_limit
+r40_side,near_miss,blocked,x8F5xyUWy9e/000142,clothes,0.4,1,0,1,0.18187390267848969,0.0,13.503701102472862,168,18,11,2,1,1,the oblique step was blocked
+r40_side,near_miss,range,zsNo4HB9uLZ/000002,cabinet,0.4,1,1,1,0.04133739694952965,0.20989714250683578,7.916942656070412,69,2,0,3,0,0,"the target stands 0.36 m away, within 0.40 m"
+r40_side,near_miss,range,zsNo4HB9uLZ/000011,cabinet,0.4,1,1,1,0.008064455352723598,0.26298134268153367,7.249999268261121,59,0,0,2,1,0,one oblique step taken
+r40_side,near_miss,range,zsNo4HB9uLZ/000016,bed,0.4,1,1,1,0.04058249667286873,0.8934506563926894,4.249998782325054,29,0,0,3,0,0,"the target stands 0.28 m away, within 0.40 m"
+r40_side,near_miss,min_range,zsNo4HB9uLZ/000026,picture,0.4,1,1,1,0.04399773105978966,0.48740920266781834,9.249997599436055,84,0,0,3,1,0,one oblique step taken
+r40_side,near_miss,min_range,zsNo4HB9uLZ/000034,picture,0.4,1,1,1,0.08775074034929276,0.9342296958454126,3.2500002837452295,22,0,0,3,1,0,one oblique step taken
+r40_side,near_miss,blocked,zsNo4HB9uLZ/000043,picture,0.4,1,0,1,0.24000132083892822,0.0,4.668727110332721,28,3,2,3,1,1,the oblique step was blocked
+r40_side,near_miss,range,zsNo4HB9uLZ/000052,table,0.4,1,0,1,0.3266749382019043,0.0,6.019677145781988,53,0,0,3,1,0,"the target stands 0.35 m away, within 0.40 m"
+r40_side,control,control,zsNo4HB9uLZ/000073,cushion,0.4,1,1,1,0.032462507486343384,0.7860967525799829,5.942494656241521,67,5,3,4,1,1,the oblique step was blocked
+r40_side,near_miss,blocked,zsNo4HB9uLZ/000161,counter,0.4,1,0,1,0.12282683700323105,0.0,4.185787812870579,41,2,1,4,1,0,one oblique step taken
+r40_side,control,control,zsNo4HB9uLZ/000163,counter,0.4,1,1,1,0.022485151886940002,0.5365648737741154,2.225483206104861,44,7,6,3,1,0,one oblique step taken
+r40_side,near_miss,blocked,zsNo4HB9uLZ/000169,plant,0.4,1,0,1,0.21730107069015503,0.0,14.914793221113737,136,8,7,2,1,1,the oblique step was blocked
+r40_side,near_miss,range,zsNo4HB9uLZ/000185,sofa,0.4,1,1,1,0.03776327893137932,0.5644502287117328,5.202378722952993,53,2,1,3,1,0,"the target stands 0.27 m away, within 0.40 m"

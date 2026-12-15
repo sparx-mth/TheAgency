@@ -50,8 +50,11 @@ from dataclasses import asdict, dataclass, field
 import json
 import os
 from pathlib import Path
+import re
 import subprocess
 from typing import Callable, Dict, List, Optional, Sequence, Tuple
+
+from sparx_agency.core.mapping.topology.llm_client import DEFAULT_VISION_MODEL
 
 #: Explicit VRAM estimates (MiB), measured on the development workstation 2026-10-08, the LLM's re-measured 2026-10-22.
 #: Ollama: resident Q4 weights x 1.25 -- one request slot's 8k KV cache plus compute buffers for both models, measured
@@ -63,6 +66,10 @@ LLM_OVERHEAD_FACTOR = 1.25
 #: measured 2026-10-22 on the 4090 as 1.7 GB per slot for qwen2.5:14b-instruct and 0.44 GB for qwen2.5:3b-instruct
 #: with OLLAMA_CONTEXT_LENGTH=8192 -- about 0.21 of the Q4 weights either way.
 LLM_SLOT_FACTOR = 0.21
+# Conservative cold-start estimates for the default Q4_K_M tag, not measured peak VRAM.
+# Use the manifest's actual weight size once pulled. The vision encoder also needs image-prefill scratch.
+VLM_WEIGHT_ESTIMATE_MIB = 6144
+VLM_VISION_WORKSPACE_MIB = 1536
 YOLO_WORLD_X_MIB = 2048          # YOLO-World X-v2 + CLIP ViT-B/32 text encoder, 640x480 inference, fp32
 HABITAT_RENDER_MIB = 1536        # habitat-sim 0.2.4 headless, one agent, 640x480 RGB-D (observed 1.3 GB)
 DEFAULT_RESERVE_MIB = 512        # the display / driver headroom the ``gibson.run`` GPU gate also keeps
@@ -71,6 +78,12 @@ PARTIAL_FRACTION = 0.5           # an LLM whose estimate fits at least this far 
 #: What an operator may pin a component to (``GPU_PLAN_<COMPONENT>``); ``auto`` leaves it to the free VRAM.
 PINS = ("auto", "gpu", "cpu")
 COMPONENT_NAMES = ("llm", "yolo", "habitat")
+PLAN_VARIABLES = {
+    "OBJNAV_LLM_DEVICE": "cpu|gpu|gpu-partial", "OBJNAV_YOLO_DEVICE": "cpu|gpu", "OBJNAV_HABITAT_DEVICE": "cpu|gpu",
+    "OLLAMA_CUDA_VISIBLE_DEVICES": "-1|[0-9]+", "LLM_NUM_GPU": "-1|0|",
+    "DETECTOR_DEVICE": "cpu|cuda:0", "DETECTOR_CUDA_VISIBLE_DEVICES": "[0-9]*",
+    "HABITAT_GPU_DEVICE": "[0-9]+", "HABITAT_SOFTWARE_RENDER": "[01]", "ALLOW_SHARED_GPU": "[01]",
+}
 
 
 @dataclass(frozen=True)
@@ -183,6 +196,9 @@ def llm_need_mib(models: Sequence[str], models_dir: Path, override: Optional[int
     if override is not None:
         return int(override), "LLM_VRAM_MIB override"
     sizes = {name: ollama_model_mib(models_dir, name) for name in dict.fromkeys(models)}
+    estimated = DEFAULT_VISION_MODEL in sizes and sizes[DEFAULT_VISION_MODEL] is None
+    if estimated:
+        sizes[DEFAULT_VISION_MODEL] = VLM_WEIGHT_ESTIMATE_MIB
     missing = [name for name, size in sizes.items() if size is None]
     if missing:
         raise RuntimeError("No Ollama manifest for %s under %s; pull the model or set LLM_VRAM_MIB"
@@ -190,8 +206,12 @@ def llm_need_mib(models: Sequence[str], models_dir: Path, override: Optional[int
     weights = sum(sizes.values())
     factor = LLM_OVERHEAD_FACTOR + LLM_SLOT_FACTOR * (parallel - 1)
     slots = "" if parallel == 1 else ", %d request slots" % parallel
-    return int(round(weights * factor)), "%s weights %d MiB x %.2f%s" % (
-        " + ".join("%s %d" % item for item in sizes.items()), weights, factor, slots)
+    need = int(round(weights * factor))
+    note = "%s weights %d MiB x %.2f%s" % (" + ".join("%s %d" % item for item in sizes.items()), weights, factor, slots)
+    if DEFAULT_VISION_MODEL in sizes:
+        need += VLM_VISION_WORKSPACE_MIB
+        note += " + %d MiB vision workspace%s" % (VLM_VISION_WORKSPACE_MIB, " (estimated weights before pull)" if estimated else "")
+    return need, note
 
 
 def components(llm_mib: int, llm_note: str, yolo_mib: int = YOLO_WORLD_X_MIB, habitat_mib: int = HABITAT_RENDER_MIB,
@@ -293,11 +313,17 @@ def plan_from_environment(gpu_index: int = 0, run: Callable[[Sequence[str]], str
     """
     env = os.environ if env is None else env
     name, total, used = nvidia_smi_memory(gpu_index, run)
-    models = [env.get("LLM_MODEL", "qwen2.5:3b-instruct"), env.get("LLM_REASONING_MODEL", "qwen2.5:14b-instruct")]
+    models = ([env.get("LLM_MODEL", "qwen2.5:3b-instruct"), env.get("LLM_REASONING_MODEL", "qwen2.5:3b-instruct")]
+              if env.get("OBJNAV_AGENT_VARIANT") == "rpt_room_llm" else [env.get("LLM_MODEL", DEFAULT_VISION_MODEL)])
     models_dir = Path(env.get("OLLAMA_MODELS_DIR", env.get("OLLAMA_MODELS", "~/models/objnav/ollama")))
     override = env.get("LLM_VRAM_MIB")
     llm_mib, note = llm_need_mib(models, models_dir, int(override) if override else None,
                                  int(env.get("OLLAMA_NUM_PARALLEL", "1") or 1))
+    servers = int(env.get("OBJNAV_VLM_SERVERS", "1"))
+    if servers < 1:
+        raise ValueError("OBJNAV_VLM_SERVERS must be positive")
+    if servers > 1 and not override:
+        llm_mib, note = llm_mib * servers, "%d model servers x (%s)" % (servers, note)
     parts = components(llm_mib, note, int(env.get("YOLO_VRAM_MIB", YOLO_WORLD_X_MIB)),
                        int(env.get("HABITAT_VRAM_MIB", HABITAT_RENDER_MIB)),
                        env.get("HABITAT_CPU_RENDER", "0") == "1", pins_from_environment(env),
@@ -316,9 +342,13 @@ def replay_environment(path: Path) -> Dict[str, str]:
         environment = record["environment"]
     except (OSError, ValueError, KeyError, TypeError) as exc:
         raise RuntimeError("%s is not a recorded GPU plan with an environment: %s" % (path, exc))
-    if not isinstance(environment, dict) or not environment:
-        raise RuntimeError("%s records no environment to replay" % path)
-    return {str(key): str(value) for key, value in environment.items()}
+    if not isinstance(environment, dict) or set(environment) != set(PLAN_VARIABLES):
+        raise RuntimeError("%s does not contain the expected GPU environment variables" % path)
+    for key, pattern in PLAN_VARIABLES.items():
+        value = environment[key]
+        if not isinstance(value, str) or re.fullmatch(pattern, value) is None:
+            raise RuntimeError("%s records an invalid GPU environment value for %s" % (path, key))
+    return environment
 
 
 def render_env(result: GpuPlan) -> str:
@@ -336,7 +366,7 @@ def _quote(value: str) -> str:
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     parser.add_argument("--gpu-device", type=int, default=int(os.environ.get("GPU_DEVICE", "0")))
-    parser.add_argument("--format", choices=("json", "env"), default="json")
+    parser.add_argument("--format", choices=("json", "env", "assignments"), default="json")
     parser.add_argument("--write", type=Path, help="Also write the plan as JSON to this path")
     parser.add_argument("--replay", type=Path, metavar="GPU_PLAN_JSON",
                         help="Do not plan: re-emit the plan this run recorded, so a resume's services start on the "
@@ -347,14 +377,20 @@ def main(argv=None):
         if args.write and args.write.resolve() != args.replay.resolve():
             args.write.parent.mkdir(parents=True, exist_ok=True)
             args.write.write_text(args.replay.read_text())
-        print(render_environment(environment) if args.format == "env" else json.dumps(environment, indent=2))
-        return 0
-    result = plan_from_environment(args.gpu_device)
-    record = dict(asdict(result), environment=result.environment())
-    if args.write:
-        args.write.parent.mkdir(parents=True, exist_ok=True)
-        args.write.write_text(json.dumps(record, indent=2) + "\n")
-    print(render_env(result) if args.format == "env" else json.dumps(record, indent=2))
+        record = environment
+    else:
+        result = plan_from_environment(args.gpu_device)
+        environment = result.environment()
+        record = dict(asdict(result), environment=environment)
+        if args.write:
+            args.write.parent.mkdir(parents=True, exist_ok=True)
+            args.write.write_text(json.dumps(record, indent=2) + "\n")
+    if args.format == "assignments":
+        print("\n".join("%s=%s" % (key, environment[key]) for key in PLAN_VARIABLES))
+    elif args.format == "env":
+        print(render_environment(environment), end="")
+    else:
+        print(json.dumps(record, indent=2))
     return 0
 
 

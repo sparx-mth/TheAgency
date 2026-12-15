@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # One-click MP3D ObjectNav benchmark: data check (the public episodes fetched if absent), services up, preflight,
 # one process per scene over the published split, the aggregate, services down.
+# Visual RPT defaults to --preset ascent (external VLM); --detector-backend yolo_world restores legacy defaults.
 #
 #   mp3d/run_benchmark.sh                                   # the full published val split (2,195 episodes / 11 scenes / 21 categories), lean records
 #   mp3d/run_benchmark.sh --jobs 6                          # ... six scenes at once (give Ollama OLLAMA_NUM_PARALLEL slots)
@@ -24,6 +25,14 @@
 #   mp3d/run_benchmark.sh --preflight                       # data + services + configuration check, no episode
 #   mp3d/run_benchmark.sh --status runs/mp3d_v1_val_X       # the live progress of a campaign (or of one scene's directory)
 #   mp3d/run_benchmark.sh --agent falcon-yolo --smoke       # the FALCON + YOLO + closing baseline (no LLM)
+#   mp3d/run_benchmark.sh --preset ascent --scene 2azQ1b91cZZ --episode-ids 2azQ1b91cZZ/000077 --allow-shared-gpu
+#                                                           # ASCENT perception and closing; ascent-legacy-closing changes only closing
+#   mp3d/run_benchmark.sh --preset pigeon --scene 2azQ1b91cZZ --limit 1
+#                                                           # PIGEON's perception, object memory, verification and STOP
+#                                                           # under this method's own exploration: the pigeon detector
+#                                                           # backend (YOLOv7-E6E + OWLv2), MobileSAM and the pigeon
+#                                                           # closing (../presets/README.md); --preset pigeon-legacy-closing
+#                                                           # is the ablation with the legacy closing on the same perception
 #   mp3d/run_benchmark.sh --perception ground-truth --jobs 6
 #                                                           # the perception UPPER BOUND: habitat-sim's semantic sensor in place of
 #                                                           # YOLO-World and SAM (boxes, labels, instance masks from the .house
@@ -46,8 +55,8 @@
 # 30 degree actions, 640x480 RGB-D at HFOV 79 degrees and 0.88 m, depth 0.5-5.0 m, agent 0.18 m / 0.88 m, no sliding,
 # success = STOP within 0.1 m geodesic of a published goal view point, measured on the navmesh habitat-sim recomputes
 # for this agent (the one habitat-lab's evaluator runs on; VALIDATE_STARTS checks it against the publisher's own
-# geodesics). The services (GPU plan, Ollama, the YOLO-World detector started with the MP3D label table's 21-category
-# vocabulary, the optional segmenter, FFmpeg) are benchmark_services.sh, shared with gibson/ and hm3d/, so the method's
+# geodesics). The services (GPU plan, VLM, detector and segmenter, FFmpeg) are configured by
+# benchmark_services.sh, shared with gibson/ and hm3d/, so the method's
 # services are provisioned the same way on every benchmark. The detector port defaults to 18093 here (18092 HM3D,
 # 18095 Gibson): the tables differ, and a detector is pinned to the vocabulary it was started with.
 #
@@ -62,21 +71,21 @@
 #                        own geodesic (99% within 1 mm, or the scene refuses to run: the navmesh check)   default 1
 #   EXCLUDE_UNREACHABLE  1: drop, and record, an episode whose goal view points are unreachable instead of stopping   default 0
 #   SPLIT                val (the benchmark); train / val_mini are development splits and are labelled subsets   default val
-#   OLLAMA_NUM_PARALLEL  requests a native Ollama serves at once; --jobs N defaults it to ceil(N/2) (and budgets N
+#   OLLAMA_NUM_PARALLEL  requests a native Ollama serves at once (default 1, independent of the number of
 #                        renderers in the GPU plan) unless set here; each slot is its own KV cache          default 1
 #   HABITAT_VRAM_MIB     one habitat-sim renderer's VRAM, for the GPU plan and --jobs max (gpu_plan.py's default is
 #                        1536; --jobs max sizes at 1000 unless set) and the sharded pool's start gate (1400 unset).
 #   VRAM_CAP             the share of the card a sharded campaign fills to before it stops starting shards   default 0.88
 set -euo pipefail
 
-usage() { sed -n '2,69p' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
+usage() { sed -n '2,/^set -euo pipefail/{ /^#/p; }' "${BASH_SOURCE[0]}" | sed 's/^# \{0,1\}//'; }
 
 # -- where things are ---------------------------------------------------------------------
 HERE="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 REPO="${OBJNAV_REPO:-$(cd -- "$HERE/../../../../.." && pwd)}"
 DETECTOR_PORT="${DETECTOR_PORT:-18093}"            # before the shared defaults: MP3D's own port, see above
-OPERATOR_OLLAMA_NUM_PARALLEL="${OLLAMA_NUM_PARALLEL:-}"      # the operator's word, before the library's default of 1
 source "$HERE/../benchmark_services.sh"
+REQUESTED_BACKEND="${DETECTOR_BACKEND:-}"
 objnav_services_defaults
 # The shared default names ~/miniconda3/envs/habitat; this workstation's habitat-sim 0.2.4 environment is objnav-habitat.
 if [[ ! -x "$HAB_PY" ]]; then
@@ -96,16 +105,22 @@ POOL_MODULE=sparx_agency.tasks.planning.objnav_benchmark_runtime.scene_pool   # 
 
 # -- the command line -----------------------------------------------------------------------
 EPISODE_FILE="" VERSION="v1" OUTPUT="" SCENE="" LIMIT="" SMOKE=0 RECORD=0 RECORD_LOG=0 PREFLIGHT=0 STATUS="" LEAN=1 CATEGORY="" AGENT="rpt" JOBS=1 SCENES=() EXTRA=() ACCEPT=() STALL_MINUTES=""
-SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1
+SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET="" CUSTOM_POLICY=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
+    --preset) PRESET="$2"; shift 2 ;;                          # a named method preset: its policy config and the services it needs (../presets/)
+    --allow-shared-gpu) ALLOW_SHARED_GPU=1; shift ;;
     --shard-episodes) SHARD_EPISODES="$2"; shift 2 ;;         # campaign: shards of at most N episodes, one process each
     --jobs-file) JOBS_FILE="$2"; shift 2 ;;                    # campaign: a file whose integer overrides --jobs live
     --llm-servers) LLM_SERVERS="$2"; shift 2 ;;                # sharded campaign: native Ollama servers to deal shards over
     --version) VERSION="$2"; shift 2 ;;
     --output) OUTPUT="$2"; shift 2 ;;
     --agent) AGENT="$2"; EXTRA+=(--agent "$2"); shift 2 ;;   # rpt (default) or falcon-yolo: the baseline needs no LLM
+    --detector-backend) REQUESTED_BACKEND="$2"; shift 2 ;;
+    --detector-backend=*) REQUESTED_BACKEND="${1#*=}"; shift ;;
+    --policy-config|--policy-config=*) CUSTOM_POLICY=1; EXTRA+=("$1"); shift ;;
     --perception) PERCEPTION="$2"; shift 2 ;;                  # service (default) or ground-truth: benchmark_services.sh PERCEPTION
+    --standard-inputs) echo "Use mp3d.run --standard-inputs --detector-backend grounding_dino with a separately served detector (mp3d/README.md)." >&2; exit 2 ;;
     --ground-truth-min-pixels) GT_MIN_PIXELS="$2"; shift 2 ;;  # the oracle's resolution floor (benchmark_services.sh GT_MIN_PIXELS)
     --ground-truth-on-object-m) GT_ON_OBJECT_M="$2"; shift 2 ;; # the oracle's on-object filter (benchmark_services.sh GT_ON_OBJECT_M)
     --scene) SCENE="$2"; shift 2 ;;                            # one scene, run directly by mp3d.run
@@ -152,12 +167,48 @@ say() { printf '[%s] %s\n' "$(date -u +%H:%M:%S)" "$*"; }
 die() { say "ERROR: $*" >&2; exit 1; }
 
 case "$VERSION" in v1) SCENE_ROOT=mp3d; PUBLISHED_SCENES=11; PUBLISHED_EPISODES=2195 ;; *) die "--version must be v1 (the one published MP3D ObjectNav dataset)" ;; esac
+# -- a named preset: one policy config and the services it runs on (../presets/README.md) --------------------------
+DETECTOR_BACKEND="${REQUESTED_BACKEND:-$DETECTOR_BACKEND}"
+if [[ -z "$PRESET" && "$CUSTOM_POLICY" == 0 && "$AGENT" == rpt && "$PERCEPTION" == service && "${REQUESTED_BACKEND:-ascent}" == ascent ]]; then
+  PRESET=ascent
+fi
+if [[ -n "$PRESET" ]]; then
+  PRESET_FILE="$HERE/../presets/$PRESET.json"
+  [[ -f "$PRESET_FILE" ]] || die "--preset $PRESET: no policy config at $PRESET_FILE (see $HERE/../presets/README.md)"
+  [[ "$PERCEPTION" == service && "$AGENT" == rpt ]] || die "--preset $PRESET requires --agent rpt --perception service"
+  [[ "$LLM_SERVERS" == 1 ]] || die "--preset $PRESET shares one VLM service; use --llm-servers 1"
+  OLLAMA_MODE=external
+  case "$PRESET" in
+    ascent|ascent-legacy-closing)
+      # MP3D fixed698 profile: same VLM for frontier scoring and instance verification.
+      export LLM_MODEL="${LLM_MODEL:-qwen3-vl:8b-instruct}"
+      export LLM_NUM_CTX="${LLM_NUM_CTX:-${OLLAMA_CONTEXT_LENGTH:-8192}}"
+      DETECTOR_BACKEND=ascent; SEGMENTATION=1; OPEN_BACKEND=grounding_dino
+      DFINE_CONF=0.80; DETECTOR_CONF=0.40
+      DFINE_MODEL="${DFINE_MODEL:-$MODELS/native-vision/dfine_x_obj2coco.pth}"
+      OPEN_MODEL="${OPEN_MODEL:-$MODELS/native-vision/groundingdino_swint_ogc.pth}" ;;
+    pigeon|pigeon-legacy-closing)
+      # PIGEON's detector pair and MobileSAM masks; the two presets differ in the closing alone.
+      DETECTOR_BACKEND=pigeon; SEGMENTATION=1
+      # The PIGEON closing's verifier shows the model up to six camera frames in one request (four views before a
+      # STOP; two maps and four views when the agent stagnates). At about 1040 tokens a 640x480 frame for
+      # qwen2.5vl that overflows the frontier scorer's 4096-token window (measured 2026-12-07: 4307 tokens for
+      # four views, refused by the server), so the presets ask for 8192 unless the operator set a window. Both
+      # presets take it, so that the ablation's frontier VLM is configured like the method's.
+      export LLM_NUM_CTX="${LLM_NUM_CTX:-8192}" ;;
+    *) die "--preset $PRESET has a policy config but no service rule here; add one beside pigeon" ;;
+  esac
+  EXTRA+=(--policy-config "$PRESET_FILE")
+fi
 MP3D_EPISODES_DIR="${MP3D_EPISODES_DIR:-$DATA/objectnav/mp3d/$VERSION/$SPLIT}"
+[[ -z "$SCENE" || -z "$EPISODE_FILE" ]] || die "--scene takes --episode-ids ID ...; --episode-ids-file is for campaigns only"
 [[ -x "$HAB_PY" ]] || die "Habitat interpreter not found at $HAB_PY (set HAB_PY; see mp3d/README.md section 1)"
 [[ "$PERCEPTION" == service || "$PERCEPTION" == ground-truth ]] || die "--perception must be service or ground-truth"
 if [[ "$PERCEPTION" == service ]]; then
   [[ -x "$DETECT_PY" ]] || die "detector interpreter not found at $DETECT_PY (set DETECT_PY; see mp3d/README.md section 1)"
-  [[ -f "$YOLO_WEIGHTS" ]] || die "no YOLO-World weights at $YOLO_WEIGHTS (set YOLO_WEIGHTS or MODELS)"
+  if [[ "$DETECTOR_BACKEND" == yolo_world || ( "$DETECTOR_BACKEND" == closed_open && "$OPEN_BACKEND" == yolo_world && -z "$OPEN_MODEL" ) ]]; then
+    [[ -f "$YOLO_WEIGHTS" ]] || die "no YOLO-World weights at $YOLO_WEIGHTS (set YOLO_WEIGHTS or MODELS)"
+  fi
   [[ "$SEGMENTATION" == 0 || -f "$SAM_WEIGHTS" ]] || die "SEGMENTATION=1 but no SAM weights at $SAM_WEIGHTS (set SAM_WEIGHTS)"
 fi
 # -- the data: the public episodes are fetched when absent; the licensed scenes are checked and named when absent ------
@@ -176,10 +227,11 @@ if [[ "$PERCEPTION" == ground-truth ]]; then
   "$HAB_PY" -m "$ASSETS_MODULE" --version "$VERSION" --scenes-dir "$MP3D_SCENES_DIR" --fetch-semantic-config \
     || die "could not install mp3d.scene_dataset_config.json under $MP3D_SCENES_DIR/$SCENE_ROOT (mp3d/README.md, ground-truth perception)"
 fi
-if [[ "$SPLIT" == val ]]; then
-  "$HAB_PY" -m "$ASSETS_MODULE" --version "$VERSION" --episodes-dir "$MP3D_EPISODES_DIR" --scenes-dir "$MP3D_SCENES_DIR" --check > /tmp/mp3d_assets_check.$$ \
-    || { "$HAB_PY" -c 'import json,sys; r=json.load(open(sys.argv[1])); [print("  " + p) for p in r["problems"]]' /tmp/mp3d_assets_check.$$; rm -f /tmp/mp3d_assets_check.$$; die "the MP3D $SPLIT installation is incomplete (above); $HAB_PY -m $ASSETS_MODULE --instructions"; }
-  rm -f /tmp/mp3d_assets_check.$$
+if [[ "$SPLIT" == val && -z "$SCENE" ]]; then
+  asset_check=$(mktemp "${TMPDIR:-/tmp}/mp3d_assets_check.XXXXXXXX")
+  "$HAB_PY" -m "$ASSETS_MODULE" --version "$VERSION" --episodes-dir "$MP3D_EPISODES_DIR" --scenes-dir "$MP3D_SCENES_DIR" --check > "$asset_check" \
+    || { "$HAB_PY" -c 'import json,sys; r=json.load(open(sys.argv[1])); [print("  " + p) for p in r["problems"]]' "$asset_check"; rm -f "$asset_check"; die "the MP3D $SPLIT installation is incomplete (above); $HAB_PY -m $ASSETS_MODULE --instructions"; }
+  rm -f "$asset_check"
 fi
 [[ "$SMOKE" == 0 || -z "$LIMIT" ]] || die "--smoke chooses one episode per scene itself; it takes no --limit"
 [[ "$SMOKE" == 0 || -z "$SCENE" ]] || die "--smoke is a campaign over scenes; use --scene X --limit 1 for one scene"
@@ -203,10 +255,8 @@ fi
   || die "--llm-servers N deals shards over native servers the launcher starts: it needs --shard-episodes and OLLAMA_MODE=native"
 [[ -z "$JOBS_FILE" || -n "$SHARD_EPISODES" ]] || die "--jobs-file sizes a sharded campaign's pool: it needs --shard-episodes"
 if [[ "$JOBS" -gt 1 ]]; then
-  # As hm3d/run_benchmark.sh: the GPU plan budgets one renderer per child, and the native Ollama gets ceil(N/2)
-  # request slots unless the operator named a number (the node oracle is about a third of a child's wall time).
+  # Each child owns a renderer; the VLM server and its fixed request slots are shared.
   HABITAT_RENDERERS="$JOBS"
-  [[ -n "$OPERATOR_OLLAMA_NUM_PARALLEL" ]] || OLLAMA_NUM_PARALLEL=$(( (JOBS + 1) / 2 ))
 fi
 if [[ -z "$OUTPUT" ]]; then
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
@@ -237,149 +287,4 @@ git --no-pager diff --no-ext-diff > "$SERVICE_DIR/source-changes.diff" 2>/dev/nu
 
 # -- the services: GPU plan, renderer, Ollama, the detector with the MP3D vocabulary, segmenter, FFmpeg -------------
 objnav_services_up
-
-# -- the arguments every mp3d.run shares, campaign child or single scene ------------------------------------------
-# DATA_ARGS name the split (the campaign passes them to its children itself); CHILD_ARGS are the method, the services
-# and the records; VALIDATE_ARGS load a scene, so they join the run but never the mesh-free preflight.
-DATA_ARGS=(--version "$VERSION" --split "$SPLIT" --episodes-dir "$MP3D_EPISODES_DIR" --scenes-dir "$MP3D_SCENES_DIR")
-CHILD_ARGS=(--seed "$SEED" --gpu-device "$GPU_DEVICE")
-if [[ "$PERCEPTION" == ground-truth ]]; then CHILD_ARGS+=("${PERCEPTION_FLAGS[@]}")                      # no detector, no segmenter
-else CHILD_ARGS+=(--detector-url "$DETECTOR_URL" --detector-backend yolo_world); fi
-[[ "$AGENT" == rpt ]] && CHILD_ARGS+=(--explorer frontier)        # as gibson/ and hm3d/: the baseline explores with FALCON only
-[[ "$RECORD" == 1 ]] && CHILD_ARGS+=(--record)
-[[ "$RECORD_LOG" == 1 ]] && CHILD_ARGS+=(--record-log-only)
-[[ "$LEAN" == 1 ]] && CHILD_ARGS+=(--lean)
-[[ "$ALLOW_SHARED_GPU" == 1 ]] && CHILD_ARGS+=(--allow-shared-gpu)
-[[ ${#SEGMENTER_FLAGS[@]} -gt 0 ]] && CHILD_ARGS+=("${SEGMENTER_FLAGS[@]}")
-[[ ${#RENDER_FLAGS[@]} -gt 0 ]] && CHILD_ARGS+=("${RENDER_FLAGS[@]}")
-CHILD_ARGS+=("${EXTRA[@]}")
-VALIDATE_ARGS=()
-[[ "$VALIDATE_STARTS" == 1 ]] && VALIDATE_ARGS+=(--validate-starts)
-[[ "$EXCLUDE_UNREACHABLE" == 1 ]] && VALIDATE_ARGS+=(--exclude-unreachable)
-
-# -- preflight: the services, the episode files, the label table and the frozen configuration, without a mesh ------
-# (--skip-scene-hashes: the children hash their own scene; hashing the whole split here would be minutes for nothing)
-PREFLIGHT_ARGS=("${DATA_ARGS[@]}" "${CHILD_ARGS[@]}" --preflight --skip-scene-hashes)
-if [[ -n "$SCENE" ]]; then
-  PREFLIGHT_ARGS+=(--scenes "$SCENE")
-  [[ -n "$LIMIT" ]] && PREFLIGHT_ARGS+=(--limit "$LIMIT")
-elif [[ ${#SCENES[@]} -gt 0 ]]; then PREFLIGHT_ARGS+=(--scenes "${SCENES[@]}" --limit 1)
-else PREFLIGHT_ARGS+=(--limit 1); fi
-say "preflight" | tee -a "$LOG"
-"${RENDER_WRAP[@]}" "$HAB_PY" -m "$RUN_MODULE" "${PREFLIGHT_ARGS[@]}" > "$SERVICE_DIR/preflight.json" \
-  || { cat "$SERVICE_DIR/preflight.json"; die "preflight refused the run (see $SERVICE_DIR/preflight.json)"; }
-"$HAB_PY" - "$SERVICE_DIR/preflight.json" "$SMOKE" "$SCENE" <<'PY'
-import json, sys
-config = json.load(open(sys.argv[1]))["configuration"]
-print("  protocol: %s | habitat-sim %s (reference match: %s) | navmesh: %s" % (
-    config["protocol_id"], config["runtime"].get("habitat-sim"), config["reference_habitat_sim_version_match"], config["protocol"]["navmesh"]))
-if sys.argv[3]:
-    print("  episodes selected in %s: %d" % (sys.argv[3], len(config["selected_episode_ids"])))
-else:
-    print("  the preflight selected %d episode(s) to check the configuration; the campaign runs %s" % (
-        len(config["selected_episode_ids"]), "the smoke cover" if sys.argv[2] == "1" else "every scene of the split"))
-print("  method: %s | lean records: %s | publishable: %s" % (config["method"]["method"], config["lean_records"], config["publishable"]))
-rec = config.get("recording") or {}
-print("  recording: %s" % ("off" if not rec.get("enabled") else
-                           "log only (steps.jsonl, trajectory.csv, map journal; no video)" if not rec.get("video", True) else
-                           "video at %s fps%s" % (rec.get("fps"), " + stills" if rec.get("frames") else "")))
-llm = config["method"].get("llm")
-print("  llm: %s" % ("none (the FALCON + YOLO + closing baseline)" if not llm else
-                      "%s (labels) + %s (node oracle) at %s" % (llm["model"], llm["reasoning_model"], llm["base_url"])))
-if config.get("perception") == "ground-truth":
-    oracle = config["method"]["ground_truth"]
-    print("  perception: GROUND TRUTH -- habitat-sim semantic sensor in place of %s (confidence %.1f, min %d px per instance); "
-          "the run is NOT a benchmark result" % (" and ".join(oracle["bypassed"]), oracle["confidence"], oracle["min_pixels"]))
-else:
-    print("  detector: %s" % config["method"]["detector"]["metadata"].get("backend"))
-print("  renderer: %s" % config.get("renderer", "cuda gpu"))
-segmenter = config["method"].get("segmenter")
-if config.get("perception") == "ground-truth":
-    print("  segmentation: %s" % ("ON -- exact instance masks from the semantic sensor" if segmenter else "off (ground-truth boxes read the box way; policy config)"))
-else:
-    print("  segmentation: %s" % ("ON -- %s on %s at %s" % (segmenter["model"], segmenter["device"], config["method"].get("segmenter_url"))
-                                  if segmenter else "off (box depth)"))
-PY
-if [[ "$PREFLIGHT" == 1 ]]; then say "preflight only: done"; exit 0; fi
-date -u +%FT%TZ > "$SERVICE_DIR/started_utc.txt"
-
-# -- one scene: mp3d.run directly, resumable in place ---------------------------------------------------------------
-if [[ -n "$SCENE" ]]; then
-  RUN_ARGS=("${DATA_ARGS[@]}" "${CHILD_ARGS[@]}" "${VALIDATE_ARGS[@]}" --scenes "$SCENE" --output "$OUTPUT")
-  [[ -n "$LIMIT" ]] && RUN_ARGS+=(--limit "$LIMIT")
-  [[ -s "$OUTPUT/episodes.jsonl" ]] && { say "resuming: $OUTPUT already holds episodes" | tee -a "$LOG"; RUN_ARGS+=(--resume "${ACCEPT[@]}"); }
-  say "running $SCENE; progress: $OUTPUT/progress.json  (watch: $0 --status $OUTPUT)" | tee -a "$LOG"
-  set +e
-  "${RENDER_WRAP[@]}" "$HAB_PY" -u -m "$RUN_MODULE" "${RUN_ARGS[@]}" 2>&1 | tee -a "$LOG"
-  RUN_CODE=${PIPESTATUS[0]}
-  set -e
-  [[ "$RUN_CODE" == 0 ]] || die "mp3d.run exited with $RUN_CODE (see $LOG); rerun the same command with --output $OUTPUT to resume"
-  "$HAB_PY" -m "$PROGRESS_MODULE" "$OUTPUT" --summary | tee -a "$LOG"
-  say "results: $OUTPUT/summary.json (metrics), comparison.md + audit.json (vs published, both success radii), episodes.jsonl${RECORD:+, recordings/}"
-  exit 0
-fi
-
-# -- the campaign: every scene of the split (or --scenes), one process each, then the aggregate ---------------------
-CAMPAIGN_ARGS=("$OUTPUT" --version "$VERSION" --split "$SPLIT" --episodes-dir "$MP3D_EPISODES_DIR" --scenes-dir "$MP3D_SCENES_DIR")
-[[ -n "$LIMIT" ]] && CAMPAIGN_ARGS+=(--limit "$LIMIT")
-CAMPAIGN_ARGS+=(--jobs "$JOBS")
-[[ "$SMOKE" == 1 ]] && CAMPAIGN_ARGS+=(--smoke)
-[[ -n "$EPISODE_FILE" ]] && CAMPAIGN_ARGS+=(--episode-ids-file "$EPISODE_FILE")
-[[ -n "$STALL_MINUTES" ]] && CAMPAIGN_ARGS+=(--stall-minutes "$STALL_MINUTES")
-[[ ${#SCENES[@]} -gt 0 ]] && CAMPAIGN_ARGS+=(--scenes "${SCENES[@]}")
-if [[ -f "$OUTPUT/campaign.json" ]] || ls -d "$OUTPUT"/*/ > /dev/null 2>&1; then
-  say "resuming: $OUTPUT already holds scenes (finished ones are kept, started ones continue)" | tee -a "$LOG"
-  CAMPAIGN_ARGS+=(--resume)
-fi
-EXTRA_OLLAMA_PIDS=() CAMPAIGN_PID=""
-if [[ -n "$SHARD_EPISODES" ]]; then
-  CAMPAIGN_ARGS+=(--shard-episodes "$SHARD_EPISODES" --vram-cap "${VRAM_CAP:-0.88}" --renderer-mib "${HABITAT_VRAM_MIB:-1400}")
-  [[ -n "$JOBS_FILE" ]] && CAMPAIGN_ARGS+=(--jobs-file "$JOBS_FILE")
-  # The node oracle's requests queue per server (the 2026-11-05 measurement: about 0.7 requests/s each, whatever the
-  # slot count), so the shards are dealt over LLM_SERVERS native servers on consecutive ports, each started like the
-  # first one and stopped with the launcher. Every server is warmed with the run's own context window, so its memory
-  # is on the card before the pool's VRAM gate judges the first shard.
-  LLM_URLS=("$LLM_BASE_URL")
-  LLM_HOST_PORT="${LLM_BASE_URL#http://}"
-  for (( k = 1; k < LLM_SERVERS; k++ )); do
-    PORT=$(( ${LLM_HOST_PORT##*:} + k )) URL="http://${LLM_HOST_PORT%:*}:$(( ${LLM_HOST_PORT##*:} + k ))"
-    if curl -fsS --max-time 5 "$URL/api/tags" > /dev/null 2>&1; then
-      say "LLM server $URL already answers (left running)" | tee -a "$LOG"
-    else
-      say "starting ollama $((k + 1)) of $LLM_SERVERS at $URL ($OLLAMA_NUM_PARALLEL request slot(s), default context $OLLAMA_CONTEXT_LENGTH)" | tee -a "$LOG"
-      CUDA_VISIBLE_DEVICES="$OLLAMA_CUDA_VISIBLE_DEVICES" OLLAMA_HOST="${URL#http://}" OLLAMA_MODELS="$OLLAMA_MODELS_DIR" \
-        OLLAMA_NUM_PARALLEL="$OLLAMA_NUM_PARALLEL" OLLAMA_CONTEXT_LENGTH="$OLLAMA_CONTEXT_LENGTH" \
-        OLLAMA_MAX_LOADED_MODELS=2 OLLAMA_KEEP_ALIVE=30m ollama serve > "$SERVICE_DIR/ollama_$PORT.log" 2>&1 &
-      EXTRA_OLLAMA_PIDS+=($!)
-      objnav_wait_for_url "$URL/api/tags" 120 "Ollama at $URL"
-    fi
-    LLM_URLS+=("$URL")
-  done
-  CAMPAIGN_ARGS+=(--llm-urls "${LLM_URLS[@]}")
-  if [[ "$AGENT" != falcon-yolo && "$LLM_MODEL" == "$LLM_REASONING_MODEL" ]]; then
-    for URL in "${LLM_URLS[@]}"; do
-      curl -fsS --max-time 300 "$URL/api/chat" -d "{\"model\": \"$LLM_MODEL\", \"stream\": false, \"keep_alive\": \"$LLM_KEEP_ALIVE\", \"messages\": [{\"role\": \"user\", \"content\": \"Reply OK.\"}], \"options\": {\"num_ctx\": ${LLM_NUM_CTX:-$LLM_REASONING_NUM_CTX}, \"num_predict\": 2}}" > /dev/null \
-        || die "the LLM server at $URL did not answer a warm-up request"
-    done
-    say "LLM servers warm: ${LLM_URLS[*]} ($LLM_MODEL at a ${LLM_NUM_CTX:-$LLM_REASONING_NUM_CTX}-token window)" | tee -a "$LOG"
-  fi
-fi
-# The EXIT trap (benchmark_services.sh) calls this before the services go down: the campaign stops its shards first.
-objnav_launcher_cleanup() {
-  if [[ -n "$CAMPAIGN_PID" ]] && kill -0 "$CAMPAIGN_PID" 2> /dev/null; then
-    kill -TERM "$CAMPAIGN_PID" 2> /dev/null || true; wait "$CAMPAIGN_PID" 2> /dev/null || true
-  fi
-  for pid in "${EXTRA_OLLAMA_PIDS[@]}"; do kill -TERM "$pid" 2> /dev/null || true; wait "$pid" 2> /dev/null || true; done
-}
-# mp3d.run's --version/--split/--episodes-dir/--scenes-dir come from the campaign itself; the rest is passed through after "--".
-say "campaign ($AGENT): $(if [[ "$SMOKE" == 1 ]]; then echo "the smoke cover, one episode per scene"; elif [[ -n "$EPISODE_FILE" ]]; then echo "the $("$HAB_PY" -c 'import json,sys; print(len(json.load(open(sys.argv[1]))))' "$EPISODE_FILE") episodes listed in $EPISODE_FILE"; elif [[ -n "$LIMIT" ]]; then echo "$LIMIT ${CATEGORY:+$CATEGORY }episode(s) per scene"; elif [[ "$SPLIT" == val ]]; then echo "every ${CATEGORY:+$CATEGORY }episode of the split ($PUBLISHED_EPISODES over $PUBLISHED_SCENES scenes)"; else echo "every ${CATEGORY:+$CATEGORY }episode of the $SPLIT split"; fi), $(if [[ -n "$SHARD_EPISODES" ]]; then echo "in shards of at most $SHARD_EPISODES episodes"; else echo "one process per scene"; fi), $JOBS at once; progress under $OUTPUT/<scene>/  (watch: $0 --status $OUTPUT)" | tee -a "$LOG"
-set +e
-# In the background and waited for, so the EXIT trap can stop it (objnav_launcher_cleanup) when the launcher is killed.
-"${RENDER_WRAP[@]}" "$HAB_PY" -u -m "$CAMPAIGN_MODULE" "${CAMPAIGN_ARGS[@]}" -- "${CHILD_ARGS[@]}" "${VALIDATE_ARGS[@]}" "${ACCEPT[@]}" > >(tee -a "$LOG") 2>&1 &
-CAMPAIGN_PID=$!
-wait "$CAMPAIGN_PID"
-RUN_CODE=$?
-CAMPAIGN_PID=""
-set -e
-[[ "$RUN_CODE" == 0 ]] || die "the campaign exited with $RUN_CODE (see $LOG and $OUTPUT/<scene>/run.json); rerun the same command with --output $OUTPUT to resume the unfinished scenes"
-say "results: $OUTPUT/campaign_summary.json (the split's SR/SPL/SoftSPL and whether it is complete), campaign_metrics.csv (per scene), <scene>/comparison.md (vs published)${RECORD:+, <scene>/recordings/}"
+source "$HERE/benchmark_dispatch.sh"

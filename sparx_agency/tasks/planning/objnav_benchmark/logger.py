@@ -34,6 +34,7 @@ from __future__ import annotations
 
 import collections.abc
 import json
+import os
 import pathlib
 from typing import Any, Dict, FrozenSet, Mapping, Optional, Sequence, Tuple
 
@@ -205,6 +206,7 @@ class MetricsLogger:
         with self.episodes_path.open("a", encoding="utf-8") as handle:
             handle.write(line + "\n")
             handle.flush()
+            os.fsync(handle.fileno())
         self._rows.add(stored, "log")
 
     def finish(self, summary: BenchmarkSummary) -> pathlib.Path:

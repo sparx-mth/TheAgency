@@ -13,7 +13,7 @@ from sparx_agency.core.planning.objnav.types.observation import ObjNavObservatio
 from sparx_agency.core.planning.objnav.types.pose import AgentPose
 from sparx_agency.tasks.mapping.scene_graph.serve.contract import DetectionWire
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.gibson.protocol import PROTOCOL
-from sparx_agency.core.planning.object_search.policy import RPTSearchPolicy, RPTSettings
+from sparx_agency.core.planning.object_search.policy import LegacyRoomSearchPolicy, RPTSettings
 
 #: The published four-action set. The component fixtures below isolate the room and target
 #: machinery on it; the benchmark protocol itself carries the LOOK pair (``camera_tilt``), and the
@@ -33,6 +33,8 @@ class FakeLLM:
         self.reasoning_calls = 0
 
     def chat_json(self, system, user, **kwargs):
+        if "image_jpeg" in kwargs:
+            return {"probability": 0.6}
         if kwargs.get("reasoning"):
             self.reasoning_calls += 1
         if "Room observed objects" in user:
@@ -54,31 +56,19 @@ class FakeDetector:
 
 def setup_policy(label="chair", duplicate=False, llm=None, **overrides):
     """A policy on a 20 m synthetic map; ``overrides`` are RPTSettings fields
-    (e.g. ``multifloor={"stair_source": "observed"}`` for the depth-based stair tests).
-    ``llm`` replaces the neutral :class:`FakeLLM` for every model role."""
+    (e.g. ``multifloor={"floor_search_actions": 60}`` for the depth-based stair tests).
+    ``llm`` replaces the neutral :class:`FakeLLM` for every model role. The episode carries no
+    metadata: nothing of the scene reaches the policy but its observations."""
     discovery = overrides.pop("discovery", False)
     segmenter = overrides.pop("segmenter", None)          # with segmentation=True: the fake SAM service
-    if "stair_connectors" in (overrides.get("metadata") or {}) and "multifloor" not in overrides:
-        # A fixture handing the episode a scene structure is a test of the ground-truth stair machinery,
-        # the ablation: the method's default is the observed source (2026-10-21), which reads no metadata.
-        overrides["multifloor"] = {"stair_source": "ground_truth"}
     if not discovery:
         overrides.setdefault("doorway_peek", {"enabled": False})
-    closing = overrides.get("target_closing")
-    if closing is None or isinstance(closing, dict):
-        # The STOP overshoot is its own stage after the decision (``TargetClosing._terminal``): the
-        # decision tests read the STOP on the deciding frame, and the overshoot's tests name its knobs.
-        # Both ceilings are off -- the planar one and, since the 2026-11-11 merge read them apart, the
-        # raised target's -- so a fixture whose box happens to read 0.3 m up still STOPs on the frame.
-        closing = dict(closing or {})
-        if not any(key.startswith("stop_overshoot") for key in closing):
-            closing.update(stop_overshoot_steps=0, stop_overshoot_max_steps=0, stop_overshoot_elevated_max_steps=0)
-        overrides["target_closing"] = closing
     camera = PROTOCOL.camera()
     episode = ObjNavEpisode("synthetic/0", "synthetic", "gibson", "val", "chair",
-                            camera, BODY_ACTIONS_PROTOCOL.actions(), 500, metadata=overrides.pop("metadata", {}))
-    policy = RPTSearchPolicy(FakeDetector(label, duplicate), llm or FakeLLM(),
-                             RPTSettings(**dict({"map_size_m": 20.0}, **overrides)), segmenter=segmenter)
+                            camera, BODY_ACTIONS_PROTOCOL.actions(), 500)
+    # Reference rig for the room-loop and FALCON component regressions, not the live policy builder.
+    policy = LegacyRoomSearchPolicy(FakeDetector(label, duplicate), llm or FakeLLM(),
+                                    RPTSettings(**dict({"map_size_m": 20.0}, **overrides)), segmenter=segmenter)
     policy.reset(episode, gibson_label_mapper().target_labels("chair"))
     if not discovery:
         policy.warmup_actions = policy.settings.warmup_steps  # this fixture isolates the existing room/target components
@@ -197,5 +187,4 @@ def test_observed_mapping_reaches_llm_rpt_and_astar():
     assert policy.graph.queries == 1
     assert policy.solver.calls == 1
     assert policy.supervisor.stats["selections"] == 1
-
 

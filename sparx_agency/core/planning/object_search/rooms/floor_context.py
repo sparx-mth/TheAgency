@@ -6,7 +6,6 @@ from sparx_agency.core.planning.exploration.object_search_supervisor import Obje
 from sparx_agency.core.planning.object_search.perception.doors import ObservedDoors
 from sparx_agency.core.mapping.objects.target_evidence import TargetEvidence
 from sparx_agency.core.planning.object_search.rooms.oracle_retry import RepairingNodeOracle
-from sparx_agency.core.mapping.topology.room_priors import home_object
 from sparx_agency.core.planning.object_search.rooms.room_search_loop import RoomSearchLoop
 from sparx_agency.core.planning.object_search.rooms.scene_graph import ObservedSceneGraph
 
@@ -33,15 +32,18 @@ class FloorContextBank:
                                if getattr(state.get("graph"), "registry", None) is not None])
         p.graph = ObservedSceneGraph(p.llm_client, label_settings=p.room_label_settings, first_pid=first_pid)
         p.graph.oracle = RepairingNodeOracle(p.llm_client, unexplored_floor=p.loop_settings.unexplored_floor,
-                                             unexplored_elsewhere=p.loop_settings.unexplored_elsewhere,
-                                             home_floor=p.loop_settings.home_floor, flat_p=p.loop_settings.flat_p)
-        # The oracle's ``home`` flag per room: a confirmed home object of THIS target.
-        p.graph.home_object = lambda class_name, target=p.target: home_object(target, class_name)
+                                             flat_p=p.loop_settings.flat_p, prompt=p.loop_settings.oracle_prompt)
         # The frontier is read with the settled unknown written occupied: what the
         # camera looked through without a return, and the enclosed pockets.
         sight = getattr(p, "sight", None)
         if sight is not None:
             p.graph.resolved_provider = sight.resolved
+            # The room extents' coverage: the free cells the camera has seen from within detection
+            # range, per storey and per cell, so a renumbered room keeps its ``covered=`` share.
+            if callable(getattr(sight, "observed_mask", None)):
+                p.graph.observed_provider = sight.observed_mask
+        if getattr(p, "extent_params", None) is not None:
+            p.graph.extent_params = p.extent_params
         p.doors = ObservedDoors(p.door_settings)
         # Classes never merge (since 2026-10-07): a cup on a table, a toilet beside a
         # bathtub, a vase on a cabinet are separate instances whatever their proximity
@@ -93,7 +95,7 @@ class FloorContextBank:
     def diagnostics(self):
         out = []
         for floor_id, state in self.save().items():
-            loop = state["loop"].diagnostics()
+            loop = state["loop"].diagnostics() if state["loop"] is not None else None
             out.append({"floor_id": floor_id, "rooms": len(state["graph"].registry.rooms),
                         "landmarks": len(state["landmarks"]), "llm_queries": state["graph"].queries,
                         "search_time_s": state["_floor_time"], "supervisor": dict(state["supervisor"].stats),
@@ -101,6 +103,6 @@ class FloorContextBank:
                         "room_ids": ["f%d/r%d" % (floor_id, pid) for pid in state["graph"].registry.rooms],
                         # The loop is floor-local; without this the storey the agent left
                         # keeps no record of what it decided there.
-                        "room_search_loop": {k: loop[k] for k in ("stats", "events", "estimate_events", "excluded")}})
+                        "room_search_loop": {k: loop[k] for k in ("stats", "events", "estimate_events", "excluded")}
+                        if loop is not None else None})
         return out
-

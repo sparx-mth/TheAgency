@@ -7,19 +7,37 @@ adapters, the HTTP service clients, the recording and the dashboards -- and the
 regression rig that exercises the method on the benchmark's camera. See "Where
 the code is" below for the map and the recipe for a new dataset.
 
-Observed RGB-D mapping → semantic room graphs → room LLM → RPT* room order →
-local exploration and A*/WA* paths → existing discrete actions. Both explorers
+**Live `--agent rpt`:** observed RGB-D mapping → reachable frontiers → VLM
+probabilities from boxed camera views → RPT* frontier order → A*/WA* paths.
+No room LLM, watershed, object/door landmarks or support-surface STOPs. YOLO
+predicts only the episode's target aliases plus stairs; GT measures only those
+instances. See the [24 GiB serving profile](QUICKSTART.md#21-frontier-vlm-on-a-24-gib-rtx-4090).
+MP3D visual RPT defaults to `cognav_cc` with the `ascent` preset (D-FINE-X, Grounding DINO,
+MobileSAM and ASCENT closing). To change **only which frontier cells one VLM question represents**,
+pass `--clustering-block baseline` or choose `cognav_cc`, `vlfm_contour`, `apexnav_pca`,
+`strive_dbscan`, `opening_visit`, `opening_view` or `body_visit`. This works with both
+`mp3d/run_benchmark.sh` and `mp3d.run`. Use `baseline` to reproduce the original fixed698 partition.
+MP3D GT and HM3D still default to `baseline`. Custom policy files can set
+`frontier_lifecycle.partition`; an explicit CLI choice must agree with that field. See the
+[paper rules, runtime example and source checks](../../../../docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md)
+and the three rules designed here, [`opening_visit`, `opening_view` and `body_visit`](../../../../docs/papers/local-frontier-partitions-20261208/INTEGRATION.md).
+**`--agent rpt_room_llm`** restores the room-loop method described below:
+full detector vocabulary, object landmarks and watershed, text room labels
+and probabilities, RPT* room order and local exploration. Use identical episode
+IDs, seed and perception mode, **separate output directories** and each variant's
+own `--print-vocabulary`. `method.pipeline_variant` identifies the arm in the
+frozen run and `agent_info.policy.pipeline_variant` in full and lean rows. Both RPT and the FALCON baseline
 retain persistent floor contexts; stairs are what the robot's own RGB-D
-measures by default (`RPTSettings.multifloor.stair_source: "observed"` since
-2026-10-21 -- a reachable run of treads rising 0.40 m within 5 m in a
-flight's profile: three or more risers of 0.10-0.24 m with no level between
-them walked for more than 0.55 m, `world_model/stair_terrain.py`
-`stair_profile` since 2026-10-22, when a coffee table and a sofa had passed
-for one; no simulator geometry is read. The navmesh
-connectors are the `"ground_truth"` ablation, see
-[MULTISTORY.md](gibson/MULTISTORY.md): their centreline begins 0.45 m before
-Darden's first riser, on a sloped threshold, and drawn on the grid it closed
-the junction below the flight). **Taking them is off by default**
+measures (`RPTSettings.multifloor.stair_source: "observed"`, the default since
+2026-10-21 and the only source since 2026-11-15 -- a reachable run of treads
+rising 0.40 m within 5 m in a flight's profile: three or more risers of
+0.10-0.24 m with no level between them walked for more than 0.55 m,
+`world_model/stair_terrain.py` `stair_profile` since 2026-10-22, when a
+coffee table and a sofa had passed for one; no simulator geometry is read.
+The `"ground_truth"` ablation that took the navmesh's stair connectors and
+storey levels from the episode metadata is removed and raises, see "The agent
+is given no scene geometry" below and [MULTISTORY.md](gibson/MULTISTORY.md)).
+**Taking them is off by default**
 (`RPTSettings.allow_stair_traversal: false`): the standard ZSON benchmarks
 score an episode on its spawn storey, so the search is confined to it --
 seen staircases and observed drops are impassable (a drop is a surface
@@ -30,13 +48,121 @@ Corozal/000142's own storey; the three-tread flight Darden/000034 walked
 down, inside the tolerance, is the open item), no goal off
 the spawn plane is accepted, and no staircase is a node, a fallback or a
 climb (`core/planning/object_search/multifloor/spawn_floor_guard.py`; the multi-storey development
-entrypoints lift the flag explicitly). Habitat target closing additionally uses
-declared local NavMesh projection (`target_navmesh_projection` in run configuration).
+entrypoints lift the flag explicitly). The target closing stands only on floor
+the agent has observed (`standing_points` in the run configuration; until
+2026-11-15 its standing points were projected onto the simulator's navmesh,
+`target_navmesh_projection`).
 This is an experimental multi-story algorithm, **not a claim of solved navigation**.
+
+## Active eight-arm ZSON validation (2026-12-03 workstation)
+
+`zson-weekend-20261203.service` is an enabled **user systemd service**, independent of the editor. It operates on a private checkout under `runs/zson_weekend_20261203/` (call this directory `ROOT`). The stable `681f3956` navigation core is unchanged. The four models run in the same order on MP3D v1 val and then HM3D v1 val; all eight arms are fresh. Ground-truth target/stair perception is a diagnostic upper bound. There are no videos, stills, historical score imports, external answer replay directories or remote inference calls.
+
+- **Monitor:** `systemctl --user status zson-weekend-20261203.service --no-pager` and `ROOT/status.json`. `ROOT/events.jsonl` and `ROOT/orchestrator.log` record transitions and failures. `ROOT/support/<arm>/jobs` is MP3D's live worker ceiling; `status.json`'s `workers_max` is the cold admission, and `<arm>/utilization.csv` records the actual worker count. A secondary, read-mostly admission service can add one worker after sustained headroom on a first attempt; it never loads a model or launches a simulator itself.
+- **Analyze:** `<arm>/<scene>/shard_*/episodes.jsonl` on MP3D, `<arm>/<scene>/episodes.jsonl` on HM3D. A row is the fsynced commit marker. Next to its journal, `recordings/<key>/` contains `episode.json`, `steps.jsonl`, `trajectory.csv`, map data, `metrics.json` and `evaluation.json`. `answers/<arm>/answers-*.jsonl` records episode-scoped VLM prompts, image digests, answers and inference timings. MP3D merged rows are **copies**; never add them to shard counts.
+- **Resume:** systemd restarts a failed service in the **same root** and cleans up its process tree. Lost in-flight episodes restart from their original spawn; committed IDs are not executed again. Torn final score appends are preserved separately and repaired before resuming. Normal policy failures stay in the denominator. Transport/allocator failures cannot commit a score in durable mode. Persistently unrepairable identity mismatches block rather than changing the experiment. After an intentional stop, `systemctl --user start zson-weekend-20261203.service` resumes it.
+- **Completion:** per-arm `verified_episodes.csv`, `verified.json` and `campaign_summary.json`; `ROOT/results.json` contains verified arms only. Only `ROOT/complete.json` signifies 8/8. The service definition and harness checksums are saved in `ROOT/control/`. See [progress entry 054](../../../../docs/progress/entries/054-zson-weekend-validation.md).
+
+If an unattended driver update leaves `nvidia-smi` reporting **driver/library version mismatch**, lowering worker counts cannot help. The service can invoke a copy of `full_val_driver.py` in `ROOT/control/` with `ROOT` and a directory of Ubuntu NVIDIA libraries verified against the signed package index for the **loaded** kernel module. It first probes the host normally, uses those libraries only on exit 18, and passes them to the private model server and renderer children. Once the host driver is coherent it uses the normal libraries automatically. Do not install the workaround into `ROOT/source/` during a run: even a new Python file there changes the frozen fingerprint.
+
+## Full HM3D and MP3D validation on one RTX 4090
+
+By default these launchers run the visual `rpt` agent with YOLO-World, lean episode records and no video. They use
+the published splits without sampling or repeating episodes:
+
+| Launcher | Split | Worker ceiling | Budget per worker (VRAM / host RAM) |
+|---|---|---|---|
+| `hm3d/run_4090.sh` | HM3D v1 val: 2,000 episodes, 20 scenes | 7 scenes | 768 MiB / 4 GiB |
+| `mp3d/run_4090.sh` | MP3D v1 val: 2,195 episodes, 11 scenes | 4 shards of up to 20 episodes | 1,400 MiB / 6 GiB |
+
+**Preview anywhere.** No arguments or `--dry-run` only prints the settings and command; it does not need a GPU,
+data, weights or Habitat. The underlying `run_benchmark.sh --preflight` is **not** a dry run: it starts services
+and sends a real image to the model.
+
+```bash
+# From the repository root
+R=sparx_agency/tasks/planning/objnav_benchmark_runtime
+"$R/hm3d/run_4090.sh" --dry-run
+"$R/mp3d/run_4090.sh" --dry-run
+```
+
+**On the Linux PC only:** install the [HM3D v1](hm3d/README.md#12-datasets) and [MP3D](mp3d/README.md#12-datasets)
+episodes and licensed scenes, Habitat-Sim 0.2.4, a **CUDA-enabled** YOLO detector environment and a vision-capable
+native Ollama on `PATH`. The defaults are `DATA=~/datasets`, `MODELS=~/models/objnav` (YOLO weights, CLIP and
+the `ollama/` store), `HAB_PY=~/miniconda3/envs/objnav-habitat/bin/python` and `DETECT_PY=~/.venvs/objnav-detector/bin/python`.
+Export the paths that differ; `HM3D_SCENES_DIR` and `MP3D_SCENES_DIR` can point at separate `scene_datasets/` roots.
+Leave the card and the service ports free. Each run starts its own servers; a missing Ollama model may be pulled.
+
+```bash
+"$R/hm3d/run_4090.sh" --run && "$R/mp3d/run_4090.sh" --run  # sequential, not concurrent
+```
+
+Both share **one** `qwen2.5vl:7b` on loopback port **11450** (`--llm-port` to change), with **2 request slots**,
+a 4,096-token context, Q8 KV cache and **256-token prefill batches**. YOLO uses port **18092** (HM3D) or **18093**
+(MP3D); no worker loads a model replica. The 14 GiB VLM allowance is based on an earlier
+[12.9 GiB residency observation](mp3d/results/gt_rpt_pair_single_storey_v1_seed17/summary.md), **not a peak guarantee**.
+The launch check subtracts that allowance, 2 GiB for YOLO and a 2 GiB VRAM reserve, leaves 16 GiB of available
+host RAM for services and the OS, and reduces the worker ceiling to fit. MP3D also gates new shards at 88% VRAM.
+
+**Tune for throughput, not memory occupancy.** In a second terminal, use `nvidia-smi dmon -s um` and `free -h`;
+compare sustained GPU compute and episodes/hour after warm-up. Around 90% compute is a target, not a measured result:
+CPU scene work or serialized inference can be limiting. If compute is low **and** memory is available, raise
+`--jobs` one at a time. If the admitted count does not rise, check `gpu_plan.json`: revise `LLM_VRAM_MIB` or
+`HABITAT_VRAM_MIB` only from measured peaks on the PC, keeping headroom. If memory is tight, lower `--jobs` first,
+then try `--slots 1 --batch 128`. More than two slots or a batch above 256 needs an explicit `LLM_VRAM_MIB`.
+Use a fresh `--output` for changed settings.
+
+Results go to `runs/{hm3d,mp3d}_v1_val_4090/` by default (`RUNS_ROOT` or `--output` to relocate). Rerun the **same**
+command to resume. See `run.log` for progress, `workstation_4090.json` for the admitted worker count and server
+settings, `gpu_plan.json` for placement, and `campaign_summary.json` for the episode count, `complete`, SR and SPL.
+
+**GT-only validation with detailed records:** preview `mp3d/run_4090.sh --gt-detailed --dry-run`.
+On the dedicated workstation, start a fresh campaign with `mp3d/run_4090.sh --gt-detailed --run`.
+The launcher checks only the VLM port and budgets no detector. The simulator supplies ground-truth boxes and masks;
+these scores are an upper bound under ideal perception, not results under learned perception. A bare `--run`
+on the same output resumes its recorded mode. It does not convert an existing YOLO campaign to GT.
+
+Under `runs/mp3d_v1_val_4090/`, each `<scene>/shard_<n>/episodes.jsonl` holds the full policy report, including
+frontier node probabilities, selected frame names and fallback diagnostics. Each shard's `recordings/` holds
+per-episode steps, trajectories and metrics without video. The sibling `runs/mp3d_v1_val_4090_vlm_answers/`
+stores episode-scoped VLM prompts, image digests and replies outside the scene aggregator. `utilization.csv`
+in the campaign root appends GPU compute, VRAM, host usage and worker counts every 15 seconds. Inspect
+`campaign_heartbeat.jsonl` and the shard console logs for stalled workers; neither a dry run nor a profile
+file is evidence of completed episodes.
+
+## The agent is given no scene geometry
+Since 2026-11-15 nothing of the simulator's scene geometry crosses the agent
+interface. The navmesh is used on THIS side only -- the simulator's own
+physics, episode setup and start validation, the geodesic a score is measured
+by, the harness's kinematics check (`pose_confirmed_on_navmesh`,
+`placed_pose`), the preflight, and the after-the-fact analysis
+(`habitat/stair_connectors.py`, `hm3d/episode_levels.py`). What was removed:
+
+| was | where | now |
+|---|---|---|
+| `policy.target_projector = env.target_projector` in every run script, recorded as `method.target_navmesh_projection` | `hm3d/run.py`, `mp3d/run.py`, `gibson/run.py`, `gibson/run_development.py` | no binding; the policy has no such seam |
+| `HabitatObjNavEnv.target_projector`, `GibsonEnv.target_projector` → `HabitatRGBDSimulator.project_target` (a navmesh `snap_point` of a standing point) | `habitat/env.py`, `gibson/env.py`, `habitat/simulator.py` | deleted; standing points come from `core/.../world_model/standing_floor.py` |
+| `ObjNavEpisode.metadata` = the navmesh's storeys and stair connectors (`HabitatRGBDSimulator.scene_structure`) | `habitat/env.py`, `gibson/env.py` | the episode carries no metadata; the bridge has no `scene_structure` |
+| `multifloor.stair_source: "ground_truth"` (perfect stair detector, centreline traversal, the fallback's up/down rule) | `core/.../multifloor/` | removed; the value raises |
+
+Three things keep it that way: `tests/test_agent_gets_no_scene_geometry.py`
+(no episode built with metadata, nothing of an environment or a simulator
+assigned onto a policy, the projector seam gone under every name, the navmesh
+analysis imported by analysis only), the harness's reset check
+(`objnav_benchmark/env_contract.PRIVILEGED_KEY_PARTS` now refuses `navmesh`,
+`pathfinder`, `stair`, `storey` and `floor` keys beside the goal and geodesic
+ones), and `core/planning/object_search/tests/test_no_privileged_geometry.py`
+on the agent's side. A run recorded before the change is a different method:
+its frozen configuration differs (`standing_points` for
+`target_navmesh_projection`, no `through_unknown`), so `--resume` refuses to
+continue it with this code, as it should.
+
+The simulator's ground-truth semantics under `--perception ground-truth` are a
+separate, declared upper bound on perception and are unchanged.
 ## Layout: one navigation core, one task per dataset
 | Layer | Where | Owns |
 |---|---|---|
-| **Shared navigation core** | `methods/` (RPT*, room-search loop, frontier sweep, exploration fallback, perception with YOLO-World default), `habitat/` (RGB-D bridge, navmesh stair connectors), `evaluation.py`, `provenance.py`, `recording.py`, `visualization.py`, `dashboard.py`, `replay.py` | The algorithm, its settings, and the dataset-neutral execution/recording path. **No dataset loader, episode list, category table, scoring rule or benchmark profile lives here**, and `tests/test_runtime_boundaries.py` fails if a core module imports `gibson/`, `hm3d/` or a label table. |
+| **Shared navigation core** | `methods/` (RPT*, room-search loop, frontier sweep, exploration fallback, perception with YOLO-World default), `habitat/` (RGB-D bridge; the navmesh's storeys and stair connectors for after-the-fact analysis only), `evaluation.py`, `provenance.py`, `recording.py`, `visualization.py`, `dashboard.py`, `replay.py` | The algorithm, its settings, and the dataset-neutral execution/recording path. **No dataset loader, episode list, category table, scoring rule or benchmark profile lives here**, and `tests/test_runtime_boundaries.py` fails if a core module imports `gibson/`, `hm3d/` or a label table. |
 | **GibsonTask** | [`gibson/`](gibson/README.md) | SemExp v1.1 episodes, FMM scoring maps, planar path accounting, sliding, success without STOP, its CLI and campaigns. |
 | **HM3DTask** | [`hm3d/`](hm3d/README.md) | HM3D ObjectNav v1/v2 episodes and scenes, habitat-lab's view-point geodesic metrics, STOP-required success, published-geodesic agreement preflight, its CLI and campaign runner. |
 Both tasks construct the same `RPTSearchPolicy` from the same `RPTSettings`,
@@ -181,12 +307,12 @@ Allensville/2 and Newfields/2 of the 5x3 benchmark STOPped on a kitchen counter
 front read as `bed` from 0.55 m -- its supported points 0.67-0.70 m above the
 agent's base where every real bed of the recording measured 0.11-0.52 m, inside
 a room the map had made a STRONG kitchen from its refrigerator and oven -- after
-two frames from one spot. A candidate is **suspect** when its footprint lies in
-a room whose strong type is one the target is not searched for in
-(`room_priors.IMPLAUSIBLE_ROOMS`, `room:kitchen`) or when its measured centroid
-height contradicts its class (`CLASS_HEIGHT_BANDS`, calibrated on the Allensville
-recordings: a bed's or a toilet's surface under 0.60 m above the base,
-`height:0.69`). A suspect box counts `context_penalty` (0.70) of its confidence
+two frames from one spot. A candidate is **suspect** when its measured centroid
+height contradicts its class (`CLASS_HEIGHT_BANDS`, a hand-written per-class table
+calibrated on the Allensville recordings: a bed's or a toilet's surface under
+0.60 m above the base, `height:0.69`). Until 2026-11-15 a candidate standing in a
+room whose strong type a second hand-written table excluded for the target
+(`room:kitchen`) was suspect too; that table went with `room_priors.py`. A suspect box counts `context_penalty` (0.70) of its confidence
 toward the start threshold (0.60 x 0.70 is no takeover; 0.75 is), and its lock
 needs `context_confirmation_frames` (4) consecutive frames from at least two
 viewpoints `context_baseline_m` (0.30 m) apart -- a turn in place is not a
@@ -239,8 +365,11 @@ map keeps voting on the frames the takeover sees, so the map release can fire,
 while the legacy target evidence stands down.
 
 The closing sub-policy reuses coherent RGB-D backprojection with the actual camera
-pitch. It samples standoff footpoints around the observed target, projects them
-onto Habitat's local NavMesh when bound, and uses existing collision-qualified
+pitch. It samples standoff footpoints around the observed target, moves each to
+the nearest floor the agent can stand on by its own map (since 2026-11-15,
+`world_model/standing_floor.py`: a cell observed free, with the body's clearance
+of observed free floor around it, reachable through such cells; until then they
+were projected onto Habitat's local NavMesh), and uses existing collision-qualified
 observed-grid A* to approach. **The selected 3D footpoint and route persist through
 occlusion**: missing detections neither cancel the path nor invoke a scan. Fresh
 associated observations refine the stored target with a 50/50 update; an XY shift
@@ -248,7 +377,7 @@ over `refine_distance_m` (0.15 m) since the goal was selected triggers a refinem
 -- and a refinement **keeps the standoff goal when it still ends inside
 `terminal_distance_m` of the refined memory** (since 2026-10-11, `TargetApproachPath.kept`;
 `goal_kept` in the diagnostics): re-selecting a bearing-relative ring about the new
-position is a different set of points, each needing a navmesh projection and a path,
+position is a different set of points, each needing floor to stand on and a path,
 and Collierville/000194 traded a reachable goal for a ring with none and released the
 real television as "no safe path from here" the moment the along-ray association made
 its memory 0.11 m more accurate. A kept goal that a slow drift carries past the terminal
@@ -274,11 +403,12 @@ are spent or a step is blocked (the cabinet), the agent stands as close as the f
 allows and STOPs -- the release that followed before gave up a target in plain view.
 Collision, blockage and
 progress validation remain active; persistence is not permission to cross obstacles.
-Remote or other-floor snaps and unreachable paths
-are rejected. The optional simulator callback contains no target annotations,
-success flag or evaluator DTG; NavMesh geometry is nevertheless privileged and
-is declared in the frozen configuration. Non-Habitat callers use observed-grid A*
-without NavMesh projection, explicitly reported as such.
+A standing point with no standing floor within `standing_snap_m` (0.5 m), or
+none the map joins to the agent, is dropped. No simulator geometry is consulted
+on any benchmark: until 2026-11-15 an optional simulator callback projected the
+footpoints onto the NavMesh -- no target annotation, success flag or evaluator
+DTG in it, but privileged geometry all the same, and it is gone (see "The agent
+is given no scene geometry").
 
 A* owns heading during transit, including doorway/corner turns that put the target
 outside the FOV. Bbox yaw servoing is confined to terminal inspection so it cannot
@@ -375,46 +505,86 @@ confirmed as a bed from two; this runtime's map never merges classes since
 false` restores the historical recordable method error (**not**
 `ObjNavInternalError`: the harness finalizes failed metrics; its forced STOP is
 not a successful policy STOP and appears as `termination=agent_error`).
-**The STOP overshoot** (since 2026-10-14; `stop_overshoot_steps` 1,
-`stop_overshoot_max_steps` 2, `stop_overshoot_within_m` 0.90,
-`stop_overshoot_min_range_m` 0.45, `stop_overshoot_max_actions` 5;
-`TargetClosing._terminal`). Every terminal reading is biased short of the
-object's footprint -- the near edge of a box with floor in it, a centroid fused
-from the near surfaces -- and the evaluator measures to the footprint:
-Markleeville/000188 STOPped on a 0.84 m near edge 1.27 m from the toilet (DTG
-0.27, SR 0). Reading a small object's range from the fused memory instead was
-tried and flipped CLOSE and INSPECT on alternate frames for 25 actions (see
-`_fresh_measured`), so the remedy is after the decision, not in it: once a STOP
-is decided, on whichever of the seven paths of `_inspect`, the closing walks
-one more MOVE_FORWARD toward the 3-D memory -- and a second only while, after
-the first, the memory still stands farther than 0.90 m from the agent -- and
-STOPs then (phase `ADVANCE`). No frame is consulted meanwhile -- `observe`
-short-circuits, the memory stands, nothing is re-verified -- and the STOP
-follows whatever the detector shows. The memory, not the near edge, judges
-the second step: the memory is about the footprint's near face (000188: 1.25
-m where the footprint's disc began at 1.27), so a memory inside 0.90 m is a
-tenth inside the evaluator's radius, while the near edge is what decided the
-STOP and in 000188 undercut the memory by 0.41 m where the eight STOPs that
-succeeded agreed with it within 0.14. A step is taken only while the memory would still stand
-0.45 m beyond the agent after it and the deciding frame's near edge (when it
-measured one) at least the body radius; the agent must face within a quarter
-turn of the memory, and beyond one turn of it the converter turns toward the
-memory first (turns cost no path); a step the converter reports blocked ends
-the stage at once (`note_blocked`, from the policy's `notify_blocked`;
-`note_action` counts the steps), and the action bound ends it without the
-hooks. `stop_overshoot` in the command info and the diagnostics says how it
-ended; `overshoot_commands` counts the steps asked for. Verified in turn on
-the same ten episodes (round i, `…143259Z`: SR 0.80 / SPL 0.366): two steps
-always (`…155701Z`) SR 0.90 / SPL 0.450, Markleeville/000188 from DTG 0.27 to
-SPL 1.0 but every other STOP 0.01-0.07 SPL dearer; one step always
-(`…162832Z`) SR 0.80 / SPL 0.357, 000188 STOPped 3 cm outside the disc. On
-those nine deciding frames the rule above takes the second step twice (000188
-and Collierville/000023, memories at 1.25 and 1.19 m) and nowhere else --
-verified in `…170224Z`: SR 0.90 / SPL 0.456 / DTG 0.59 m, the best of the
-four.
-`stop_overshoot_max_steps` 0 restores the STOP on the deciding frame, which is
-how the shared test fixture runs the decision tests; 1 is one step and never
-a second.
+**The STOP is taken inside the benchmark's own success zone** (since
+2026-11-16). The closing DECIDES to stop on its own evidence -- a fresh,
+complete box of the target inside the terminal range (1.05 m) -- and how near
+the target it must then STAND is a criterion of its own, because it is not
+the method's to choose: a benchmark defines a success zone round each goal,
+and two benchmarks that both say "within 1 m" do not mean the same thing.
+So the criterion is two settings an adapter states from its benchmark's
+published definition, `target_closing.stop_within_m` and `stop_measure`
+(`core/.../closing/stop_criterion.py`):
+
+| benchmark | its success zone, as published | `stop_measure` | `stop_within_m` |
+|---|---|---|---|
+| HM3D v1, v2 (`hm3d/protocol.py`) | view points on a 0.09 m (v2: 0.085 m) grid out to 1.0 m from the object's box **in the horizontal plane**, whatever its height; a STOP within 0.1 m of one | `planar` | 0.9 |
+| MP3D v1 (`mp3d/protocol.py`) | the same grid, out to 1.0 m from the box **in 3-D from the floor**: the reach in the plane shrinks as the object is raised (1.00 m on the floor, 0.74 m with the underside 0.6-0.9 m up) | `euclidean` | 0.9 |
+| Gibson (`gibson/run.py`) | SemExp's: inside the goal footprint dilated by 1.0 m on the 5 cm map, in the plane; STOP not required | `planar` | 0.9 |
+
+`habitat/goal_zone.py` has the generator both Habitat datasets were made
+with, the measurement that tells them apart (every validation goal's view
+points against the object's box: HM3D's metre is horizontal, MP3D's is 3-D
+from the floor), how VLFM, ASCENT and ApexNav stop (all three by a planar
+range, on both datasets), and why the STOP is taken a decimetre inside the
+zone's edge (no place is farther than 0.064 m from a candidate of the grid,
+so one inside the zone is within the 0.1 m success distance of any STOP at
+0.9 m; 0.9 m is also VLFM's number). The planar range is to the target's
+nearest measured point; the Euclidean one lifts it by the height of the
+target's lowest measured point above the floor under the agent, as the two
+legs of a triangle (an underside under 0.30 m is an object on the floor).
+
+Once the STOP is decided and the range reads beyond the distance, the closing
+walks straight on toward the target (phase `ADVANCE`) and STOPs when the range
+is within it. No frame is consulted meanwhile: under a raised target the box
+leaves the top of the frame, before a low one it drops under it, and a frame
+that lost the box is not evidence against a target just verified. The walk
+also ends, and the STOP is taken where it ends, at a refused step; after four
+steps or seven actions; when another step would leave the memory under 0.30 m
+or the measured near edge inside the body radius (a target whose underside is
+raised by the stop distance or more is within it of no place on the floor,
+and is stood under that closely: `stop_approach_shortfalls`); when the
+memory stands more than a quarter turn off; or on the last action the
+episode's budget holds, so that a decided STOP is always called. The record carries
+`stop_decision` (what both measures read on the deciding frame),
+`stop_approach` (where the walk ended and what the range read there) and the
+counters `stop_approaches`, `stop_approach_steps`, `stop_approach_shortfalls`.
+The method's own default is `stop_within_m: 0` -- STOP on the deciding
+frame -- for a deployment with no such definition; the entry points set the
+criterion below `--policy-config`, so `{"target_closing": {"stop_within_m":
+0}}` is the arm without it.
+
+What reaches the method is one distance and one word per dataset, the same
+for every episode and every object. What does not: the position of any view
+point or goal, any distance to them, anything of an episode. That line is
+the difference from what stood here before. From 2026-10-14 the closing took
+one or two steps after every decided STOP (the *STOP overshoot*) because
+Gibson's evaluator measures to the footprint; the Habitat entry point
+switched it off under a view-point evaluator (2026-11-05) and a variant for
+RAISED targets came back (2026-11-10, up to three steps), sized on the
+distance of MP3D's validation view points from a raised object -- rules
+switched by which evaluator scores a run and fitted on recorded STOPs. They
+were removed on the morning of 2026-11-16, at a measured cost of eight
+successes in 180 MP3D episodes (every one a STOP with the target in view, a
+few decimetres outside the zone), and replaced the same day by the definition
+itself. The *frontal standoff* of raised planar targets (`frontal_standoff`,
+`perception/face_normal.py`), removed with them, is not restored: the
+standoff ring starts from the agent's own bearing to the target. A policy
+config that still names one of the removed settings is refused (`TypeError`).
+**Measured** on the 180-episode single-storey MP3D check (ground-truth
+perception, a stand-in LLM, CPU rendering; CHANGELOG of 2026-11-16): STOP on
+the deciding frame SR 74.4 % / SPL 0.332; the rules this replaced 78.9 % /
+0.346; MP3D's criterion (`euclidean`, 0.9 m) **82.2 % / 0.354** -- 14 won and
+none lost against the first, 6 won and none lost against the second, failed
+STOPs 24 -> 10. Taken apart: the walk alone, to the planar metre the method
+already had, is 77.8 % / 0.341 (6 won, none lost: STOPs a few centimetres
+outside the metre); the definition's radius and measure add 8 more and lose
+none -- 5 by stopping a decimetre inside the zone (`planar` 0.9 m, VLFM's
+rule: 80.6 % / 0.350) and 3 by MP3D's Euclidean measure, three pictures whose
+planar range already read inside 0.9 m while their 3-D distance from the
+floor did not. The walk acted in 116 of the 158 episodes
+that decided a STOP, for 155 forward steps in all (about one action an
+episode); on the episodes that succeed either way it costs 0.012 of SPL.
+**HM3D and Gibson have not been measured with it.**
 **A locked target with no safe path** (since 2026-10-05). Hanson/000002 spawned
 beside a bed with the potted plant in view 4.4 m away and spent 159 actions
 turning on "no safe target path": the floor under the camera's blind radius
@@ -455,19 +625,44 @@ within `boxed_in_radius_m` (1.0 m) of it, so the search -- which can walk --
 carries on and the same plant is locked again from somewhere a path exists.
 `footing_sweep: false` drops the sweep alone (a protocol without LOOK
 actions never has it); the release after the bound stands either way.
-**Before any of that, the ring is planned through the unknown** (since
-2026-10-14, `through_unknown`, `through_unknown_cost` 8): the floor between a
-corridor and the toilet seen through its doorway is routinely unknown -- a
-level camera sees the floor from 1.4 m out -- and Collierville/000023
-(action 375) released a lock on a toilet in plain view at 2.8 m as boxed in,
-then refused its 0.82-0.88 re-sightings from the spot. When no route to the
-standoff ring exists on the known floor, the same ring is planned with unknown
-cells passable at eight times the cost of open floor (the policy's
-`optimistic_planner`, the strict planner's twin); the committed route is
-re-checked against the map as it fills in like any other, an obstruction
-re-plans, a bump marks the cell. `through_unknown_routes` counts them and the
-command carries `through_unknown: true`; the footing sweep and the boxed-in
-release are what happens when even that finds nothing.
+**Floor not yet seen is looked at, not walked through** (since 2026-11-15).
+The floor between a corridor and the toilet seen through its doorway is
+routinely unknown -- a level camera sees the floor from 1.4 m out -- and
+Collierville/000023 (action 375) released a lock on a toilet in plain view at
+2.8 m as boxed in, then refused its 0.82-0.88 re-sightings from the spot. From
+2026-10-14 the ring was then planned THROUGH the unknown, at eight times the
+cost of open floor (`through_unknown`, the policy's `optimistic_planner`).
+That is gone with the navmesh projection: an unknown cell is never a standing
+point, never part of its clearance and never on a route to it. What answers
+the case instead, in order, when no standoff has a route: the walk to the
+observed floor nearest the target, while it brings the agent
+`nearest_progress_m` closer (`nearest_routes`); the footing sweep above; then
+a standoff that was set aside -- one a detour long, or, while floor in front
+of the target is unobserved, one beside it, behind it or out of the map's
+sight of it (`standoff_detours`, `far_side_standoffs`); and the boxed-in
+release when even that finds nothing. The ring is tried again on every action
+as the floor between fills in. The standing floor is ONE floor -- observed
+free, the body's own 0.18 m disc observed free, joined to the agent -- and two
+planners are asked of it: the default planner of the cells that keep its
+0.25 m standoff from every observed obstacle and, only when it finds no route,
+the retry planner of the cells the body radius (0.18 m) from every
+observed obstacle (`target_closing.standing_retry_clearance_m`, a planner of
+the closing's own since 2026-11-16 -- `None`, the default, is the body
+radius; until then the fallback's squeeze planner did this; unknown cells
+cast no standoff; `TargetClosing.standing_planners`). **The value was chosen
+on a measurement.** On the 0.1 m grid the body radius lets the nearest
+obstacle cell stand 0.200 m from the agent's cell, and 0.20 m pushes it to
+0.224 m. On the 180-episode single-storey check, the two differing in this
+number alone, 0.18 m gave SR 73.3 % and SPL 0.325 and 0.20 m gave 71.1 % and
+0.322 (2 won, 6 lost; not significant): the stricter rung reached fewer
+standing points (92 -> 52), gave a target up for want of a route more often
+(29 -> 49) and was refused fewer forward steps (6.79 -> 5.92 an episode). The
+better SR and SPL decided it; the refused steps are the price, and
+`{"target_closing": {"standing_retry_clearance_m": 0.20}}` is the other rung.
+`retry_standoffs` (`squeezed_standoffs` in rows recorded before) counts the
+standoffs the second planner took because the default planner had no route
+to a cell it can stop at, `standoffs_revoked`
+the ones given up because the map stopped showing them as standing floor.
 All thresholds are configurable under `RPTSettings.target_closing`; the phase,
 persistent lock, visibility, target xyz, projected goal, refinements, occluded path
 steps, bbox, failures, release counts (`releases`, `inspection_releases`,
@@ -499,7 +694,17 @@ turned at for twenty-four actions:
   consecutive chain across the frame, is faced, and once faced is stepped
   toward (`verify_step="towards the glimpsed candidate"`); the step does not
   run the verify clock, for at most `max_verify_approach_steps` (24) steps
-  per candidate (`glimpse_steps`, `verify_pauses`).
+  per candidate (`glimpse_steps`, `verify_pauses`). **Known and open: a
+  step the simulator refuses does not end it.** A refused step changes
+  neither the pose nor the frame, so the same step is asked again for the
+  whole of that allowance -- 36 to 70 blind steps in five of the 180 episodes
+  of the single-storey MP3D check (three of them with the navmesh still in
+  the closing). A fix that ended the stepping at the first refusal was
+  measured alone on 2026-11-16 (blind steps 314 -> 46, refused forward steps
+  7.87 -> 6.79 an episode, exactly the five episodes changed: three still
+  succeeded, two that had succeeded after their refused steps ran to the step
+  limit) and withdrawn the same day, to be handled on its own:
+  `LESSONS.md` has the cause.
 - **The inspection steps when the range is a step out, and does not oscillate.**
   Wiconisco/000193 (actions 476-499): the near edge at 1.0505 m against the
   1.05 m limit, the box 16-17 degrees off the centre on alternating sides --
@@ -761,6 +966,13 @@ tasks/planning/objnav_benchmark_runtime/   THIS TREE: the adapters and the opera
     mp3d/              the next Habitat dataset, on its own branch (feat/objnav-habitat-mp3d-*); same shape as hm3d/
     recording.py, visualization.py, floor_panels.py, search_panel.py, dashboard.py   the step log, the map journal, video, HUD, live page
     review_recording.py   read a recording by step from the log (summary, timeline, step N, map N, events)
+    room_extent_replay.py   replay a recording's maps and poses through the room extents, offline (sizes, coverage, the FINAL promise)
+    frontier_view_replay.py   replay a recording and its frame log through the frontier-view selector, offline: which past
+                       frames each frontier node would be shown with (frontier_view_frames.py finds the frames,
+                       frontier_view_hindsight.py and frontier_view_metrics.py measure, frontier_view_sheets.py draws)
+    frontier_partition_survey.py   what each frontier partition asks about on recorded maps and routes, offline
+                       (check_frontier_partition_sources.py holds the published rules to their authors' code,
+                       check_local_frontier_partitions.py the local ones to their pinned membership)
     tests/             the method's regression rig (fake services, the benchmark camera, synthetic maps) and the adapter tests
 ```
 
@@ -793,8 +1005,9 @@ the label tables, never the method:
    names per instance, overrides `_annotations()` (`mp3d/env.py` is 40 lines).
    Its dataset must offer `semantic_scene_dataset_config()` beside the episode
    readers. `habitat/simulator.py` is reused as is -- frames, pose, depth
-   clips, collisions, `scene_structure()` and `semantic_boxes()` are already
-   in the public frame.
+   clips, collisions and `semantic_boxes()` are already in the public frame.
+   The adapter attaches no metadata to an episode and exposes nothing of the
+   navmesh to a policy (`tests/test_agent_gets_no_scene_geometry.py`).
 4. **Label table.** `core/planning/objnav/labels/datasets/<dataset>.py`, a
    `TableLabelMapper` registered in `labels/registry.py`: the dataset's goal
    names, the detector prompts in a fixed order, and the labels that count.
@@ -807,9 +1020,13 @@ the label tables, never the method:
    A Habitat dataset's `run.py` keeps only its `parser`, `prepare` and
    `ground_truth_issues`; its `main` is `habitat/entrypoint.py::run_main` with
    those handed in, and the method's defaults below `--policy-config` are the
-   shared `method_defaults(protocol)` -- the body, and under a view-point
-   evaluator the planar STOP overshoot off -- so no entrypoint tells the one
-   algorithm something another does not. Its campaign reuses `scene_pool.py`,
+   shared `method_defaults(protocol)` -- the body's height and radius, and
+   the dataset's published success zone as a STOP criterion
+   (`protocol.goal_zone`, `habitat/goal_zone.py`; a new dataset adapter
+   states its own zone and says how it was established) -- so no entrypoint
+   tells the one algorithm something another does not, and none hands it a
+   view point, a goal or a score.
+   Its campaign reuses `scene_pool.py`,
    `smoke_plan.py` and `campaign_common.py` from this directory.
 6. **Launcher.** A `run_benchmark.sh` that sources `benchmark_services.sh` for
    the services (`objnav_services_defaults` before its command line,
@@ -845,7 +1062,6 @@ and a pose, and answers in world coordinates.
 | `rooms/scene_graph.py` | Observed rooms and doors, the room label image, the nodes handed to the oracle |
 | `rooms/room_scans.py` | The scan ledger: where every completed look-around stood, on every floor; a room is finished when a scan stood in it or saw more than half of it through observed free space, or -- with no live frontier left -- when the camera looked into it or walked it through (`seen_through`), or when it is a doorless fragment under 3 m2 -- sticky, id-independent |
 | `rooms/room_vantage.py` | Where to stand in a room to see it: the reachable interior cell of greatest clearance (distance transform of the room mask) |
-| `rooms/stair_nodes.py` | Staircases as nodes of the loop's RPT* instance: ids above every room pid, the facts the oracle values them by, the climb as a leaf charged on every arc |
 | `rooms/opening_nodes.py` | Doorways and gaps at the edge of the mapped floor -- a room's exits, its attributes to the oracle and its visit's to walk (`room_exits`); the peek that visits a target landmark, and the exits as nodes under the deprecated `exits_as_nodes` |
 | `rooms/house_context.py`, `rooms/oracle_retry.py` | The HOUSE line of the oracle's prompt; one bounded schema repair around its scoring |
 | `rooms/floor_context.py`, `rooms/discovery.py` | Per-storey policy state with shared ledgers; episode start, semantic interrupts and the resumption of a local task |
@@ -859,9 +1075,8 @@ and a pose, and answers in world coordinates.
 | `exploration/path_glances.py`, `exploration/doorway_peek.py`, `exploration/doorway_candidates.py` | Informative glances along a route; the one-shot doorway inspection and its candidates |
 | `exploration/exploration_metrics.py` | Observed-area proxy, actions, revisits, stagnation and latency |
 | `multifloor/spawn_floor_guard.py` | Spawn-floor confinement under the default `allow_stair_traversal: false`: every seen staircase footprint and every cell observed more than `multifloor.floor_match_m` below the storey plane written occupied, and `_navigate` refusing a goal on those cells or on a storey further than `floor_plane_bound_m` (0.5 m) from the spawn height; never the cells the agent stands on or has stood on (`walked_exemption`); a spawn storey never walked level is provisional, and the first storey the agent settles on from it becomes the spawn plane (`rebase`, since 2026-10-26); inert when traversal is allowed |
-| `multifloor/multifloor_policy.py` | The building coordinator: portals per floor, the approach and climb of the staircase the loop's order chose, arrival bookkeeping, both stair sources; in ground-truth mode it decides nothing by a clock. With traversal forbidden, a height departure the atlas reports (a flight walked down by a committed route, three treads before the atlas calls it one) is walked back up the storey trail (`_retreat_to_storey`, `retreat_started` / `retreat_ended` events, bounded by `multifloor.retreat_actions`) -- until 2026-10-25 it was an `AttributeError` on every remaining action of the episode |
+| `multifloor/multifloor_policy.py` | The building coordinator: the flights the robot's depth measured as portals per floor, the approach and climb of a chosen staircase, arrival bookkeeping. With traversal allowed a floor change is decided by the `floor_search_actions` allowance and RPT* over the seen portals (`_select`); the loop's stair nodes had no stair source from 2026-11-15, when the `ground_truth` one was removed, and were deleted on 2026-11-16 with the coordinator's `commit`, `portal_by_id` and `way_back_held` (until the multi-storey work). With traversal forbidden, a height departure the atlas reports (a flight walked down by a committed route, three treads before the atlas calls it one) is walked back up the storey trail (`_retreat_to_storey`, `retreat_started` / `retreat_ended` events, bounded by `multifloor.retreat_actions`) -- until 2026-10-25 it was an `AttributeError` on every remaining action of the episode |
 | `multifloor/floor_departure.py` | The optional (`doorway_peek.gate_floor_departure`, off by default) room-peek coverage gate before a floor choice, with its approach revalidation, movement guard and safe recovery from accidental early stair entry |
-| `multifloor/stair_ground_truth.py`, `multifloor/floor_decision.py`, `multifloor/ground_truth_traversal.py`, `multifloor/stair_sightings.py` | Ground-truth stairs (the `stair_source: "ground_truth"` ablation): the navmesh connectors as the policy reads them, the fallback rule's up/down choice, the committed polyline traversal, the perfect stair detector |
 | `world_model/stair_terrain.py`, `world_model/stair_grid.py`, `multifloor/stair_traversal.py` | Observed stairs (the default since 2026-10-21): measured support surfaces, step-connected candidate paths rising `stair_min_rise_m` in a flight's profile (`stair_profile`: `stair_min_risers` risers of `stair_riser_min_m`-`max_step_m`, treads at most `stair_max_tread_m`) -- the portals the capsule masks under the benchmark's confinement -- and, with traversal allowed, native-heading safety checks and the committed transition lifecycle |
 | `falcon/policy.py`, `falcon/regions.py` | Bounded hierarchy and persistent local region history |
 | `falcon/motion.py`, `falcon/routes.py`, `route_memory.py` | Safe motion and interruption-aware committed routes |
@@ -883,7 +1098,7 @@ action converter serialises the LOOK before the body action):
 | `objects/support_surface.py` | Whether a box of another class is the surface the target stands on: exact class membership and strict geometry under the memory's footprint |
 | `objects/landmarks.py` | The landmark map: per-class association (a tight dedupe radius or footprint-disc IoU; classes never merge), confirmation by observation count; the class vote of 2026-10-04 kept behind `class_votes=True` |
 | `tracking/target_memory_3d.py` | The closing's 3-D memory: the fused, precision-weighted XYZ centroid (near frames dominate), its standard error and spread, the fixed association anchor |
-| `topology/room_priors.py`, `topology/revisable_room_labels.py` | Where a target cannot be (exclusions, not permissions; `unknown` never excluded); one-object (weak) and two-class (strong) room labels revised the action a new kind of object lands |
+| `topology/revisable_room_labels.py` | One-object (weak) and two-class (strong) room labels revised the action a new kind of object lands. (`topology/room_priors.py`, the hand-written tables of where a target can and cannot be, was deleted on 2026-11-15.) |
 | `topology/search_node_oracle.py` | The node oracle: one call per loop point, to the LLM client's REASONING model, over every room still a node and every staircase -- P(going there next finds the target) per node plus "elsewhere" |
 
 **The adapters and the operator tooling** (this tree):
@@ -897,14 +1112,23 @@ action converter serialises the LOOK before the body action):
 | `habitat/simulator.py` | Synchronous registered RGB-D, native extrinsic checks and ENU pose, the semantic sensor and the annotations' boxes (`semantic_boxes_enu`); any Habitat dataset |
 | `habitat/env.py` | `HabitatObjNavEnv`: the habitat-lab ObjectNav episode, measurement, start validation, navmesh provenance and oracle hand-off every dataset adapter subclasses (`hm3d/env.py`, `mp3d/env.py` add their name and annotation naming) |
 | `habitat/geodesic.py` | habitat-lab's `DistanceToGoal` to the goal view points, reproduced against habitat-sim's pathfinder; the one quantity SR, SPL, SoftSPL and DTG are built from |
+| `habitat/goal_zone.py` | `GoalZone` (where a dataset's generator put a goal's view points: distance, measure, grid) and `stop_criterion(zone, success_distance_m)`, the method's STOP criterion derived from it; its notes hold the generator, the measurement of HM3D and MP3D and how VLFM, ASCENT and ApexNav stop |
 | `habitat/entrypoint.py` | What every Habitat `run.py` shares: `method_defaults(protocol)`, `run_main`, the geodesic preflight check, the oracle liveness gate, the runtime record, the GPU gate, the live hooks |
-| `habitat/stair_connectors.py` | Storeys and stair connectors read once per scene from the navmesh, attached to the episode metadata |
+| `habitat/stair_connectors.py` | Storeys and stair connectors read from a scene's navmesh, for ANALYSIS only (`hm3d/episode_levels.py`: which storey a goal is on). Ground truth: never attached to an episode, never handed to a policy |
 | `scene_pool.py`, `smoke_plan.py`, `campaign_common.py` | The scene process pool with its stall watchdog and `--jobs max`, the category-balanced smoke cover, and the child-argument and episode-plan rules every dataset's campaign shares |
 | `gibson/protocol.py`, `gibson/dataset.py`, `gibson/distance.py`, `gibson/env.py` | The SemExp v1.1 protocol, the published episodes and evaluator maps, the FMM scorer, the `ObjNavEnv` |
 | `gibson/run.py`, `gibson/frozen_eval.py`, `gibson/run_development.py` | Protocol execution and frozen source/model/data checks |
 | `gibson/gpu_plan.py` | Who gets the one GPU -- LLM, then YOLO-World, then Habitat -- from the free VRAM and explicit footprints; the rest on the CPU; the plan recorded in every run |
 | `recording.py`, `floor_panels.py`, `search_panel.py`, `visualization.py` | Exact commands/poses, persistent UNKNOWN panels with the rooms and visit order drawn on the active floor, the search column, grids and video; `floor_panels.py` also keeps the per-action **map journal** (`map_journal.npz`) |
 | `review_recording.py` | The log-side review of a recording: `summary`, `timeline`, `step N` (everything the log holds about one action, and the map of that action by sector round the agent), `map N` (the map of that action as text), `events`. A review pointed at a step reads this, never a video frame |
+| `room_extent_replay.py` | A recording replayed offline through the room extents (`core/mapping/topology/room_extent.py`, since 2026-11-16): the journal's maps and partitions action by action, the per-cell observed record rebuilt from the recorded poses with the benchmark camera, `room_extents()` on each. It reads the recording's own map and poses and nothing else -- no simulator, no dataset. Its checks say whether the observed floor was conserved across the partition's changes and classify every growth after a FINAL reading as a merge, a moved cut, a fragment or a BREACH -- a room that grew through a side the reading had called located (`--json` keeps the records) |
+| `frontier_view_replay.py` | A recording and its frame log replayed offline through the frontier-view selector (`core/planning/object_search/frontier_views`, since 2026-11-22), with no simulator, policy or model: the frontier inventory rebuilt on the journal's map of every action by the method's own code (`RPTSettings.planner_params`, `accessible_frontiers`) and compared with the one the recording lists; its clusters as frontier nodes with sticky ids; for every node the one to three frames that show it; the score-once rule. Three variants over the same nodes -- the selector as configured, its strict reading (only a frame that looks past the boundary), and the action's own frame alone (no frame log). See "Which frames show a frontier" below |
+| `frontier_view_frames.py` | The frames a replay chooses from: the run's frame log, checked pose by pose against the recording before it is believed, or -- without one -- a frame per recorded action at its recorded pose |
+| `frontier_view_hindsight.py` | What a selection could not know when it was made: how much of the space behind a node that the episode mapped LATER the chosen frames had a clear line to (and any frame logged so far, which no selector can beat), and what the node's views were on the last action it existed |
+| `frontier_view_metrics.py` | The replay as numbers per variant, per episode and pooled (values pooled before any median): nodes scored, when, the would-be model calls, node-actions with a score in hand, the reasons of the nodes never scored |
+| `frontier_view_sheets.py` | The replay as pictures: one sheet per scoring -- the map of the action with the node and the space mapped later behind it, and the chosen frames with the node's window and height band drawn in -- and one per long-lived node never scored, with the frames that faced it |
+| `frontier_partition_survey.py` | Any set of frontier partitions (`frontier_lifecycle.partition`) on the same recorded actions, offline (since 2026-12-08). **On the map of a decision**: how many questions it holds, the share of the reachable frontier asked about and where the rest went (left out by the rule, or dropped by the inventory with or without a member the planner reaches), how far a cell lies from the standing cell that stands for it, how wide a cluster is against a view (3 m) and a visit (5 m), whether it looks one way, whether another cluster looks into the same unknown, and what the rule costs. **Along the route**, through `frontier_view_replay`'s anchored registry and score-once ledger: node ids and model calls per 100 actions, calls on nodes gone two actions later, and calls that showed the model a box it had already been shown in the same picture. The baseline is measured on its nodes, every other rule on its clusters. The route is the recorded policy's: design evidence, not a navigation comparison. `--sample <campaign root> --per-scene N` names a sample by a rule |
+| `check_local_frontier_partitions.py` | Whether `opening_visit`, `opening_view` and `body_visit` draw, under the interpreter that runs it, the membership they were surveyed with: a pinned digest of every group on 120 seeded maps. NumPy and SciPy only; run it under the worker's interpreter before a campaign |
 | `gibson/run.py`, `hm3d/run.py`, their `frozen_eval.py`, `run_development.py` | Per-task protocol execution and frozen source/model/data checks |
 | `tests/trace_room_search_loop.py` | Development probe: the loop on the production map size with fake services and the real action converter on a point agent; not a test |
 
@@ -1211,20 +1435,29 @@ refresh.
    `lingered_steps` (20) actions or more with at most one significant
    frontier left -- keeps `lingered_discount` (0.2) of the oracle's number
    in place of `entered_discount` (0.5): as good as scanned, whatever the
-   model writes (the prompt now says so too: "searched 20 s or longer with
-   frontier 0 or 1 is as good as scanned: 0-5"). The
-   three arithmetic floors below (`unexplored_floor`, `unexplored_elsewhere`,
-   `home_floor`) and the hard type exclusion (`type_prior`) are **off by
-   default** -- they were the 3B era's defaults, and the model is given the
-   facts they encoded instead; each stays a knob. The storey/stairs
-   reasoning of the multi-storey development protocol is a supplement to
-   the prompt shown only when a staircase is a node. With nothing to offer
+   model writes. These discounts, and the boost and floor of a never-entered
+   room (`unvisited_boost` 1.5, `unvisited_floor` 0.15), are the CODE's
+   rules: the hand-set adjustment between the model's probability and
+   RPT*. Since 2026-11-17 the prompt tells the model, in words and without
+   a number, what they act on -- that floor mapped and actions spent in a
+   room without the target count against it, and that a room never entered
+   has not been searched -- so a searched room can now be lowered twice,
+   by the model and by these discounts; neither was changed for it (the
+   measurement: `core/mapping/topology/README.md`). The
+   arithmetic floor below (`unexplored_floor`)
+   is **off by default** -- it was the 3B era's default; it stays a knob. (Two
+   more floors and the hard type exclusion are gone: `home_floor` and
+   `type_prior` on 2026-11-15 with the hand-written tables they read,
+   `room_priors.py`; `unexplored_elsewhere` on 2026-11-16 with the
+   multi-storey supplement whose `home_here` verdict it read.) With nothing to offer
    -- the spawn room finished by the warm-up, no doorway seen yet -- the
    reasoning model is not spent (`oracle_calls_skipped`); the fallback
    carries the search until a node appears.
-   `tests/probe_node_oracle.py` runs five single-storey scenarios against
-   the live model and checks the judgement (all five pass on
-   `qwen2.5:14b-instruct`, ~30 s per call on a 32-thread CPU).
+   `tests/probe_node_oracle.py` asks a live model the scenarios of
+   `tests/probe_node_oracle_scenarios.py` (nineteen partial maps in two
+   sets, each with one ordinal claim that is never shown to the model) and
+   reports which claims its numbers honour; the figures recorded so far
+   are in `core/mapping/topology/README.md`.
 
    **What the geometry adds to the model's numbers (since 2026-10-13).**
    The oracle's probability is scaled before the supervisor filters on it
@@ -1249,8 +1482,11 @@ refresh.
    it writes. **Two more factors since 2026-10-21** (the user's
    recalibration for the unvisited): a room the agent has NEVER stood in,
    not finished from outside, is raised by `unvisited_boost` (1.5x) and
-   read at no less than `unvisited_floor` (0.15) when the model gave it
-   anything -- the models read `frontier=0` or `1` on a never-entered room
+   read at no less than `unvisited_floor` (0.15) -- since 2026-11-17 also
+   when the model put it at 0: the oracle never hands a never-entered room
+   on at zero (`search_node_oracle.keep_unentered` reads it at 1 %, as a
+   node the model left out), so the floor's `prob > 0` is always met; an
+   ENTERED room's zero stands and keeps it out of the order -- the models read `frontier=0` or `1` on a never-entered room
    as little to find, when the count measures the map and not the room,
    and one boundary cleared opens the whole of it (the prompt now says
    "never lower a never-entered room for a low frontier count"); and the
@@ -1264,52 +1500,27 @@ refresh.
    **What is not a node (the first pass).** At every loop point the loop
    withholds finished rooms from the solver and the transit until the
    storey is covered, and records why (`excluded` in the events,
-   estimates and HUD); with `LoopSettings.type_prior` switched on it also
-   withholds a room whose identified type **cannot hold the target**
-   (`core/mapping/topology/room_priors.py`: a sofa is not
-   searched for in a bedroom, a bathroom or a kitchen; a toilet not in a
-   bedroom; the table is exclusions, not permissions, so a hallway stays
-   searchable and `unknown` is never excluded). Since 2026-10-05 the type
-   rule has three guards (`room_priors.ruled_out`): it applies to a
-   **strong** label only (two or more kinds of object agree -- a weak
-   label is a guess the oracle sees as `type=bedroom?` and values itself,
-   `weak_type_kept` events); never when an object of the target's own
-   class has been confirmed in the room; and never when a **home object**
-   of the target stands in it (`HOME_OBJECTS`: a sink or a shower where a
-   toilet lives -- the Hanson recording merged a bathroom's sink into a
-   "living room" of sofas and ruled it out for the toilet a metre from
-   the sink; `home_object_kept` events). **One signature object makes a
-   label strong** (`room_priors.SIGNATURE_OBJECTS`,
-   `RoomLabelSettings.signature_objects`, since 2026-10-05): a bed is a
-   bedroom, a toilet, a shower or a bathtub a bathroom, an oven, a stove or
-   a refrigerator a kitchen, with no second kind of object needed, when the
-   classifier's label agrees -- the Hanson re-fly of 2026-10-05 saw a bed
-   and a television through a doorway at action 270, kept the "bedroom?"
-   weak and walked in to scan it for a toilet (actions 270-289). A chair,
-   a cabinet, a desk or a plant names nothing on its own and stays weak;
-   the home-object guard still holds (a bed in a room with a sink keeps
-   the room a node for a toilet). The two kinds that make a label strong
-   must include one that is **distinctive**
-   (`RoomLabelSettings.distinctive_required`, `room_priors.GENERIC_OBJECTS`:
-   a cabinet, a plant, a book, a vase, a clock, a cup, a bottle describe no
-   room): the Ranchester couch search had a cabinet and a potted plant make
-   an upstairs room a strong "living_room" at 0.95, which put a living room
-   on the storey summary the node oracle reads and wobbled its verdict on
-   where living rooms are. **A home object is a prior, not only a guard**
-   (`LoopSettings.home_floor`, off by default since the LLM-first change;
-   0.60 restores it): a room holding a
-   confirmed home object of the target is handed to the oracle with
-   `SearchNode.home` set and, with the floor on, is never read below it,
-   whatever the model wrote and whatever its storey verdict says -- a
-   bathtub on this storey IS the toilet's home type, found -- and such a
-   room is **never finished by sight from outside it** (this guard stands
-   regardless): the scan ledger's `seen_from_scan`
-   and `seen_through` verdicts (half its floor seen through its door) do not
-   exclude it, only a scan the agent stood in does (`home_object_kept` events
-   with `scanned`). The Allensville toilet run's warm-up spin at the spawn
-   point saw more than half of the bathroom's floor through its door,
-   finished it with the bathtub inside and the toilet behind the jamb, valued
-   it 0 and peeked twenty openings before coming back to it at action 283.
+   estimates and HUD). Nothing else withholds a room: **no room is ruled
+   out for its type.** Until 2026-11-15 a file of hand-written tables
+   (`core/mapping/topology/room_priors.py`) told the agent where things
+   are: a room whose strong label the table called implausible for the
+   target could be withheld (`LoopSettings.type_prior`, off by default since
+   2026-10-07); a room holding a "home object" of the target (a sink or a
+   shower where a toilet lives) was kept a node, was not finished by sight
+   from outside, interrupted a walk for a fresh oracle call and was a cue
+   for a glance; one "signature" object (a bed, a toilet, an oven) made a
+   label strong and a room of "generic" ones (a cabinet, a plant) stayed
+   unlabelled; and, since 2026-11-09, the oracle's prompt carried a
+   `WHERE IT LIVES` line naming the room types each target category is
+   likely and rare in. All of it was deleted with the file: where a target
+   lives is the oracle's judgement to make, not a table's. What remains is
+   evidence only. A room's label is **strong** on two or more kinds of
+   object and a confident classifier (`RoomLabelSettings.strong_classes`,
+   `strong_confidence`) and **weak** otherwise, shown to the oracle as
+   `type=bedroom?`; every object is evidence the classifier is asked
+   about; and a room finished by sight from outside is finished whatever
+   stands in it, and is offered again once the storey is covered
+   (`LoopSettings.revisit_unentered`).
    **The labels are read before the nodes
    are chosen** (`ObservedSceneGraph.refresh_labels` at the loop point):
    until 2026-10-05 the re-classification ran inside the oracle call,
@@ -1346,7 +1557,9 @@ refresh.
    **The uncertainty floor** (`LoopSettings.unexplored_floor`, applied in
    `search_node_oracle.SearchNodeOracle`, since 2026-10-05; **0 -- off --
    by default since 2026-10-07**, when the rule moved into the prompt and
-   the 14B model was found to apply it; 0.25 restores the arithmetic). A
+   the 14B model was found to apply it; since 2026-11-16 the prompt states
+   no such rule either, and the never-entered room's floor is the loop's
+   `unvisited_floor`; 0.25 restores the arithmetic). A
    room never entered and still `unknown`, or an opening nothing was
    glimpsed through, is a place the search knows *nothing* about, and the
    least it owes such a place is a look: its probability is never read
@@ -1365,23 +1578,11 @@ refresh.
    now says `entered=no` instead of `ago=never`, and the prompt's rules
    2b and 2c say what that means (an unexplored place owes a look, never
    "too small"; a home-type object in a room of another type is the map's
-   merge showing). **The floor has one condition** (`LoopSettings.
-   unexplored_elsewhere`, since the Ranchester couch search of
-   2026-10-05; off by default since 2026-10-07, 0.10 restores it; only the
-   multi-storey supplement ever produces the verdict): the model's own
-   storey step, asked for as a structured verdict
-   `home_here` -- `found` (a room of the home type is on this storey),
-   `missing` (none yet, but it belongs here) or `elsewhere` (it lives on
-   another storey). The 3B model answers that reliably ("living rooms are
-   downstairs" at every loop point) and then writes the worked example's 25
-   on every upstairs gap all the same, so thirteen peeks (~25 actions each)
-   outranked the staircase it stood 0.9 m from at 0.60, and the 500 actions
-   ended upstairs. With `elsewhere` an unexplored place is read at 0.10
-   exactly (`capped` / `floored` in the estimate events, the verdict on the
-   HUD): rule 2b's "less", applied by the code because the model does not
-   apply it; the stairs come first and a door beside the route is still a
-   cheap peek. `found` and `missing` keep the 0.25 floor, and a reply
-   without the field (an older model's) is read as before.
+   merge showing). (The floor had one condition from 2026-10-05,
+   `LoopSettings.unexplored_elsewhere`: the multi-storey supplement's
+   `home_here` verdict -- "the target's home type lives on another storey"
+   -- read every unexplored place at 0.10 instead. It was off by default
+   from 2026-10-07 and was deleted on 2026-11-16 with the supplement.)
 
    **The clue rule holds in both modes**: one confirmed object names the
    room (`RoomLabelSettings.min_objects = 1`; a single class is a *weak*
@@ -1408,83 +1609,100 @@ refresh.
    level is removed from the free mask before the watershed runs
    (`ObservedSceneGraph.update(..., exclude=policy.room_exclusion(world))`),
    so no "room" is carved on a landing, labelled, valued or waited on; a
-   staircase enters the search only as a STAIRS node (below).
+   staircase is no node of the search either (the stair nodes were deleted
+   on 2026-11-16, until the multi-storey work).
 3. **Probability per node** -- the same call, to
    `core/mapping/topology/search_node_oracle.py`. The model is shown every
-   ROOM of the floor **that is still a node** (not finished, not ruled out
-   by type) -- type or `unknown`, size, frontier clusters left, its
-   **exits** (`exits=2 (1 doorway)`: the doorways and gaps at its edge to
-   space not yet seen and the objects glimpsed through them -- the room's
-   attributes since 2026-10-21, see *Exits are the room's attributes*
-   below), time
-   searched and how long ago it was last inside, objects seen, whether the
-   robot stands in it -- and every STAIRCASE off the floor -- up or
-   down, whether the other storey was visited and what was found and
-   searched there, whether the robot arrived by it -- plus
-   one line on this storey and each other storey known (under the
-   deprecated `openings.exits_as_nodes` every **OPENING** not folded into
-   an offered room is a node of its own as well). It answers, for
-   each node, the probability in percent that **going there and searching
-   finds the target**.
-   These are independent search-success estimates, **not mutually exclusive
-   location shares**, and are not restricted to the ten-action burst. Each is
+   ROOM of the floor **that is still a node** (not finished), one line
+   each, with four things and nothing else (since 2026-11-17): its type, or
+   `unknown` with the objects seen in it (`kitchen?` when the type is
+   tentative; a classified room does not list its objects); the floor
+   mapped out of its floor, `mapped=6 of 12 m2 (50%)` -- the observed part
+   of the room's FREE floor, so furniture and pockets the robot cannot
+   stand on are not counted; the frontier clusters left; and the actions
+   spent in it, `searched=never` for a room not entered. (Until that day
+   the line held everything the scene graph stores about the room except
+   where it is -- size and sides, exits and what was glimpsed through
+   them, a status, the rooms a door joins it to, its objects, a note when
+   the target's kind was detected in it; all of it is still on the node,
+   for the recording. Under the deprecated `openings.exits_as_nodes` every
+   **OPENING** not folded into an offered room is a node of its own as
+   well.) The model answers, for each room, the probability in percent
+   that **the target is in the part of that room the robot has not seen
+   yet**; the reply is then checked for
+   format, scale and meaning (`SearchNodeOracle.score`: a number as text
+   or with a percent sign, a reply written in fractions of one, a node
+   left out at 1 %, a room never entered never at 0) and weighed by
+   exploration state (step 4's factors) before RPT* is handed it.
+   These are independent estimates, **not mutually exclusive
+   location shares**. Each is
    converted to a fraction and clamped below 1, without cross-node normalisation.
    RPT* uses multiplicative survival; the legacy `elsewhere` diagnostic now means
    the product of failure probabilities, and `p_present` its complement. This is
    an explicit independence approximation, not proof that real rooms are independent.
-   The current room may remain the best choice for successive bursts. Everything the search
-   needs weighed is the model's to weigh, and the system prompt says how:
-   a type that rules the object out has low probability; a
-   room searched long and recently reads low; a never-entered room of the
-   right type is the best bet; an `unknown` room is an **exploration node**
-   valued by its size, its frontier and the room types the target needs
-   that are still missing on this storey; a hallway with exits is valued
-   by what the home still lacks behind them; a room's exits raise it only
-   where its type fits the target (a bathroom's unlooked door for a toilet,
-   never a living room's gaps), and a toilet glimpsed through one of them
-   names the room behind it;
-   a staircase is the whole set of rooms the other
-   storey may hold, read from what this storey turned out to be (a kitchen
-   and a living room make a ground floor, so the bedrooms are upstairs),
-   discounted when that storey was searched, and not taken straight back
-   when the robot has just come from it. It is told, twice, **never to
-   reason about distance**: travel is the planner's. This is the one
-   judgement per loop point the search cannot afford to get wrong, so the
-   runtime routes it to the LLM client's reasoning model
-   (`LLM_REASONING_MODEL`, default `qwen2.5:14b-instruct`, with its own
-   timeout and context window; the 14B follows the rules and answers in
-   ~25 s on the laptop's CPU once loaded, and is the model for the
-   benchmark runs. Development runs since 2026-10-04 set it to
-   `qwen2.5:3b-instruct` for turnaround -- the type prior and the finished
-   ledger now take the exclusions the 3B used to get wrong out of its
-   hands, so what it is left to weigh is the unknown rooms against the
-   stairs) and
-   waits for it. The oracle
+   **Since 2026-11-16 the knowledge of where things are is the model's own
+   and the prompt gives it none of ours.** The system prompt (about 3,000
+   characters, 14,751 before) opens "You reason like a person who knows how
+   homes are laid out", tells the model to use its own reasoning and its own
+   knowledge of standard homes and buildings -- in which rooms furniture
+   and objects of each kind are found -- and to derive every probability
+   from that; it names no room for any object, gives no number or band,
+   lists no goal categories and shows no worked example. What it states is
+   what the data means: what each field of a line is, and -- since
+   2026-11-17, in words and without a number -- what the search so far
+   means for a room (the more of it is mapped and the more actions were
+   spent searching it, the less of it is left to hold the target -- its
+   unmapped floor and what lies behind its frontiers; a room never entered
+   has not been searched, and grows likelier as the others are searched; a
+   room's number is about the target being in it, not about walking
+   through it). The name of the object the
+   episode searches for is on the `TARGET:` line of every call (and in the
+   question that ends the user prompt). **Distance is not in the prompt at
+   all**: no distance, no position, no neighbours, and no `here=yes` on the
+   room the robot stands in (dropped on 2026-11-16); the model is told that
+   travel is the planner's.
+   **The wording is a named version, tuned per model**
+   (`core/mapping/topology/search_node_prompts.py`): what a large model
+   takes from one sentence a small one needs said field by field, so a
+   wording is written against one model and probed on it
+   (`tests/probe_node_oracle.py --prompt <version>`). The default,
+   `facts-qwen2.5-3b-v1`, is tuned on the model this laptop runs; a run on
+   another model names the version tuned for it with
+   `{"room_search": {"oracle_prompt": "<version>"}}` in the policy config.
+   The frozen configuration records `node_oracle.prompt` (version, the
+   model it was tuned on, the digest of its text) and `node_oracle.model`
+   (the model that answered, its digest, and whether it is the one the
+   version was tuned on -- a mismatch is also said once at start-up).
+   The call goes to the LLM client's reasoning model
+   (`LLM_REASONING_MODEL`, with its own timeout and context window: the
+   shared launcher's default is `qwen2.5:3b-instruct` since 2026-11-16,
+   the model the development laptop can hold and the one the default
+   prompt version is tuned on; the runs published before that date used
+   `qwen2.5:14b-instruct`, which a machine with the memory for it selects
+   by setting the variable -- with a prompt version tuned on it) and the
+   loop waits for it. What a 3B makes of a prompt with no rules in it, and
+   what the loop's own rescaling of its numbers then carries, is measured
+   in the CHANGELOG of 2026-11-16. The oracle
    reuses the model's last reply when the prompt it would show is
    byte-identical (effort numbers are shown in coarse steps for exactly
    that), so a loop point over an unchanged map costs no call
    (`oracle_reuses`). The per-node record in `room_search_loop.estimates`
    carries the probability, the model's reason and the distance charged.
-4. **Visit order** -- RPT* over the surviving nodes, rooms and staircases
-   together (`core/planning/object_search/rooms/stair_nodes.py`). A room enters the instance at its
-   entry point; a staircase at the foot of the flight on this floor's map,
-   with a **leaf** as long as the flight plus `MultiFloorParams
-   .floor_change_cost_m` (8 m, about thirty actions) charged on every arc
-   into and out of it -- so going upstairs puts every room down here that
-   much further away, which is exactly what the expected-time-to-find
-   objective must see. The expected visit is folded in as per-node service
-   time (`LoopSettings.service_steps()`: half the approach bound plus the
-   rotation under `scan`, `local_steps` under `sweep`); the order is
+4. **Visit order** -- RPT* over the surviving nodes. A room enters the
+   instance at its entry point. The expected visit is folded in as per-node
+   service time (`LoopSettings.service_steps()`: half the approach bound plus
+   the rotation under `scan`, `local_steps` under `sweep`); the order is
    re-solved at every loop point
    (`ObjectSearchParams.resolve_on_release`) and on semantic discovery events,
-   not merely on a timer. **A floor change is never gated on room coverage**
-   (unless `doorway_peek.gate_floor_departure` is turned on): the staircase
-   is a node like the rooms, taken when the order puts it first; the
-   existing 40-action arrival-return guard and the fallback rule still apply.
-   **All of this presumes `allow_stair_traversal: true`.** Under the benchmark
-   default (false) no staircase is offered to the oracle or the solver, `commit`
-   and the fallback's explicit rule refuse, an unplanned height departure starts
-   no traversal, and the spawn-floor guard keeps every goal on the spawn plane.
+   not merely on a timer. **No staircase is a node** (since 2026-11-15 for
+   want of a stair source that says where a flight leads; the loop's code for
+   it -- `rooms/stair_nodes.py`, the leaf of flight length plus
+   `floor_change_cost_m` on every arc, the way-back hold, the coordinator's
+   `commit` -- was deleted on 2026-11-16 and comes back with the multi-storey
+   work). Under the benchmark default (`allow_stair_traversal: false`) an
+   unplanned height departure starts no traversal and the spawn-floor guard
+   keeps every goal on the spawn plane; with traversal allowed a floor change
+   is the building coordinator's allowance rule alone.
    **A spawn on the stairs is the one departure that does start a traversal**
    (since 2026-10-26): until the agent has walked `multifloor.stable_distance_m`
    level on it the spawn storey is provisional (`MultiFloorSearch.storey_confirmed`
@@ -1530,15 +1748,14 @@ refresh.
    a toilet -- in place of the room-level prior. So under `explore` an exit
    is never a node: **every** exit read off the live map is folded into the
    room it opens from (`_fold_openings`, `opening_folded` events; the HUD
-   still lists it, flagged `~`), the room's node line carries its exits as
-   attributes (`exits=2 (1 doorway)  glimpsed through its exits: toilet`,
-   `room_exits` -> `SearchNode.exits` / `doorways` / `glimpsed`; the HOUSE
-   line counts every exit of the storey), and the prompt's EXITS rule ties
-   them to the room's type: exits raise a room only where its type fits the
-   target's home (a bathroom's unlooked door for a toilet, a bedroom's
-   possible en-suite), a hallway's or an unidentified room's exits are
-   valued by what the home still lacks behind them, and a living room's
-   gaps do not raise it for a toilet however many there are. The **global
+   still lists it, flagged `~`), and the room's node carries its exits as
+   attributes (`room_exits` -> `SearchNode.exits` / `doorways` / `glimpsed`;
+   the HOUSE line counts every exit of the storey). Until 2026-11-17 the
+   room's prompt line showed them (`exits=2 (1 doorway)  glimpsed through
+   its exits: toilet`) and, until 2026-11-16, a prompt rule tied them to the
+   room's type; the line now holds the room's type, mapped floor, frontier
+   count and effort alone, and the frontier count is what tells the model
+   that the room leads on. The **global
    decision is over rooms** (and stairs); the **look through a doorway is a
    step of the chosen room's local exploration** -- the explore visit's
    frontier walk, which ends when the room's GAPs are exhausted or
@@ -1949,15 +2166,14 @@ Every way the decision pipeline can fail lands in one place,
    (`goal_memory_actions`, 12: until 2026-10-14 the goal was forgotten after
    ONE action the fallback did not own, and every glance re-ranked the
    frontier greedily);
-2. the **stairs** by the explicit fallback rule (`floor_decision.py`:
-   eligible, reachable now, storey worth visiting, worth per metre of
-   approach, flight and fixed change cost), when the floor is exhausted.
-   The normal way to the stairs is not this rung: the loop offers every
-   staircase to the oracle and to RPT* as a node beside the rooms and climbs
-   when the order says so. This is for the floor where that machinery has
-   nothing left -- the room LLM is away, or no node is worth anything and
-   the frontier is gone -- and a climb it makes is recorded
-   `rule: fallback`;
+2. the **stairs**, when the floor is exhausted and stair traversal is
+   allowed: the building coordinator chooses among the flights the robot has
+   seen by RPT* over those portals (`MultiFloorSearch._select`). With
+   traversal forbidden -- the benchmark default -- the only thing this rung
+   ever takes is the one switch along the flight a stair spawn came off
+   (`spawn_switch.py`). (Until 2026-11-15 a `ground_truth` stair source had
+   an explicit up/down rule here, `floor_decision.py`; it was removed with
+   that source);
 3. the **demoted frontiers** of rung 1 (`frontier_demoted`): a shadow is still
    unknown space once every exit is spent, and so is the bathroom;
 4. a **retired frontier** -- a goal dropped for a transient plan failure is
@@ -2135,8 +2351,7 @@ a hole in the mesh, and the optimistic scorer values it again every time).
 turns out and back (`max(cue_min_gain_m2, min_gain_per_action_m2 * 2 *
 turns)`: 3 m2 for three turns, 2 m2 for two) -- that re-run took nine cue
 glances of 1.7-2.6 m2 at six actions each, a chair or a cabinet at the
-edge of a room already mapped; the target's own class and its home objects
-still need no gain. `enabled=False` is the ablation.
+edge of a room already mapped; the target's own class still needs no gain. `enabled=False` is the ablation.
 
 **Wide glances** (since 2026-10-21, `wide_rad`, 120 degrees): a right angle
 with the 79-degree camera shows the floor to about 130 degrees off the
@@ -2157,8 +2372,9 @@ of at least `cue_confidence` (0.4), spanning at least `cue_min_box_frac`
 (30 %) of the frame's height, cut off by the frame's left or right
 edge (`cue_border_px`) is a cue to turn that way -- enough turns to centre
 the object and one more, at most `cue_max_turns` (3), not a right angle.
-The target's own class and its home objects are cues outright (the
-takeover refuses a border box, so turning is how it starts); any other
+The target's own class is a cue outright (the
+takeover refuses a border box, so turning is how it starts; until 2026-11-15 a
+hand-written list of the target's "home objects" were cues outright too); any other
 class only while that side still holds `cue_min_gain_m2` (1.5) of unknown
 floor; a class already glanced at on that side within `cue_repeat_m` (2 m)
 is not a cue again (`cues`, `cues_repeated`, `cues_without_gain` in the
@@ -2469,6 +2685,18 @@ detector identity; the oracle stands in for a real detector, and a real
 detector does not see chairs through walls, so GT artefacts are not the
 method's failures.
 
+**The filter is the oracle's alone.** It runs inside `GroundTruthDetector.detect`
+and the oracle segmenter reuses the pixels it judged; real perception --
+YOLO-World or Grounding DINO boxes, Segment Anything masks, `--standard-inputs`
+-- builds neither class and has no ground-truth source, so its boxes and masks
+reach the method exactly as the services returned them. Every mix is refused
+rather than half-applied: the factory refuses `--ground-truth-on-object-m`,
+`--ground-truth-min-pixels` or a ground-truth source in a service run and
+`--segmenter-url` in a ground-truth run, the launcher refuses
+`PERCEPTION=ground-truth` with `SEGMENTATION=1`, `--standard-inputs` refuses
+`--perception ground-truth`, and `GroundTruthSegmenter` refuses any detector but
+the oracle's. Tests: `tests/test_ground_truth_filter_scope.py`.
+
 ## Models and vocabulary
 
 YOLO-World X-v2 remains the default; pretrained LLMDet Swin-L and explicit S/L
@@ -2476,11 +2704,11 @@ checkpoints remain selectable. The Gibson context vocabulary includes `stairs`
 and `staircase`, neither a goal category nor a navigation oracle. Semantics can
 request inspection; observed step geometry must independently support a portal.
 Since 2026-10-05 it also carries **distractor prompts** -- `toy`, `rocking
-horse`, `stuffed animal` -- and `bathtub` (a home object of the toilet the
-vocabulary lacked): an open-vocabulary detector scores every prompt it was
+horse`, `stuffed animal` -- and `bathtub` (a bathroom fixture the
+vocabulary lacked, a room cue for the classifier): an open-vocabulary detector scores every prompt it was
 given against the crop and lands on the nearest, and Hanson/000001 stopped at
 action 14 on a child's ride-on horse read as `chair` at 0.9, 11.7 m from the
-nearest chair. A distractor is never a goal, never a home object and names no
+nearest chair. A distractor is never a goal and names no
 room; it only gives the wrong match somewhere else to go. **A detector
 service started before this change must be restarted** with the new
 `--print-vocabulary` output; the health check pins the class list.
@@ -2672,6 +2900,110 @@ fall back to the final map and say so.
 and camera-pitch handling. Replay interpolates translation/pitch and the shortest
 yaw arc, includes the final pose, preserves aspect ratio, and writes only a
 separate `smooth_rgb.mp4`. It does not alter original scores or observations.
+
+### The camera's own frames: `OBJNAV_FRAME_LOG_DIR` (since 2026-11-22)
+
+A recording holds the dashboard, never the frames the agent was shown.
+`OBJNAV_FRAME_LOG_DIR=<dir>` keeps those: every RGB frame the room-search
+policy decides on, as `<dir>/<episode>/step_<6 digits>.jpg`, beside
+`frames.jsonl` -- one line per image: its file name, its step and the exact
+pose it was captured from (`x`, `y`, `z`, `yaw`, `camera_pitch`: the numbers of
+`trajectory.csv`) -- and `episode.json` (the episode, its target, the image
+format, the camera, the pose convention). The episode's folder is its id made
+readable and then the `recordings/<key>` key, so a recording and its frames
+are found together.
+
+```bash
+OBJNAV_FRAME_LOG_DIR=~/objnav_benchmark/frames/<run> mp3d/run_benchmark.sh ...      # one directory per run
+```
+
+It is the policy's own log, the first piece of the VLM pipeline
+(`core/planning/object_search/frame_log`; its README is the authority, and
+`docs/papers/vlm-search-scoring-20261119` says what it is for), switched on
+by the one policy builder for every dataset entrypoint and inherited by a
+campaign's children. `--record` is not needed for it and does not change it.
+What follows from that:
+
+- **N actions, N frames.** Steps 0 to N-1; the frame the last action returns
+  is shown to no policy and is not logged (its pose is `trajectory.csv`'s
+  last row).
+- **Visual RPT keeps one in RAM, room RPT optionally on disk**; with `falcon-yolo` or `stop` the variable
+  is refused at start-up, not ignored.
+- **The frozen RPT configuration records `method.frame_log`**: episode RAM by
+  default, disk when the variable is set. Do not resume a text-room run as a visual one.
+- **A frame that cannot be stored stops the run** (`FrameLogError`, an
+  `ObjNavInternalError`): a full disk is never scored as a failed episode.
+- **One directory per run** (inside the run's output directory is fine). An
+  episode logged again -- the one a resumed run died in -- replaces its own
+  folder; finished episodes are left as they were, and two runs sharing a
+  directory overwrite each other's episodes.
+- **It costs disk, not decisions**: 111 kB a frame at the median and 27 MB
+  for a 243-action MP3D episode (JPEG quality 95, 640 x 480, measured
+  2026-11-22) -- extrapolated from that one episode, tens of gigabytes for a
+  full split.
+
+### Which frames show a frontier: `frontier_view_replay` (since 2026-11-22)
+
+The next piece of the VLM pipeline asks a model what lies behind a frontier
+from the past frames that look at it. Whether such frames exist, how many
+questions that is and what the frames show can be read off a recording and
+its frame log before any model is asked -- with no simulator, no policy and
+nothing on the GPU:
+
+```bash
+RUN=runs/<campaign>                                           # a run recorded with --record and OBJNAV_FRAME_LOG_DIR=$RUN/frames
+python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_view_replay \
+    $RUN/<scene>/recordings/* --frames $RUN/frames \
+    --json $RUN/replay/replay.json --sheets $RUN/replay/sheets          # the report is printed; one more for several episodes pooled
+```
+
+The replay walks each episode again. On the journal's map of every action it
+rebuilds the frontier inventory with the method's own code, turns its
+clusters into **frontier nodes** with sticky ids, offers every node not yet
+scored the frames logged so far, and applies the score-once rule
+(`core/planning/object_search/frontier_views`; its README is the authority on
+what a node, a view and a score are, and holds the numbers of the first
+replay). What it prints, per episode and pooled:
+
+- **fidelity** -- on how many actions the inventory it rebuilt was the one the
+  recording lists (compared wherever the recording built its own on that
+  action). The nodes are only as true as that line;
+- **coverage** -- nodes scored, on the action they appeared or later, and never,
+  with the gate every frame failed for the long-lived ones; the share of
+  node-actions with a score in hand;
+- **cost** -- scorings are the would-be model calls; calls per 100 actions,
+  distinct pictures, calls spent on nodes gone two actions later;
+- **what the pictures are** -- the share of the node seen, how many look past
+  the boundary, the range and the width of the node's window in the picture;
+- **in hindsight** -- of the space behind a node that the episode mapped later,
+  the share the chosen frames had a clear line to, beside the share any frame
+  logged so far had;
+- **what waiting would buy** -- the same node's views on the last action it
+  existed.
+
+Each is given for three variants over the same nodes: `selected` (the selector
+as configured), `through_only` (its strict reading: only a frame that looks
+past the boundary is a view) and `current_frame` (no frame log at all: the
+frame of the action alone). `--at-weight`, `--max-range`, `--max-frames`,
+`--corner-slack`, `--min-cells` and `--min-age` move one threshold of the
+`selected` variant for a sweep; `--no-hindsight` skips the two measures that
+need the rest of the recording.
+
+`--sheets` writes what the numbers cannot show: per scoring, the map of the
+action -- the node red, the space mapped later behind it green, the agent and
+each chosen camera -- beside the chosen frames, each with the node's window and,
+over every cell of the node the frame sees, the height band it was judged on
+(green where the frame looks past the cell, yellow where it sees the cell and
+no further). A long-lived node that was never scored gets a sheet too
+(`unscored_*.jpg`), with the two frames that came closest and the band red
+over every cell they face and do not reach: a red band over open floor behind
+a bench is the two-dimensional map hiding what the camera looked straight
+over.
+
+Without `--frames` the frames are taken to be one per recorded action at the
+recorded pose -- which is what a frame log holds -- so any recording with a map
+journal can be replayed for the numbers; the sheets need the images. A frame
+log whose poses are not the recording's is refused, not replayed.
 
 ## Dependencies and validation
 

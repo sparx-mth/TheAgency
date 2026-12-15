@@ -1,0 +1,96 @@
+{
+  "adjustment": "Holm across three two-sided pairwise SR and SPL contrasts",
+  "contrasts": [
+    {
+      "CI95_SPL": [
+        -0.000782685391999185,
+        0.022221325586499124
+      ],
+      "CI95_SR": [
+        0.0,
+        0.0390625
+      ],
+      "delta_SPL": 0.009367834017157704,
+      "delta_SR": 0.015625,
+      "holm_SPL": 0.8708312916870832,
+      "holm_SR": 1.0,
+      "left": "baseline",
+      "losses": 0,
+      "p_SPL": 0.14513854861451386,
+      "p_SR": 0.5,
+      "pairs": 128,
+      "right": "rigid",
+      "wins": 2
+    },
+    {
+      "CI95_SPL": [
+        -0.007354366142451846,
+        0.011471738654648771
+      ],
+      "CI95_SR": [
+        0.0,
+        0.0
+      ],
+      "delta_SPL": 0.0025643550340979063,
+      "delta_SR": 0.0,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "baseline",
+      "losses": 0,
+      "p_SPL": 0.6507534924650753,
+      "p_SR": 1.0,
+      "pairs": 128,
+      "right": "soft",
+      "wins": 0
+    },
+    {
+      "CI95_SPL": [
+        -0.01961747496329532,
+        0.003861425030493128
+      ],
+      "CI95_SR": [
+        -0.0390625,
+        0.0
+      ],
+      "delta_SPL": -0.006803478983059801,
+      "delta_SR": -0.015625,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "rigid",
+      "losses": 2,
+      "p_SPL": 0.3128868711312887,
+      "p_SR": 0.5,
+      "pairs": 128,
+      "right": "soft",
+      "wins": 0
+    }
+  ],
+  "decision": {
+    "contenders": [
+      "baseline",
+      "rigid",
+      "soft"
+    ],
+    "costs": {
+      "baseline": {
+        "mid_route": 135,
+        "vlm_calls": 2373
+      },
+      "rigid": {
+        "mid_route": 6,
+        "vlm_calls": 773
+      },
+      "soft": {
+        "mid_route": 178,
+        "vlm_calls": 978
+      }
+    },
+    "reason": "fewest VLM calls and mid-route replans",
+    "winners": [
+      "rigid"
+    ]
+  },
+  "pairs": 128,
+  "permutations": 100000,
+  "seed": 17
+}

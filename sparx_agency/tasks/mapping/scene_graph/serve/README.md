@@ -8,6 +8,14 @@ contract. No navigation, frontier, camera-control or STOP algorithm is replaced.
 YOLO S/L remain explicit checkpoint overrides. The default change does not
 change confidence thresholds or add fusion/reasoning from the reviewed papers.
 
+For ObjectNav `--agent rpt`, YOLO-World and standalone Grounding DINO expose `POST /detect/scoped`:
+the JPEG body is unchanged, and `X-Detection-Classes` is a JSON list drawn
+from the server's configured classes. Prompt selection, inference and the
+class echo are serialized together, so parallel episodes cannot exchange
+class indices. `/health` advertises `scoped_prompts` and the stable server
+vocabulary; `/detect` still predicts the whole configured vocabulary for
+`--agent rpt_room_llm`. Use each comparison arm's `--print-vocabulary`.
+
 ## Optional grounded visual verification
 
 The [Grounding DINO + BLIP-2 runbook](GROUNDED_VLM.md) adds `grounded_vlm`
@@ -173,6 +181,78 @@ dedicated GPU host or stop the simulator before this isolated profile:
 `profile_detector` uses a fresh real HTTP server and the ObjectNav HTTP client,
 records cold start and CUDA allocator peaks, and releases the model on exit.
 Failures are recorded, not replaced with a successful weaker configuration.
+
+## ASCENT's MP3D detector pair
+
+`--backend ascent` loads the **original GitHub release files**, not the Hugging Face detector conversions used in earlier runs.
+[ASCENT's weight table](https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c8433a47c4d2c46a268cd1258c4057c/README.md#L131-L142) links the D-FINE asset directly. For GroundingDINO it names the file and links the project; the [pinned project's installation command](https://github.com/IDEA-Research/GroundingDINO/blob/856dde20aee659246248e20734ef9ba5214f5e44/README.md#L182-L187) selects the GitHub asset below.
+ASCENT does not publish hashes or the authors' transfer logs. The SHA-256 values below were measured on the official downloads. GroundingDINO's [other published raw `.pth` mirror](https://huggingface.co/ShilongLiu/GroundingDINO/blob/a94c9b567a2a374598f05c584e96798a170c56fb/groundingdino_swint_ogc.pth) has the same LFS SHA-256 and length (693,997,677 bytes); it is **not** a download source here.
+
+| Original file and download source | SHA-256 | Native model config (ASCENT submodule revision) |
+|---|---|---|
+| [dfine_x_obj2coco.pth](https://github.com/Peterande/storage/releases/download/dfinev1.0/dfine_x_obj2coco.pth) | `39361855c21f8c4757a9bb777a7ff134ae8aa110d0db67a374f081e44c2ce04b` | `configs/dfine/objects365/dfine_hgnetv2_x_obj2coco.yml` (`d6694750`) |
+| [groundingdino_swint_ogc.pth](https://github.com/IDEA-Research/GroundingDINO/releases/download/v0.1.0-alpha/groundingdino_swint_ogc.pth) | `3b3ca2563c77c69f651d7bd133e97139c186df06231157a64c507099c52bc799` | `groundingdino/config/GroundingDINO_SwinT_OGC.py` (`856dde20`) |
+
+**Weights only:** run `python -m sparx_agency.tasks.mapping.scene_graph.serve.provision_ascent --weights-only` from the repo root with the project interpreter (no Torch needed). It installs both under `$MODELS/native-vision/` (`MODELS` defaults to `~/models/objnav`); `--output` overrides `MODELS`, and `--model dfine` or `--model grounding_dino` selects just one. Each `.source.json` records URL, byte length, hash, and model/config revision. A valid file without a receipt is fetched again from the specified URL. A conflicting file or receipt is refused, not silently replaced.
+
+**For inference**, omit `--weights-only` to provision the pinned `dfine/` and `grounding/` source trees and GroundingDINO's `bert-base-uncased/` tokenizer/bootstrap. Only this auxiliary BERT bundle comes from the Hub; all learned detector parameters, including DINO's text encoder, are loaded from the `.pth` releases. Nothing is downloaded by the service.
+
+Use a separate native environment (`ASCENT_PY`, default `$MODELS/native-vision/env-ascent/bin/python`). Install device-appropriate PyTorch 2.1.0/torchvision 0.16.0 there, then `requirements-ascent.txt`, and run the full provisioner with that interpreter. For CUDA, build GroundingDINO's extension **in its provisioned `grounding/` checkout** with `"$ASCENT_PY" setup.py build_ext --inplace` and a matching CUDA toolkit; CPU inference does not require the extension. `DETECT_PY` still serves MobileSAM. The [preset](../../../planning/objnav_benchmark_runtime/presets/README.md#source-and-parity) checks the source records and raw weight hashes from the live service, not just its name or caption.
+
+## PIGEON's detector pair (`--backend pigeon`)
+
+The perception front end of *PIGEON* (arXiv 2511.13207, `pechpo/pigeon` at
+`4640ab7`), added 2026-12-07 for the PIGEON closing and selected only by
+[`configs/pigeon_mp3d.json`](configs/pigeon_mp3d.json); every other backend
+and default is unchanged. One request names one target class
+(`POST /detect/scoped`); the backend (`core/mapping/detection/pigeon.py`):
+
+* asks under upstream's class name (`sofa` -> `couch`; `chest of drawers` ->
+  `chest_of_drawers`, verbatim) and routes a COCO name to **YOLOv7-E6E**
+  (NMS confidence 0.25, IoU 0.45) and anything else to **OWLv2
+  base-patch16-ensemble** (threshold 0.20, no NMS);
+* adds upstream's `staircases` co-query to every OWLv2 pass while
+  `pigeon_multi_floor` is on (a box takes its best query's label, so it takes
+  boxes away from the target); its boxes are returned only to a client that
+  asked for stairs; nearby stair proposals merge in frame fractions **before** the gate,
+  while overlapping target proposals remain separate;
+* returns boxes scoring at least `pigeon_target_gate` (0.30 on MP3D;
+  `staircases`: `pigeon_stairs_gate`, 0.15; 0 for HM3D's "no gate"), ordered
+  by top edge, as integer pixels by upstream's rounding rule.
+
+```bash
+"$DETECT_PY" -m pip install --no-deps -r sparx_agency/tasks/mapping/scene_graph/serve/requirements-pigeon.txt
+"$DETECT_PY" -m sparx_agency.tasks.mapping.scene_graph.serve.provision_pigeon --output "${MODELS:-$HOME/models/objnav}"
+"$DETECT_PY" -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \
+  --config sparx_agency/tasks/mapping/scene_graph/serve/configs/pigeon_mp3d.json --classes "$VOCAB"
+```
+
+Half precision makes it a GPU backend (float16 on CPU is refused); beside a
+simulator on the same card it needs the explicit `--allow-shared-gpu`. Both
+models take about 2.8 GB. Things to know before trusting a number:
+
+* **YOLOv7's source tree is GPL-3.0.** The checkpoint is a pickled module that
+  only that code can load. It is provisioned beside the weights, imported at
+  run time and never copied into this repository. The checkpoint is unpickled
+  only after its SHA-256 matches `yolov7_sha256`.
+* **Upstream's YOLOv7 boxes are stretched about 7 % sideways** around the
+  image centre (a non-uniform resize undone as if it were a letterbox). The
+  backend reproduces this on purpose; correcting it is not PIGEON's detector.
+* **transformers release.** Upstream pins 4.49. The preprocessing is written
+  out here (4.49 pads with gray, 5.x with black) and the backend runs on both.
+  On 4.49 every stage is bit-identical to upstream's own wrappers (228 MP3D
+  frames). On 5.17 YOLOv7 still is; OWLv2 is the same function with different
+  half-precision rounding (the two releases agree to 1e-5 in float32): 204 to
+  226 of 228 frames, depending on the query list, return the same labels in
+  the same order, and single scores move by up to 0.14. After the 0.30 gate
+  the number of target boxes differed in 1 frame of 228.
+* **JPEG transport.** Upstream's detectors see the simulator's frame; this
+  service sees it after JPEG 90. On either release that changes the number of
+  gated target boxes in 19 of 228 frames (3 of YOLOv7's 72, 16 of OWLv2's
+  156): more than the transformers release does.
+
+`smoke_pigeon.py` drives the chain detect -> segment -> mask filter through
+the benchmark's own clients against the live services.
 
 ## The segmentation service (box-prompted Segment Anything)
 

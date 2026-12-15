@@ -1,0 +1,4231 @@
+{
+  "2azQ1b91cZZ/000000": {
+    "admitted": 16,
+    "available": 41,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 5,
+    "label": 17,
+    "verified_no_route": 2,
+    "verifier_accepted": 9,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000001": {
+    "admitted": 3,
+    "available": 9,
+    "verifier_accepted": 2,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000002": {
+    "admitted": 44,
+    "available": 37,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 1,
+    "depth": 3,
+    "verifier_accepted": 7
+  },
+  "2azQ1b91cZZ/000003": {
+    "admitted": 47,
+    "available": 44,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 4,
+    "depth": 15,
+    "unverified_no_route": 1,
+    "verifier_accepted": 8,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000006": {
+    "admitted": 12,
+    "available": 23,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 2,
+    "verifier_accepted": 6
+  },
+  "2azQ1b91cZZ/000010": {
+    "admitted": 2,
+    "available": 13,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2
+  },
+  "2azQ1b91cZZ/000013": {
+    "admitted": 17,
+    "available": 86,
+    "cloud_pruned": 5,
+    "depth": 10,
+    "verifier_accepted": 12,
+    "verifier_rejected": 4
+  },
+  "2azQ1b91cZZ/000016": {
+    "admitted": 1,
+    "available": 6,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 1
+  },
+  "2azQ1b91cZZ/000017": {
+    "admitted": 20,
+    "available": 30,
+    "cloud_pruned": 7,
+    "label": 13,
+    "verified_no_route": 4,
+    "verifier_accepted": 9
+  },
+  "2azQ1b91cZZ/000019": {
+    "admitted": 3,
+    "available": 3,
+    "depth": 2,
+    "verifier_accepted": 2
+  },
+  "2azQ1b91cZZ/000020": {
+    "admitted": 22,
+    "available": 57,
+    "cloud_first_sighting_range": 12,
+    "clustering": 5,
+    "depth": 17,
+    "label": 17,
+    "unverified_no_route": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 16,
+    "verifier_rejected": 2
+  },
+  "2azQ1b91cZZ/000024": {
+    "cloud_pruned": 232,
+    "depth": 233
+  },
+  "2azQ1b91cZZ/000025": {
+    "admitted": 4,
+    "available": 2,
+    "verified_no_route": 2,
+    "verifier_accepted": 3
+  },
+  "2azQ1b91cZZ/000026": {
+    "admitted": 1,
+    "available": 5,
+    "verifier_accepted": 1
+  },
+  "2azQ1b91cZZ/000027": {
+    "admitted": 80,
+    "available": 61,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 6,
+    "clustering": 1,
+    "depth": 9,
+    "verified_no_route": 1,
+    "verifier_accepted": 13
+  },
+  "2azQ1b91cZZ/000028": {
+    "admitted": 15,
+    "available": 37,
+    "cloud_pruned": 2,
+    "clustering": 3,
+    "depth": 5,
+    "verifier_accepted": 6,
+    "verifier_rejected": 3
+  },
+  "2azQ1b91cZZ/000029": {
+    "admitted": 16,
+    "available": 33,
+    "candidate_cooldown": 2,
+    "clustering": 2,
+    "depth": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 5
+  },
+  "2azQ1b91cZZ/000030": {
+    "admitted": 10,
+    "available": 24,
+    "candidate_cooldown": 3,
+    "clustering": 2,
+    "depth": 4,
+    "verifier_accepted": 4,
+    "verifier_rejected": 3
+  },
+  "2azQ1b91cZZ/000031": {
+    "admitted": 17,
+    "available": 52,
+    "cloud_pruned": 4,
+    "depth": 4,
+    "label": 2,
+    "verifier_accepted": 11,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000032": {
+    "admitted": 20,
+    "available": 38,
+    "candidate_cooldown": 2,
+    "depth": 17,
+    "verifier_accepted": 7,
+    "verifier_rejected": 2
+  },
+  "2azQ1b91cZZ/000033": {
+    "admitted": 95,
+    "available": 67,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 11,
+    "depth": 10,
+    "label": 1,
+    "unverified_no_route": 3,
+    "verified_no_route": 2,
+    "verifier_accepted": 14,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000034": {
+    "admitted": 6,
+    "available": 30,
+    "cloud_pruned": 1,
+    "label": 2,
+    "unverified_no_route": 1,
+    "verifier_accepted": 5
+  },
+  "2azQ1b91cZZ/000035": {
+    "admitted": 7,
+    "available": 13,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 3,
+    "label": 1,
+    "verifier_accepted": 4
+  },
+  "2azQ1b91cZZ/000036": {
+    "admitted": 14,
+    "available": 24,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "label": 1,
+    "verifier_accepted": 5
+  },
+  "2azQ1b91cZZ/000038": {
+    "admitted": 41,
+    "available": 52,
+    "cloud_first_sighting_range": 7,
+    "cloud_pruned": 3,
+    "verified_no_route": 1,
+    "verifier_accepted": 11
+  },
+  "2azQ1b91cZZ/000039": {
+    "admitted": 15,
+    "available": 23,
+    "cloud_pruned": 6,
+    "label": 4,
+    "verifier_accepted": 5
+  },
+  "2azQ1b91cZZ/000041": {
+    "admitted": 2,
+    "available": 7,
+    "candidate_cooldown": 1,
+    "depth": 4,
+    "unverified_no_route": 2,
+    "verifier_rejected": 2
+  },
+  "2azQ1b91cZZ/000044": {
+    "admitted": 2,
+    "available": 8,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "verifier_accepted": 1,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000045": {
+    "admitted": 1,
+    "available": 7,
+    "cloud_pruned": 2,
+    "label": 1,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000058": {
+    "admitted": 1,
+    "available": 5,
+    "cloud_pruned": 1,
+    "verifier_accepted": 1
+  },
+  "2azQ1b91cZZ/000060": {
+    "admitted": 1,
+    "candidate_cooldown": 1,
+    "depth": 11,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000081": {
+    "admitted": 34,
+    "available": 18,
+    "cloud_pruned": 3,
+    "verifier_accepted": 5
+  },
+  "2azQ1b91cZZ/000099": {
+    "admitted": 94,
+    "available": 40,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "clustering": 3,
+    "depth": 93,
+    "label": 2,
+    "verifier_accepted": 9,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000100": {
+    "admitted": 34,
+    "available": 16,
+    "cloud_pruned": 3,
+    "verifier_accepted": 6
+  },
+  "2azQ1b91cZZ/000106": {
+    "admitted": 56,
+    "available": 73,
+    "candidate_cooldown": 19,
+    "cloud_pruned": 13,
+    "clustering": 8,
+    "depth": 26,
+    "mask_erosion": 2,
+    "unverified_no_route": 3,
+    "verified_no_route": 3,
+    "verifier_accepted": 15,
+    "verifier_rejected": 4
+  },
+  "2azQ1b91cZZ/000109": {
+    "admitted": 12,
+    "available": 9,
+    "cloud_pruned": 4,
+    "depth": 2,
+    "verifier_accepted": 2
+  },
+  "2azQ1b91cZZ/000110": {
+    "admitted": 31,
+    "available": 66,
+    "candidate_cooldown": 5,
+    "cloud_pruned": 2,
+    "clustering": 1,
+    "depth": 1,
+    "verifier_accepted": 9,
+    "verifier_rejected": 5
+  },
+  "2azQ1b91cZZ/000113": {
+    "admitted": 25,
+    "available": 21,
+    "verified_no_route": 6,
+    "verifier_accepted": 7
+  },
+  "2azQ1b91cZZ/000114": {
+    "admitted": 24,
+    "available": 26,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 3,
+    "verified_no_route": 2,
+    "verifier_accepted": 5
+  },
+  "2azQ1b91cZZ/000115": {
+    "admitted": 65,
+    "available": 123,
+    "candidate_cooldown": 1,
+    "cloud_pruned": 9,
+    "clustering": 5,
+    "depth": 27,
+    "unverified_no_route": 2,
+    "verifier_accepted": 17,
+    "verifier_rejected": 9
+  },
+  "2azQ1b91cZZ/000116": {
+    "admitted": 137,
+    "available": 140,
+    "candidate_cooldown": 9,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 19,
+    "clustering": 8,
+    "depth": 4,
+    "unverified_no_route": 2,
+    "verified_no_route": 11,
+    "verifier_accepted": 23,
+    "verifier_rejected": 21
+  },
+  "2azQ1b91cZZ/000118": {
+    "admitted": 90,
+    "available": 131,
+    "cloud_pruned": 6,
+    "depth": 4,
+    "mask_erosion": 3,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 23,
+    "verifier_rejected": 9
+  },
+  "2azQ1b91cZZ/000119": {
+    "admitted": 169,
+    "available": 98,
+    "candidate_cooldown": 15,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 16,
+    "clustering": 1,
+    "unverified_no_route": 2,
+    "verified_no_route": 6,
+    "verifier_accepted": 18,
+    "verifier_rejected": 5
+  },
+  "2azQ1b91cZZ/000120": {
+    "admitted": 59,
+    "available": 104,
+    "cloud_pruned": 5,
+    "clustering": 1,
+    "depth": 3,
+    "verified_no_route": 2,
+    "verifier_accepted": 18,
+    "verifier_rejected": 7
+  },
+  "2azQ1b91cZZ/000121": {
+    "admitted": 16,
+    "available": 20,
+    "clustering": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000122": {
+    "admitted": 12,
+    "available": 18,
+    "verifier_accepted": 3,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000123": {
+    "admitted": 16,
+    "available": 15,
+    "clustering": 2,
+    "verifier_accepted": 3
+  },
+  "2azQ1b91cZZ/000124": {
+    "admitted": 14,
+    "available": 19,
+    "unverified_no_route": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000125": {
+    "admitted": 3,
+    "available": 13,
+    "depth": 2,
+    "label": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000126": {
+    "admitted": 21,
+    "available": 34,
+    "depth": 18,
+    "verifier_accepted": 6
+  },
+  "2azQ1b91cZZ/000127": {
+    "admitted": 1,
+    "available": 7,
+    "label": 4,
+    "verifier_accepted": 1
+  },
+  "2azQ1b91cZZ/000130": {
+    "cloud_pruned": 2,
+    "clustering": 5,
+    "label": 5
+  },
+  "2azQ1b91cZZ/000133": {},
+  "2azQ1b91cZZ/000134": {},
+  "2azQ1b91cZZ/000136": {
+    "admitted": 2,
+    "available": 7,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 1
+  },
+  "2azQ1b91cZZ/000137": {
+    "label": 5
+  },
+  "2azQ1b91cZZ/000140": {
+    "admitted": 8,
+    "available": 17,
+    "cloud_first_sighting_range": 1,
+    "label": 3,
+    "verifier_accepted": 4
+  },
+  "2azQ1b91cZZ/000142": {
+    "admitted": 5,
+    "available": 4,
+    "cloud_first_sighting_range": 8,
+    "label": 3,
+    "verifier_accepted": 2
+  },
+  "2azQ1b91cZZ/000143": {
+    "admitted": 6,
+    "available": 5,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "2azQ1b91cZZ/000144": {
+    "label": 2
+  },
+  "2azQ1b91cZZ/000145": {},
+  "2azQ1b91cZZ/000146": {},
+  "2azQ1b91cZZ/000147": {
+    "label": 1
+  },
+  "2azQ1b91cZZ/000148": {
+    "label": 3
+  },
+  "2azQ1b91cZZ/000150": {},
+  "2azQ1b91cZZ/000151": {},
+  "2azQ1b91cZZ/000162": {
+    "admitted": 19,
+    "available": 35,
+    "clustering": 1,
+    "depth": 30,
+    "label": 3,
+    "verifier_accepted": 8
+  },
+  "2azQ1b91cZZ/000168": {
+    "label": 2
+  },
+  "2azQ1b91cZZ/000169": {
+    "admitted": 2,
+    "available": 6,
+    "verifier_accepted": 1
+  },
+  "2azQ1b91cZZ/000171": {
+    "admitted": 7,
+    "available": 12,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 4,
+    "label": 6,
+    "unverified_no_route": 2,
+    "verifier_accepted": 2,
+    "verifier_rejected": 2
+  },
+  "2azQ1b91cZZ/000173": {
+    "admitted": 11,
+    "available": 15,
+    "cloud_pruned": 1,
+    "clustering": 1,
+    "label": 2,
+    "unverified_no_route": 2,
+    "verifier_accepted": 3,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000174": {
+    "admitted": 5,
+    "available": 24,
+    "unverified_no_route": 2,
+    "verifier_accepted": 1,
+    "verifier_rejected": 5
+  },
+  "2azQ1b91cZZ/000175": {
+    "admitted": 8,
+    "available": 31,
+    "cloud_first_sighting_range": 1,
+    "clustering": 1,
+    "depth": 2,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "2azQ1b91cZZ/000176": {
+    "admitted": 12,
+    "available": 29,
+    "depth": 11,
+    "verifier_accepted": 8
+  },
+  "2azQ1b91cZZ/000177": {
+    "admitted": 10,
+    "available": 13,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 4
+  },
+  "2azQ1b91cZZ/000182": {
+    "admitted": 7,
+    "available": 17,
+    "verifier_accepted": 5
+  },
+  "2azQ1b91cZZ/000191": {
+    "label": 2
+  },
+  "2azQ1b91cZZ/000199": {
+    "admitted": 13,
+    "available": 24,
+    "candidate_cooldown": 1,
+    "cloud_pruned": 7,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000041": {
+    "admitted": 65,
+    "available": 101,
+    "candidate_cooldown": 17,
+    "cloud_first_sighting_range": 31,
+    "cloud_pruned": 5,
+    "clustering": 20,
+    "depth": 43,
+    "mask_erosion": 3,
+    "unverified_no_route": 1,
+    "verifier_accepted": 8,
+    "verifier_rejected": 47
+  },
+  "8194nk5LbLH/000042": {
+    "admitted": 72,
+    "available": 126,
+    "candidate_cooldown": 31,
+    "cloud_first_sighting_range": 32,
+    "cloud_pruned": 1,
+    "clustering": 14,
+    "depth": 34,
+    "mask_erosion": 2,
+    "unverified_no_route": 3,
+    "verifier_accepted": 1,
+    "verifier_rejected": 66
+  },
+  "8194nk5LbLH/000043": {
+    "admitted": 115,
+    "available": 172,
+    "candidate_cooldown": 40,
+    "cloud_first_sighting_range": 40,
+    "cloud_pruned": 1,
+    "clustering": 5,
+    "depth": 119,
+    "verifier_accepted": 6,
+    "verifier_rejected": 96
+  },
+  "8194nk5LbLH/000046": {
+    "label": 4
+  },
+  "8194nk5LbLH/000047": {
+    "label": 14
+  },
+  "8194nk5LbLH/000051": {
+    "label": 2
+  },
+  "8194nk5LbLH/000055": {
+    "label": 10
+  },
+  "8194nk5LbLH/000057": {
+    "label": 7
+  },
+  "8194nk5LbLH/000086": {
+    "admitted": 8,
+    "available": 10,
+    "unverified_no_route": 2,
+    "verifier_accepted": 2,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000113": {
+    "admitted": 8,
+    "available": 5,
+    "verifier_accepted": 1
+  },
+  "8194nk5LbLH/000116": {
+    "admitted": 6,
+    "available": 6,
+    "verifier_accepted": 1
+  },
+  "8194nk5LbLH/000120": {
+    "admitted": 20,
+    "available": 13,
+    "cloud_pruned": 1,
+    "verifier_accepted": 4
+  },
+  "8194nk5LbLH/000126": {
+    "admitted": 22,
+    "available": 60,
+    "cloud_first_sighting_range": 1,
+    "clustering": 1,
+    "depth": 7,
+    "verifier_accepted": 13
+  },
+  "8194nk5LbLH/000135": {
+    "admitted": 10,
+    "available": 16,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000136": {
+    "admitted": 19,
+    "available": 43,
+    "candidate_cooldown": 1,
+    "cloud_pruned": 2,
+    "depth": 1,
+    "verifier_accepted": 8,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000142": {
+    "admitted": 9,
+    "available": 32,
+    "candidate_cooldown": 3,
+    "cloud_pruned": 2,
+    "label": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000143": {
+    "admitted": 11,
+    "available": 27,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "label": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000147": {
+    "admitted": 24,
+    "available": 67,
+    "depth": 2,
+    "verifier_accepted": 9,
+    "verifier_rejected": 4
+  },
+  "8194nk5LbLH/000152": {
+    "admitted": 10,
+    "available": 15,
+    "verifier_accepted": 3
+  },
+  "8194nk5LbLH/000155": {
+    "admitted": 15,
+    "available": 17,
+    "verifier_accepted": 3
+  },
+  "8194nk5LbLH/000157": {
+    "admitted": 11,
+    "available": 16,
+    "verifier_accepted": 3,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000162": {
+    "admitted": 16,
+    "available": 16,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000166": {
+    "admitted": 56,
+    "available": 22,
+    "cloud_first_sighting_range": 2,
+    "clustering": 7,
+    "depth": 74,
+    "mask_erosion": 3,
+    "verifier_accepted": 4
+  },
+  "8194nk5LbLH/000167": {
+    "admitted": 5,
+    "available": 9,
+    "cloud_pruned": 1,
+    "label": 2,
+    "verifier_accepted": 2
+  },
+  "8194nk5LbLH/000169": {
+    "admitted": 4,
+    "available": 10,
+    "verifier_accepted": 3
+  },
+  "8194nk5LbLH/000171": {
+    "admitted": 8,
+    "available": 15,
+    "verifier_accepted": 3
+  },
+  "8194nk5LbLH/000175": {
+    "admitted": 3,
+    "available": 8,
+    "label": 2,
+    "verifier_accepted": 2
+  },
+  "8194nk5LbLH/000192": {
+    "admitted": 1,
+    "available": 7,
+    "label": 1,
+    "verifier_rejected": 1
+  },
+  "8194nk5LbLH/000193": {
+    "admitted": 4,
+    "available": 14,
+    "verifier_accepted": 2
+  },
+  "EU6Fwq7SyZv/000006": {
+    "admitted": 7,
+    "available": 22,
+    "depth": 25,
+    "verifier_accepted": 4
+  },
+  "EU6Fwq7SyZv/000013": {
+    "admitted": 82,
+    "available": 119,
+    "candidate_cooldown": 31,
+    "cloud_first_sighting_range": 34,
+    "clustering": 4,
+    "depth": 62,
+    "unverified_no_route": 2,
+    "verified_no_route": 2,
+    "verifier_accepted": 7,
+    "verifier_rejected": 70
+  },
+  "EU6Fwq7SyZv/000016": {
+    "admitted": 37,
+    "available": 37,
+    "cloud_first_sighting_range": 10,
+    "cloud_pruned": 1,
+    "clustering": 1,
+    "label": 2,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 8,
+    "verifier_rejected": 3
+  },
+  "EU6Fwq7SyZv/000017": {
+    "admitted": 132,
+    "available": 293,
+    "candidate_cooldown": 70,
+    "cloud_first_sighting_range": 132,
+    "cloud_pruned": 1,
+    "depth": 8,
+    "label": 35,
+    "unverified_no_route": 22,
+    "verified_no_route": 2,
+    "verifier_accepted": 20,
+    "verifier_rejected": 91
+  },
+  "EU6Fwq7SyZv/000018": {
+    "admitted": 180,
+    "available": 211,
+    "candidate_cooldown": 45,
+    "cloud_first_sighting_range": 44,
+    "cloud_pruned": 1,
+    "clustering": 8,
+    "depth": 115,
+    "label": 7,
+    "unverified_no_route": 5,
+    "verified_no_route": 2,
+    "verifier_accepted": 9,
+    "verifier_rejected": 113
+  },
+  "EU6Fwq7SyZv/000019": {
+    "admitted": 60,
+    "available": 85,
+    "candidate_cooldown": 21,
+    "cloud_first_sighting_range": 35,
+    "cloud_pruned": 2,
+    "clustering": 3,
+    "depth": 62,
+    "label": 1,
+    "unverified_no_route": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 43
+  },
+  "EU6Fwq7SyZv/000020": {
+    "admitted": 157,
+    "available": 237,
+    "candidate_cooldown": 47,
+    "cloud_first_sighting_range": 59,
+    "clustering": 2,
+    "depth": 85,
+    "label": 8,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 20,
+    "verifier_rejected": 77
+  },
+  "EU6Fwq7SyZv/000023": {
+    "admitted": 10,
+    "available": 21,
+    "candidate_cooldown": 4,
+    "cloud_first_sighting_range": 16,
+    "depth": 44,
+    "verifier_accepted": 1,
+    "verifier_rejected": 9
+  },
+  "EU6Fwq7SyZv/000025": {
+    "admitted": 99,
+    "available": 156,
+    "candidate_cooldown": 20,
+    "cloud_first_sighting_range": 15,
+    "clustering": 4,
+    "depth": 75,
+    "mask_erosion": 2,
+    "unverified_no_route": 2,
+    "verified_no_route": 3,
+    "verifier_accepted": 13,
+    "verifier_rejected": 72
+  },
+  "EU6Fwq7SyZv/000026": {
+    "admitted": 222,
+    "available": 160,
+    "candidate_cooldown": 12,
+    "cloud_first_sighting_range": 16,
+    "cloud_pruned": 5,
+    "clustering": 6,
+    "depth": 79,
+    "label": 1,
+    "verifier_accepted": 13,
+    "verifier_rejected": 45
+  },
+  "EU6Fwq7SyZv/000027": {
+    "admitted": 23,
+    "available": 24,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 8,
+    "verifier_accepted": 4,
+    "verifier_rejected": 6
+  },
+  "EU6Fwq7SyZv/000028": {
+    "admitted": 30,
+    "available": 10,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2
+  },
+  "EU6Fwq7SyZv/000035": {
+    "admitted": 4,
+    "available": 12,
+    "verifier_accepted": 1,
+    "verifier_rejected": 1
+  },
+  "EU6Fwq7SyZv/000037": {},
+  "EU6Fwq7SyZv/000038": {},
+  "EU6Fwq7SyZv/000039": {
+    "label": 1
+  },
+  "EU6Fwq7SyZv/000042": {},
+  "EU6Fwq7SyZv/000044": {
+    "label": 2
+  },
+  "EU6Fwq7SyZv/000045": {
+    "label": 2
+  },
+  "EU6Fwq7SyZv/000046": {},
+  "EU6Fwq7SyZv/000053": {
+    "admitted": 37,
+    "available": 37,
+    "candidate_cooldown": 2,
+    "cloud_pruned": 6,
+    "depth": 5,
+    "label": 1,
+    "verifier_accepted": 8,
+    "verifier_rejected": 4
+  },
+  "EU6Fwq7SyZv/000059": {
+    "admitted": 51,
+    "available": 34,
+    "candidate_cooldown": 5,
+    "cloud_pruned": 3,
+    "unverified_no_route": 3,
+    "verified_no_route": 8,
+    "verifier_accepted": 12,
+    "verifier_rejected": 3
+  },
+  "EU6Fwq7SyZv/000068": {
+    "admitted": 12,
+    "available": 30,
+    "cloud_pruned": 4,
+    "verifier_accepted": 4,
+    "verifier_rejected": 2
+  },
+  "EU6Fwq7SyZv/000072": {
+    "admitted": 9,
+    "available": 20,
+    "verifier_accepted": 4
+  },
+  "EU6Fwq7SyZv/000073": {
+    "admitted": 88,
+    "available": 127,
+    "candidate_cooldown": 13,
+    "cloud_pruned": 10,
+    "clustering": 1,
+    "depth": 10,
+    "verified_no_route": 2,
+    "verifier_accepted": 19,
+    "verifier_rejected": 14
+  },
+  "EU6Fwq7SyZv/000074": {
+    "admitted": 167,
+    "available": 135,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 14,
+    "cloud_pruned": 18,
+    "verified_no_route": 1,
+    "verifier_accepted": 22,
+    "verifier_rejected": 5
+  },
+  "EU6Fwq7SyZv/000077": {
+    "admitted": 63,
+    "available": 53,
+    "candidate_cooldown": 17,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 6,
+    "clustering": 2,
+    "depth": 9,
+    "unverified_no_route": 2,
+    "verified_no_route": 11,
+    "verifier_accepted": 13,
+    "verifier_rejected": 3
+  },
+  "EU6Fwq7SyZv/000078": {
+    "admitted": 20,
+    "available": 19,
+    "candidate_cooldown": 1,
+    "cloud_pruned": 1,
+    "unverified_no_route": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "EU6Fwq7SyZv/000079": {
+    "admitted": 51,
+    "available": 29,
+    "cloud_pruned": 3,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "EU6Fwq7SyZv/000088": {
+    "admitted": 215,
+    "available": 133,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 28,
+    "clustering": 1,
+    "depth": 2,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 28,
+    "verifier_rejected": 4
+  },
+  "EU6Fwq7SyZv/000089": {
+    "admitted": 80,
+    "available": 48,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 6,
+    "verified_no_route": 2,
+    "verifier_accepted": 12
+  },
+  "EU6Fwq7SyZv/000091": {
+    "admitted": 71,
+    "available": 38,
+    "candidate_cooldown": 6,
+    "cloud_first_sighting_range": 9,
+    "cloud_pruned": 8,
+    "clustering": 5,
+    "depth": 15,
+    "label": 2,
+    "unverified_no_route": 1,
+    "verified_no_route": 5,
+    "verifier_accepted": 11,
+    "verifier_rejected": 1
+  },
+  "EU6Fwq7SyZv/000097": {
+    "admitted": 62,
+    "available": 88,
+    "cloud_pruned": 6,
+    "verifier_accepted": 15
+  },
+  "EU6Fwq7SyZv/000099": {},
+  "EU6Fwq7SyZv/000100": {
+    "admitted": 80,
+    "available": 54,
+    "candidate_cooldown": 115,
+    "cloud_pruned": 17,
+    "clustering": 1,
+    "unverified_no_route": 21,
+    "verified_no_route": 30,
+    "verifier_accepted": 33,
+    "verifier_rejected": 1
+  },
+  "EU6Fwq7SyZv/000101": {
+    "label": 2
+  },
+  "EU6Fwq7SyZv/000102": {
+    "admitted": 30,
+    "available": 43,
+    "candidate_cooldown": 2,
+    "verifier_accepted": 10
+  },
+  "EU6Fwq7SyZv/000104": {
+    "admitted": 16,
+    "available": 15,
+    "verifier_accepted": 4
+  },
+  "EU6Fwq7SyZv/000108": {},
+  "EU6Fwq7SyZv/000110": {
+    "admitted": 16,
+    "available": 22,
+    "verifier_accepted": 4
+  },
+  "EU6Fwq7SyZv/000117": {
+    "admitted": 23,
+    "available": 17,
+    "depth": 7,
+    "label": 2,
+    "verifier_accepted": 3
+  },
+  "EU6Fwq7SyZv/000119": {},
+  "EU6Fwq7SyZv/000132": {
+    "admitted": 100,
+    "available": 88,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "clustering": 8,
+    "depth": 13,
+    "mask_erosion": 5,
+    "unverified_no_route": 1,
+    "verifier_accepted": 18
+  },
+  "EU6Fwq7SyZv/000135": {
+    "admitted": 9,
+    "available": 23,
+    "candidate_cooldown": 8,
+    "verifier_accepted": 4
+  },
+  "EU6Fwq7SyZv/000140": {
+    "admitted": 17,
+    "available": 49,
+    "verifier_accepted": 10
+  },
+  "EU6Fwq7SyZv/000143": {
+    "admitted": 7,
+    "available": 15,
+    "mask_erosion": 1,
+    "verifier_accepted": 3
+  },
+  "EU6Fwq7SyZv/000144": {
+    "admitted": 8,
+    "available": 19,
+    "verifier_accepted": 3
+  },
+  "EU6Fwq7SyZv/000148": {
+    "admitted": 3,
+    "available": 9,
+    "cloud_pruned": 2,
+    "verifier_accepted": 2
+  },
+  "EU6Fwq7SyZv/000149": {
+    "admitted": 18,
+    "available": 34,
+    "verifier_accepted": 6
+  },
+  "EU6Fwq7SyZv/000151": {
+    "admitted": 1,
+    "available": 5,
+    "cloud_pruned": 1,
+    "clustering": 2,
+    "verifier_accepted": 1
+  },
+  "EU6Fwq7SyZv/000152": {
+    "admitted": 2,
+    "available": 7,
+    "verifier_accepted": 1
+  },
+  "EU6Fwq7SyZv/000163": {
+    "admitted": 10,
+    "available": 11,
+    "cloud_first_sighting_range": 1,
+    "label": 2,
+    "verifier_accepted": 3
+  },
+  "EU6Fwq7SyZv/000182": {
+    "label": 3
+  },
+  "EU6Fwq7SyZv/000185": {
+    "cloud_first_sighting_range": 2,
+    "label": 2
+  },
+  "EU6Fwq7SyZv/000186": {
+    "admitted": 2,
+    "available": 13,
+    "verifier_accepted": 2
+  },
+  "EU6Fwq7SyZv/000187": {
+    "admitted": 1,
+    "available": 7,
+    "label": 1,
+    "verifier_accepted": 1
+  },
+  "EU6Fwq7SyZv/000188": {
+    "admitted": 5,
+    "available": 12,
+    "verifier_accepted": 4
+  },
+  "EU6Fwq7SyZv/000190": {
+    "admitted": 10,
+    "available": 31,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 4,
+    "verifier_accepted": 7
+  },
+  "EU6Fwq7SyZv/000194": {
+    "admitted": 1,
+    "available": 7,
+    "verifier_accepted": 1
+  },
+  "EU6Fwq7SyZv/000195": {
+    "cloud_first_sighting_range": 2,
+    "label": 1
+  },
+  "EU6Fwq7SyZv/000196": {
+    "label": 3
+  },
+  "QUCTc6BB5sX/000006": {},
+  "QUCTc6BB5sX/000019": {
+    "admitted": 20,
+    "available": 25,
+    "depth": 3,
+    "verifier_accepted": 4
+  },
+  "QUCTc6BB5sX/000024": {
+    "admitted": 51,
+    "available": 69,
+    "cloud_pruned": 1,
+    "depth": 6,
+    "verifier_accepted": 13
+  },
+  "QUCTc6BB5sX/000032": {},
+  "QUCTc6BB5sX/000035": {
+    "admitted": 22,
+    "available": 26,
+    "depth": 5,
+    "verifier_accepted": 5
+  },
+  "QUCTc6BB5sX/000036": {},
+  "QUCTc6BB5sX/000037": {},
+  "QUCTc6BB5sX/000045": {},
+  "QUCTc6BB5sX/000047": {
+    "admitted": 17,
+    "available": 20,
+    "verified_no_route": 2,
+    "verifier_accepted": 6
+  },
+  "QUCTc6BB5sX/000048": {
+    "admitted": 13,
+    "available": 18,
+    "verifier_accepted": 3
+  },
+  "QUCTc6BB5sX/000051": {
+    "admitted": 45,
+    "available": 52,
+    "clustering": 1,
+    "depth": 3,
+    "verifier_accepted": 10,
+    "verifier_rejected": 3
+  },
+  "QUCTc6BB5sX/000053": {
+    "admitted": 3,
+    "available": 2,
+    "candidate_cooldown": 8,
+    "verifier_rejected": 2
+  },
+  "QUCTc6BB5sX/000055": {
+    "admitted": 10,
+    "available": 28,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000056": {
+    "admitted": 11,
+    "available": 13,
+    "cloud_pruned": 3,
+    "verifier_accepted": 3
+  },
+  "QUCTc6BB5sX/000057": {
+    "admitted": 7,
+    "available": 10,
+    "cloud_pruned": 2,
+    "verifier_accepted": 3,
+    "verifier_rejected": 2
+  },
+  "QUCTc6BB5sX/000059": {
+    "admitted": 1,
+    "available": 1,
+    "cloud_first_sighting_range": 4,
+    "verifier_accepted": 1
+  },
+  "QUCTc6BB5sX/000061": {
+    "admitted": 14,
+    "available": 10,
+    "clustering": 2,
+    "verifier_accepted": 4
+  },
+  "QUCTc6BB5sX/000062": {
+    "admitted": 1,
+    "available": 4,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 1
+  },
+  "QUCTc6BB5sX/000066": {
+    "admitted": 10,
+    "available": 19,
+    "verified_no_route": 4,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000067": {},
+  "QUCTc6BB5sX/000068": {},
+  "QUCTc6BB5sX/000070": {},
+  "QUCTc6BB5sX/000071": {
+    "mask_erosion": 1
+  },
+  "QUCTc6BB5sX/000073": {},
+  "QUCTc6BB5sX/000074": {},
+  "QUCTc6BB5sX/000075": {},
+  "QUCTc6BB5sX/000077": {
+    "cloud_pruned": 1,
+    "label": 2
+  },
+  "QUCTc6BB5sX/000080": {
+    "admitted": 6,
+    "available": 8,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2
+  },
+  "QUCTc6BB5sX/000081": {
+    "admitted": 15,
+    "available": 31,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "clustering": 1,
+    "label": 1,
+    "verifier_accepted": 8
+  },
+  "QUCTc6BB5sX/000084": {
+    "admitted": 5,
+    "available": 13,
+    "depth": 1,
+    "label": 1,
+    "verifier_accepted": 4
+  },
+  "QUCTc6BB5sX/000085": {
+    "admitted": 12,
+    "available": 25,
+    "cloud_pruned": 1,
+    "depth": 1,
+    "verifier_accepted": 6
+  },
+  "QUCTc6BB5sX/000086": {},
+  "QUCTc6BB5sX/000087": {
+    "depth": 3
+  },
+  "QUCTc6BB5sX/000088": {
+    "admitted": 1,
+    "available": 6,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000089": {
+    "depth": 114
+  },
+  "QUCTc6BB5sX/000090": {
+    "depth": 2,
+    "mask_erosion": 2
+  },
+  "QUCTc6BB5sX/000091": {
+    "admitted": 3,
+    "available": 20,
+    "cloud_first_sighting_range": 8,
+    "cloud_pruned": 2,
+    "verifier_accepted": 3
+  },
+  "QUCTc6BB5sX/000093": {
+    "admitted": 8,
+    "available": 21,
+    "label": 1,
+    "verifier_accepted": 4
+  },
+  "QUCTc6BB5sX/000096": {
+    "cloud_first_sighting_range": 5,
+    "depth": 2
+  },
+  "QUCTc6BB5sX/000099": {
+    "depth": 2
+  },
+  "QUCTc6BB5sX/000101": {
+    "admitted": 11,
+    "available": 40,
+    "verifier_accepted": 7,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000104": {
+    "cloud_first_sighting_range": 4
+  },
+  "QUCTc6BB5sX/000105": {
+    "admitted": 1,
+    "available": 7,
+    "cloud_first_sighting_range": 1,
+    "label": 1,
+    "verifier_accepted": 1
+  },
+  "QUCTc6BB5sX/000107": {
+    "admitted": 20,
+    "available": 68,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 3,
+    "depth": 2,
+    "label": 1,
+    "verifier_accepted": 13,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000110": {
+    "admitted": 5,
+    "available": 21,
+    "verifier_accepted": 3
+  },
+  "QUCTc6BB5sX/000111": {
+    "admitted": 7,
+    "available": 28,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "verifier_accepted": 6
+  },
+  "QUCTc6BB5sX/000112": {
+    "clustering": 1,
+    "label": 1
+  },
+  "QUCTc6BB5sX/000116": {
+    "admitted": 16,
+    "available": 23,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 2,
+    "clustering": 2,
+    "depth": 2,
+    "verifier_accepted": 6
+  },
+  "QUCTc6BB5sX/000120": {},
+  "QUCTc6BB5sX/000122": {
+    "admitted": 12,
+    "available": 18,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 1,
+    "verifier_accepted": 5
+  },
+  "QUCTc6BB5sX/000127": {
+    "admitted": 3,
+    "available": 15,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "QUCTc6BB5sX/000128": {
+    "admitted": 54,
+    "available": 72,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 10,
+    "clustering": 1,
+    "depth": 2,
+    "unverified_no_route": 3,
+    "verified_no_route": 3,
+    "verifier_accepted": 16,
+    "verifier_rejected": 8
+  },
+  "QUCTc6BB5sX/000138": {
+    "admitted": 10,
+    "available": 11,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "QUCTc6BB5sX/000141": {
+    "admitted": 49,
+    "available": 67,
+    "candidate_cooldown": 2,
+    "cloud_first_sighting_range": 10,
+    "cloud_pruned": 1,
+    "depth": 10,
+    "unverified_no_route": 2,
+    "verified_no_route": 1,
+    "verifier_accepted": 12,
+    "verifier_rejected": 3
+  },
+  "QUCTc6BB5sX/000143": {
+    "admitted": 12,
+    "available": 27,
+    "depth": 2,
+    "verifier_accepted": 5
+  },
+  "QUCTc6BB5sX/000149": {
+    "admitted": 36,
+    "available": 39,
+    "cloud_pruned": 2,
+    "clustering": 4,
+    "depth": 7,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 11,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000152": {
+    "admitted": 38,
+    "available": 41,
+    "candidate_cooldown": 11,
+    "cloud_pruned": 1,
+    "depth": 9,
+    "unverified_no_route": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 12
+  },
+  "QUCTc6BB5sX/000155": {
+    "admitted": 22,
+    "available": 29,
+    "cloud_pruned": 1,
+    "verifier_accepted": 7,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000160": {
+    "admitted": 212,
+    "available": 368,
+    "candidate_cooldown": 74,
+    "cloud_first_sighting_range": 3,
+    "clustering": 67,
+    "unverified_no_route": 2,
+    "verifier_rejected": 195
+  },
+  "QUCTc6BB5sX/000161": {
+    "admitted": 88,
+    "available": 26,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 2,
+    "clustering": 4,
+    "depth": 6,
+    "unverified_no_route": 1,
+    "verifier_accepted": 5
+  },
+  "QUCTc6BB5sX/000162": {
+    "admitted": 83,
+    "available": 85,
+    "candidate_cooldown": 10,
+    "cloud_first_sighting_range": 18,
+    "clustering": 1,
+    "depth": 3,
+    "unverified_no_route": 1,
+    "verifier_accepted": 11,
+    "verifier_rejected": 27
+  },
+  "QUCTc6BB5sX/000164": {
+    "admitted": 9,
+    "available": 10,
+    "cloud_pruned": 2,
+    "verifier_accepted": 3
+  },
+  "QUCTc6BB5sX/000166": {
+    "admitted": 251,
+    "available": 367,
+    "candidate_cooldown": 43,
+    "cloud_first_sighting_range": 3,
+    "clustering": 79,
+    "verifier_rejected": 233
+  },
+  "QUCTc6BB5sX/000167": {
+    "admitted": 7,
+    "available": 10,
+    "cloud_first_sighting_range": 4,
+    "verifier_accepted": 2
+  },
+  "QUCTc6BB5sX/000168": {
+    "admitted": 40,
+    "available": 36,
+    "cloud_first_sighting_range": 7,
+    "cloud_pruned": 1,
+    "clustering": 3,
+    "mask_erosion": 5,
+    "unverified_no_route": 2,
+    "verifier_accepted": 6,
+    "verifier_rejected": 1
+  },
+  "QUCTc6BB5sX/000169": {
+    "admitted": 54,
+    "available": 27,
+    "candidate_cooldown": 1,
+    "cloud_pruned": 3,
+    "clustering": 2,
+    "depth": 14,
+    "mask_erosion": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 9,
+    "verifier_rejected": 2
+  },
+  "QUCTc6BB5sX/000171": {
+    "admitted": 226,
+    "available": 326,
+    "candidate_cooldown": 67,
+    "cloud_first_sighting_range": 53,
+    "cloud_pruned": 2,
+    "clustering": 61,
+    "depth": 2,
+    "unverified_no_route": 5,
+    "verifier_accepted": 2,
+    "verifier_rejected": 214
+  },
+  "QUCTc6BB5sX/000172": {
+    "admitted": 213,
+    "available": 330,
+    "candidate_cooldown": 48,
+    "cloud_first_sighting_range": 23,
+    "clustering": 74,
+    "unverified_no_route": 2,
+    "verifier_accepted": 1,
+    "verifier_rejected": 200
+  },
+  "QUCTc6BB5sX/000173": {
+    "admitted": 164,
+    "available": 128,
+    "candidate_cooldown": 31,
+    "cloud_first_sighting_range": 21,
+    "clustering": 18,
+    "unverified_no_route": 65,
+    "verifier_accepted": 1,
+    "verifier_rejected": 160
+  },
+  "QUCTc6BB5sX/000174": {
+    "admitted": 15,
+    "available": 16,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 4,
+    "clustering": 1,
+    "depth": 1,
+    "unverified_no_route": 4,
+    "verifier_accepted": 1,
+    "verifier_rejected": 12
+  },
+  "QUCTc6BB5sX/000175": {
+    "admitted": 29,
+    "available": 28,
+    "candidate_cooldown": 7,
+    "cloud_first_sighting_range": 34,
+    "cloud_pruned": 1,
+    "clustering": 1,
+    "depth": 10,
+    "mask_erosion": 4,
+    "unverified_no_route": 2,
+    "verified_no_route": 2,
+    "verifier_accepted": 6,
+    "verifier_rejected": 11
+  },
+  "QUCTc6BB5sX/000185": {
+    "admitted": 2,
+    "available": 3,
+    "cloud_first_sighting_range": 3,
+    "verifier_accepted": 2
+  },
+  "QUCTc6BB5sX/000189": {},
+  "QUCTc6BB5sX/000190": {},
+  "QUCTc6BB5sX/000194": {
+    "cloud_first_sighting_range": 1
+  },
+  "QUCTc6BB5sX/000196": {
+    "admitted": 8,
+    "available": 10,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "TbHJrupSAjP/000000": {
+    "label": 1
+  },
+  "TbHJrupSAjP/000002": {
+    "cloud_first_sighting_range": 2
+  },
+  "TbHJrupSAjP/000006": {},
+  "TbHJrupSAjP/000009": {
+    "admitted": 10,
+    "available": 23,
+    "clustering": 1,
+    "depth": 3,
+    "verified_no_route": 3,
+    "verifier_accepted": 5
+  },
+  "TbHJrupSAjP/000011": {
+    "admitted": 19,
+    "available": 30,
+    "cloud_first_sighting_range": 1,
+    "depth": 21,
+    "verified_no_route": 2,
+    "verifier_accepted": 7
+  },
+  "TbHJrupSAjP/000012": {
+    "admitted": 174,
+    "available": 277,
+    "candidate_cooldown": 19,
+    "clustering": 19,
+    "depth": 20,
+    "verified_no_route": 62,
+    "verifier_accepted": 64
+  },
+  "TbHJrupSAjP/000013": {
+    "admitted": 24,
+    "available": 40,
+    "clustering": 2,
+    "depth": 10,
+    "verifier_accepted": 9
+  },
+  "TbHJrupSAjP/000015": {
+    "label": 2
+  },
+  "TbHJrupSAjP/000016": {
+    "label": 1
+  },
+  "TbHJrupSAjP/000017": {},
+  "TbHJrupSAjP/000019": {
+    "admitted": 12,
+    "available": 13,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 3
+  },
+  "TbHJrupSAjP/000023": {
+    "admitted": 10,
+    "available": 9,
+    "candidate_cooldown": 1,
+    "unverified_no_route": 3,
+    "verified_no_route": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000029": {
+    "admitted": 36,
+    "available": 30,
+    "candidate_cooldown": 3,
+    "cloud_pruned": 1,
+    "depth": 9,
+    "unverified_no_route": 2,
+    "verified_no_route": 1,
+    "verifier_accepted": 8
+  },
+  "TbHJrupSAjP/000035": {
+    "admitted": 7,
+    "available": 6,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 3
+  },
+  "TbHJrupSAjP/000037": {
+    "admitted": 21,
+    "available": 47,
+    "cloud_first_sighting_range": 10,
+    "cloud_pruned": 2,
+    "verifier_accepted": 7,
+    "verifier_rejected": 3
+  },
+  "TbHJrupSAjP/000038": {
+    "admitted": 5,
+    "available": 27,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 5
+  },
+  "TbHJrupSAjP/000039": {
+    "admitted": 3,
+    "available": 15,
+    "verifier_accepted": 1,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000043": {
+    "admitted": 24,
+    "available": 84,
+    "verified_no_route": 2,
+    "verifier_accepted": 10,
+    "verifier_rejected": 6
+  },
+  "TbHJrupSAjP/000046": {
+    "admitted": 12,
+    "available": 50,
+    "cloud_pruned": 3,
+    "verifier_accepted": 7,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000050": {
+    "admitted": 45,
+    "available": 26,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000081": {
+    "admitted": 27,
+    "available": 41,
+    "label": 2,
+    "verifier_accepted": 8
+  },
+  "TbHJrupSAjP/000095": {
+    "admitted": 31,
+    "available": 14,
+    "candidate_cooldown": 4,
+    "cloud_first_sighting_range": 6,
+    "cloud_pruned": 2,
+    "clustering": 6,
+    "depth": 6,
+    "unverified_no_route": 2,
+    "verified_no_route": 7,
+    "verifier_accepted": 6,
+    "verifier_rejected": 2
+  },
+  "TbHJrupSAjP/000096": {
+    "admitted": 7,
+    "available": 5,
+    "verifier_accepted": 3
+  },
+  "TbHJrupSAjP/000098": {
+    "admitted": 44,
+    "available": 44,
+    "candidate_cooldown": 20,
+    "cloud_pruned": 3,
+    "clustering": 6,
+    "depth": 38,
+    "mask_erosion": 1,
+    "unverified_no_route": 2,
+    "verified_no_route": 2,
+    "verifier_accepted": 9,
+    "verifier_rejected": 6
+  },
+  "TbHJrupSAjP/000104": {
+    "admitted": 5,
+    "available": 8,
+    "cloud_first_sighting_range": 4,
+    "verifier_accepted": 3
+  },
+  "TbHJrupSAjP/000105": {
+    "admitted": 38,
+    "available": 18,
+    "candidate_cooldown": 8,
+    "cloud_pruned": 1,
+    "clustering": 2,
+    "depth": 8,
+    "unverified_no_route": 4,
+    "verified_no_route": 6,
+    "verifier_accepted": 6,
+    "verifier_rejected": 3
+  },
+  "TbHJrupSAjP/000106": {
+    "admitted": 21,
+    "available": 10,
+    "candidate_cooldown": 10,
+    "cloud_pruned": 1,
+    "depth": 1,
+    "label": 1,
+    "unverified_no_route": 4,
+    "verifier_accepted": 4,
+    "verifier_rejected": 2
+  },
+  "TbHJrupSAjP/000108": {
+    "admitted": 107,
+    "available": 95,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 8,
+    "clustering": 2,
+    "depth": 20,
+    "label": 4,
+    "mask_erosion": 1,
+    "verifier_accepted": 17,
+    "verifier_rejected": 8
+  },
+  "TbHJrupSAjP/000114": {
+    "admitted": 33,
+    "available": 29,
+    "candidate_cooldown": 3,
+    "cloud_pruned": 8,
+    "clustering": 3,
+    "depth": 3,
+    "unverified_no_route": 3,
+    "verified_no_route": 5,
+    "verifier_accepted": 7,
+    "verifier_rejected": 4
+  },
+  "TbHJrupSAjP/000116": {
+    "admitted": 40,
+    "available": 42,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 5,
+    "depth": 2,
+    "verified_no_route": 6,
+    "verifier_accepted": 10,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000122": {
+    "admitted": 10,
+    "available": 7,
+    "candidate_cooldown": 2,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "depth": 2,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 4
+  },
+  "TbHJrupSAjP/000124": {
+    "admitted": 23,
+    "available": 20,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 4,
+    "unverified_no_route": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 6
+  },
+  "TbHJrupSAjP/000126": {
+    "admitted": 63,
+    "available": 56,
+    "candidate_cooldown": 21,
+    "cloud_first_sighting_range": 6,
+    "cloud_pruned": 6,
+    "clustering": 6,
+    "depth": 32,
+    "label": 1,
+    "unverified_no_route": 2,
+    "verified_no_route": 11,
+    "verifier_accepted": 13,
+    "verifier_rejected": 7
+  },
+  "TbHJrupSAjP/000129": {
+    "admitted": 11,
+    "available": 20,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000130": {
+    "admitted": 8,
+    "available": 14,
+    "cloud_pruned": 1,
+    "unverified_no_route": 1,
+    "verifier_accepted": 5
+  },
+  "TbHJrupSAjP/000131": {
+    "admitted": 22,
+    "available": 49,
+    "cloud_pruned": 1,
+    "clustering": 2,
+    "depth": 1,
+    "label": 5,
+    "verifier_accepted": 11
+  },
+  "TbHJrupSAjP/000133": {
+    "admitted": 10,
+    "available": 18,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000135": {
+    "admitted": 10,
+    "available": 11,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 1,
+    "verifier_accepted": 4
+  },
+  "TbHJrupSAjP/000137": {
+    "admitted": 19,
+    "available": 35,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 8
+  },
+  "TbHJrupSAjP/000138": {
+    "admitted": 7,
+    "available": 23,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 3,
+    "depth": 2,
+    "verifier_accepted": 2,
+    "verifier_rejected": 4
+  },
+  "TbHJrupSAjP/000139": {
+    "admitted": 1,
+    "available": 4,
+    "cloud_pruned": 2,
+    "verifier_accepted": 1
+  },
+  "TbHJrupSAjP/000140": {
+    "admitted": 8,
+    "available": 12,
+    "verifier_accepted": 4
+  },
+  "TbHJrupSAjP/000142": {
+    "admitted": 17,
+    "available": 30,
+    "cloud_first_sighting_range": 2,
+    "clustering": 2,
+    "depth": 2,
+    "verifier_accepted": 5
+  },
+  "TbHJrupSAjP/000143": {
+    "admitted": 11,
+    "available": 44,
+    "cloud_first_sighting_range": 8,
+    "cloud_pruned": 5,
+    "verifier_accepted": 6,
+    "verifier_rejected": 2
+  },
+  "TbHJrupSAjP/000144": {
+    "admitted": 12,
+    "available": 21,
+    "clustering": 7,
+    "depth": 7,
+    "verifier_accepted": 4,
+    "verifier_rejected": 3
+  },
+  "TbHJrupSAjP/000145": {
+    "admitted": 6,
+    "available": 12,
+    "cloud_first_sighting_range": 3,
+    "verifier_accepted": 4
+  },
+  "TbHJrupSAjP/000149": {
+    "admitted": 15,
+    "available": 18,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "depth": 5,
+    "verifier_accepted": 6
+  },
+  "TbHJrupSAjP/000150": {
+    "admitted": 4,
+    "available": 6,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2
+  },
+  "TbHJrupSAjP/000152": {
+    "admitted": 13,
+    "available": 15,
+    "cloud_first_sighting_range": 2,
+    "clustering": 1,
+    "verifier_accepted": 3
+  },
+  "TbHJrupSAjP/000155": {
+    "admitted": 30,
+    "available": 41,
+    "candidate_cooldown": 12,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 3,
+    "verifier_accepted": 3,
+    "verifier_rejected": 19
+  },
+  "TbHJrupSAjP/000156": {
+    "admitted": 8,
+    "available": 8,
+    "depth": 4,
+    "verified_no_route": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 2
+  },
+  "TbHJrupSAjP/000159": {},
+  "TbHJrupSAjP/000161": {
+    "admitted": 1,
+    "available": 7,
+    "verifier_rejected": 1
+  },
+  "TbHJrupSAjP/000162": {
+    "cloud_pruned": 2
+  },
+  "TbHJrupSAjP/000163": {
+    "label": 1,
+    "mask_erosion": 2
+  },
+  "TbHJrupSAjP/000175": {
+    "label": 6
+  },
+  "TbHJrupSAjP/000177": {
+    "label": 1
+  },
+  "TbHJrupSAjP/000186": {
+    "admitted": 12,
+    "available": 19,
+    "candidate_cooldown": 6,
+    "depth": 2,
+    "verifier_accepted": 2,
+    "verifier_rejected": 7
+  },
+  "TbHJrupSAjP/000189": {
+    "cloud_first_sighting_range": 2
+  },
+  "TbHJrupSAjP/000191": {
+    "label": 4
+  },
+  "TbHJrupSAjP/000192": {},
+  "TbHJrupSAjP/000193": {},
+  "TbHJrupSAjP/000195": {},
+  "TbHJrupSAjP/000197": {},
+  "X7HyMhZNoso/000007": {
+    "admitted": 4,
+    "available": 4,
+    "depth": 16,
+    "label": 8,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 1,
+    "verifier_rejected": 2
+  },
+  "X7HyMhZNoso/000046": {
+    "admitted": 70,
+    "available": 88,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 17,
+    "cloud_pruned": 11,
+    "depth": 2,
+    "verified_no_route": 3,
+    "verifier_accepted": 21,
+    "verifier_rejected": 2
+  },
+  "X7HyMhZNoso/000049": {
+    "depth": 1,
+    "label": 2
+  },
+  "X7HyMhZNoso/000054": {
+    "admitted": 112,
+    "available": 77,
+    "candidate_cooldown": 23,
+    "cloud_first_sighting_range": 10,
+    "cloud_pruned": 3,
+    "clustering": 9,
+    "depth": 25,
+    "mask_erosion": 3,
+    "unverified_no_route": 1,
+    "verified_no_route": 8,
+    "verifier_accepted": 14,
+    "verifier_rejected": 10
+  },
+  "X7HyMhZNoso/000067": {
+    "admitted": 105,
+    "available": 51,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 10,
+    "clustering": 6,
+    "verifier_accepted": 14
+  },
+  "X7HyMhZNoso/000070": {
+    "admitted": 76,
+    "available": 74,
+    "candidate_cooldown": 8,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 7,
+    "label": 2,
+    "verifier_accepted": 16
+  },
+  "X7HyMhZNoso/000076": {
+    "admitted": 83,
+    "available": 63,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 8,
+    "clustering": 11,
+    "depth": 29,
+    "label": 1,
+    "mask_erosion": 3,
+    "verified_no_route": 3,
+    "verifier_accepted": 16
+  },
+  "X7HyMhZNoso/000083": {
+    "admitted": 57,
+    "available": 36,
+    "candidate_cooldown": 2,
+    "cloud_pruned": 3,
+    "clustering": 2,
+    "label": 6,
+    "unverified_no_route": 2,
+    "verifier_accepted": 8,
+    "verifier_rejected": 4
+  },
+  "X7HyMhZNoso/000090": {
+    "admitted": 56,
+    "available": 38,
+    "cloud_first_sighting_range": 3,
+    "clustering": 9,
+    "depth": 45,
+    "mask_erosion": 1,
+    "verifier_accepted": 6,
+    "verifier_rejected": 1
+  },
+  "X7HyMhZNoso/000095": {
+    "admitted": 64,
+    "available": 30,
+    "clustering": 11,
+    "depth": 27,
+    "mask_erosion": 2,
+    "verified_no_route": 2,
+    "verifier_accepted": 7
+  },
+  "X7HyMhZNoso/000108": {},
+  "X7HyMhZNoso/000109": {},
+  "X7HyMhZNoso/000115": {},
+  "X7HyMhZNoso/000117": {},
+  "X7HyMhZNoso/000119": {},
+  "X7HyMhZNoso/000120": {},
+  "X7HyMhZNoso/000124": {},
+  "X7HyMhZNoso/000126": {},
+  "X7HyMhZNoso/000131": {
+    "admitted": 16,
+    "available": 15,
+    "verifier_accepted": 4
+  },
+  "X7HyMhZNoso/000133": {
+    "admitted": 1,
+    "available": 7,
+    "cloud_pruned": 1,
+    "verifier_accepted": 1
+  },
+  "X7HyMhZNoso/000134": {
+    "admitted": 3,
+    "available": 5,
+    "verifier_accepted": 2
+  },
+  "X7HyMhZNoso/000135": {
+    "admitted": 17,
+    "available": 24,
+    "candidate_cooldown": 2,
+    "cloud_first_sighting_range": 8,
+    "cloud_pruned": 2,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 6
+  },
+  "X7HyMhZNoso/000137": {
+    "admitted": 4,
+    "available": 8,
+    "verifier_accepted": 2
+  },
+  "X7HyMhZNoso/000157": {},
+  "X7HyMhZNoso/000159": {
+    "label": 7
+  },
+  "X7HyMhZNoso/000161": {
+    "admitted": 1,
+    "available": 5,
+    "verifier_rejected": 1
+  },
+  "X7HyMhZNoso/000162": {
+    "admitted": 1,
+    "available": 5,
+    "verifier_rejected": 1
+  },
+  "X7HyMhZNoso/000175": {
+    "label": 58
+  },
+  "X7HyMhZNoso/000180": {
+    "admitted": 7,
+    "available": 10,
+    "clustering": 4,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000000": {},
+  "Z6MFQCViBuw/000001": {},
+  "Z6MFQCViBuw/000002": {
+    "admitted": 1,
+    "candidate_cooldown": 1,
+    "unverified_no_route": 2,
+    "verifier_rejected": 1
+  },
+  "Z6MFQCViBuw/000003": {},
+  "Z6MFQCViBuw/000004": {},
+  "Z6MFQCViBuw/000005": {
+    "label": 1
+  },
+  "Z6MFQCViBuw/000006": {},
+  "Z6MFQCViBuw/000009": {
+    "admitted": 1,
+    "available": 7,
+    "verifier_accepted": 1
+  },
+  "Z6MFQCViBuw/000010": {},
+  "Z6MFQCViBuw/000014": {
+    "admitted": 27,
+    "available": 29,
+    "verifier_accepted": 7
+  },
+  "Z6MFQCViBuw/000017": {
+    "admitted": 4,
+    "available": 3,
+    "verified_no_route": 2,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000019": {
+    "admitted": 4,
+    "available": 6,
+    "cloud_pruned": 3,
+    "clustering": 3,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000020": {
+    "admitted": 6,
+    "available": 5,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000037": {
+    "clustering": 1,
+    "depth": 65
+  },
+  "Z6MFQCViBuw/000040": {
+    "admitted": 77,
+    "available": 41,
+    "candidate_cooldown": 4,
+    "cloud_pruned": 4,
+    "depth": 25,
+    "verified_no_route": 4,
+    "verifier_accepted": 11
+  },
+  "Z6MFQCViBuw/000044": {
+    "admitted": 11,
+    "available": 18,
+    "verifier_accepted": 4
+  },
+  "Z6MFQCViBuw/000049": {
+    "admitted": 13,
+    "available": 12,
+    "cloud_pruned": 1,
+    "depth": 4,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000050": {
+    "admitted": 2,
+    "available": 3,
+    "cloud_pruned": 1,
+    "depth": 2,
+    "verifier_accepted": 1
+  },
+  "Z6MFQCViBuw/000053": {
+    "admitted": 8,
+    "available": 3,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 5
+  },
+  "Z6MFQCViBuw/000059": {
+    "admitted": 9,
+    "available": 8,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000066": {
+    "admitted": 83,
+    "available": 24,
+    "cloud_pruned": 1,
+    "depth": 82,
+    "verifier_accepted": 5
+  },
+  "Z6MFQCViBuw/000077": {
+    "admitted": 3,
+    "available": 4,
+    "cloud_pruned": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000084": {
+    "admitted": 9,
+    "available": 6,
+    "cloud_pruned": 1,
+    "depth": 38,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000089": {
+    "admitted": 7,
+    "available": 18,
+    "verifier_accepted": 4
+  },
+  "Z6MFQCViBuw/000090": {
+    "admitted": 8,
+    "available": 22,
+    "depth": 1,
+    "verifier_accepted": 4
+  },
+  "Z6MFQCViBuw/000092": {
+    "admitted": 67,
+    "available": 34,
+    "candidate_cooldown": 7,
+    "cloud_pruned": 4,
+    "clustering": 2,
+    "depth": 32,
+    "unverified_no_route": 2,
+    "verified_no_route": 4,
+    "verifier_accepted": 10
+  },
+  "Z6MFQCViBuw/000094": {
+    "admitted": 2,
+    "available": 6,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000098": {
+    "admitted": 66,
+    "available": 95,
+    "candidate_cooldown": 2,
+    "clustering": 2,
+    "depth": 5,
+    "verifier_accepted": 18
+  },
+  "Z6MFQCViBuw/000100": {
+    "admitted": 8,
+    "available": 2,
+    "depth": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 4,
+    "verifier_accepted": 4
+  },
+  "Z6MFQCViBuw/000104": {
+    "admitted": 9,
+    "available": 8,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000111": {
+    "admitted": 14,
+    "available": 16,
+    "depth": 2,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000122": {
+    "admitted": 9,
+    "available": 10,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000124": {
+    "admitted": 90,
+    "available": 50,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 2,
+    "depth": 10,
+    "unverified_no_route": 1,
+    "verified_no_route": 5,
+    "verifier_accepted": 14
+  },
+  "Z6MFQCViBuw/000125": {
+    "admitted": 139,
+    "available": 156,
+    "candidate_cooldown": 8,
+    "cloud_first_sighting_range": 8,
+    "cloud_pruned": 3,
+    "clustering": 2,
+    "depth": 162,
+    "mask_erosion": 4,
+    "verifier_accepted": 25,
+    "verifier_rejected": 17
+  },
+  "Z6MFQCViBuw/000127": {
+    "admitted": 318,
+    "available": 307,
+    "candidate_cooldown": 16,
+    "cloud_first_sighting_range": 19,
+    "cloud_pruned": 2,
+    "clustering": 6,
+    "depth": 88,
+    "unverified_no_route": 1,
+    "verifier_accepted": 61,
+    "verifier_rejected": 12
+  },
+  "Z6MFQCViBuw/000173": {
+    "admitted": 23,
+    "available": 26,
+    "clustering": 1,
+    "depth": 1,
+    "verifier_accepted": 5
+  },
+  "Z6MFQCViBuw/000174": {
+    "admitted": 3,
+    "available": 15,
+    "depth": 24,
+    "verifier_accepted": 3
+  },
+  "Z6MFQCViBuw/000175": {
+    "admitted": 10,
+    "available": 28,
+    "cloud_pruned": 3,
+    "verifier_accepted": 5
+  },
+  "Z6MFQCViBuw/000177": {
+    "admitted": 3,
+    "available": 11,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000178": {
+    "admitted": 13,
+    "available": 16,
+    "verifier_accepted": 4
+  },
+  "Z6MFQCViBuw/000179": {
+    "admitted": 18,
+    "available": 24,
+    "depth": 2,
+    "verifier_accepted": 5
+  },
+  "Z6MFQCViBuw/000180": {
+    "admitted": 12,
+    "available": 55,
+    "cloud_pruned": 2,
+    "clustering": 1,
+    "depth": 13,
+    "label": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 10
+  },
+  "Z6MFQCViBuw/000181": {
+    "admitted": 1,
+    "available": 3,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "verifier_accepted": 1
+  },
+  "Z6MFQCViBuw/000182": {
+    "admitted": 2,
+    "available": 2,
+    "cloud_first_sighting_range": 7,
+    "cloud_pruned": 7,
+    "verifier_accepted": 1
+  },
+  "Z6MFQCViBuw/000183": {
+    "admitted": 21,
+    "available": 72,
+    "candidate_cooldown": 2,
+    "cloud_pruned": 5,
+    "clustering": 7,
+    "depth": 96,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 10,
+    "verifier_rejected": 7
+  },
+  "Z6MFQCViBuw/000184": {
+    "admitted": 3,
+    "available": 5,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000185": {
+    "admitted": 4,
+    "available": 6,
+    "verifier_accepted": 2
+  },
+  "Z6MFQCViBuw/000187": {
+    "admitted": 38,
+    "available": 58,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "depth": 33,
+    "unverified_no_route": 2,
+    "verifier_accepted": 10,
+    "verifier_rejected": 2
+  },
+  "Z6MFQCViBuw/000188": {
+    "admitted": 25,
+    "available": 91,
+    "candidate_cooldown": 4,
+    "cloud_pruned": 9,
+    "depth": 6,
+    "verifier_accepted": 10,
+    "verifier_rejected": 7
+  },
+  "Z6MFQCViBuw/000195": {
+    "admitted": 2,
+    "available": 8,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 1
+  },
+  "oLBMNvg9in8/000000": {
+    "admitted": 22,
+    "available": 25,
+    "candidate_cooldown": 2,
+    "depth": 15,
+    "verifier_accepted": 4,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000001": {
+    "admitted": 8,
+    "available": 25,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 2,
+    "label": 17,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000002": {
+    "admitted": 19,
+    "available": 34,
+    "cloud_first_sighting_range": 2,
+    "label": 2,
+    "verifier_accepted": 5,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000005": {
+    "admitted": 25,
+    "available": 27,
+    "cloud_pruned": 1,
+    "label": 16,
+    "verifier_accepted": 5,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000007": {
+    "admitted": 24,
+    "available": 24,
+    "candidate_cooldown": 4,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 12,
+    "verifier_accepted": 5,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000011": {
+    "admitted": 1,
+    "available": 3,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 1
+  },
+  "oLBMNvg9in8/000013": {
+    "admitted": 19,
+    "available": 36,
+    "candidate_cooldown": 2,
+    "cloud_pruned": 3,
+    "label": 14,
+    "verifier_accepted": 6,
+    "verifier_rejected": 5
+  },
+  "oLBMNvg9in8/000015": {
+    "admitted": 14,
+    "available": 27,
+    "cloud_first_sighting_range": 2,
+    "label": 4,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000016": {
+    "admitted": 13,
+    "available": 58,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 2,
+    "label": 7,
+    "verifier_accepted": 7,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000018": {
+    "admitted": 39,
+    "available": 69,
+    "candidate_cooldown": 8,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 2,
+    "depth": 10,
+    "label": 1,
+    "unverified_no_route": 3,
+    "verified_no_route": 1,
+    "verifier_accepted": 14,
+    "verifier_rejected": 6
+  },
+  "oLBMNvg9in8/000023": {
+    "admitted": 4,
+    "available": 6,
+    "cloud_pruned": 2,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000024": {
+    "admitted": 10,
+    "available": 19,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000027": {
+    "admitted": 2,
+    "available": 4,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000028": {
+    "admitted": 14,
+    "available": 17,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000029": {
+    "admitted": 4,
+    "available": 5,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000030": {
+    "admitted": 11,
+    "available": 19,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000035": {
+    "admitted": 14,
+    "available": 11,
+    "candidate_cooldown": 6,
+    "label": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000037": {
+    "admitted": 2,
+    "available": 13,
+    "cloud_first_sighting_range": 2,
+    "label": 1,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000038": {
+    "admitted": 12,
+    "available": 14,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 4,
+    "unverified_no_route": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000039": {
+    "admitted": 4,
+    "available": 12,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000057": {
+    "admitted": 3,
+    "available": 5,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000058": {
+    "admitted": 8,
+    "available": 12,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000071": {
+    "admitted": 4,
+    "available": 6,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000073": {
+    "admitted": 23,
+    "available": 24,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000074": {
+    "admitted": 44,
+    "available": 41,
+    "candidate_cooldown": 17,
+    "cloud_first_sighting_range": 26,
+    "depth": 13,
+    "label": 19,
+    "unverified_no_route": 8,
+    "verified_no_route": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 20
+  },
+  "oLBMNvg9in8/000075": {
+    "admitted": 13,
+    "available": 33,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 41,
+    "cloud_pruned": 1,
+    "clustering": 1,
+    "unverified_no_route": 3,
+    "verifier_accepted": 3,
+    "verifier_rejected": 6
+  },
+  "oLBMNvg9in8/000076": {
+    "admitted": 69,
+    "available": 15,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 5,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000077": {
+    "admitted": 15,
+    "available": 21,
+    "candidate_cooldown": 17,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "clustering": 5,
+    "depth": 7,
+    "label": 2,
+    "unverified_no_route": 2,
+    "verified_no_route": 4,
+    "verifier_accepted": 7,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000078": {
+    "admitted": 15,
+    "available": 25,
+    "candidate_cooldown": 6,
+    "cloud_first_sighting_range": 2,
+    "mask_erosion": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 8
+  },
+  "oLBMNvg9in8/000079": {
+    "admitted": 91,
+    "available": 57,
+    "candidate_cooldown": 16,
+    "cloud_first_sighting_range": 12,
+    "cloud_pruned": 1,
+    "depth": 1,
+    "verified_no_route": 5,
+    "verifier_accepted": 11,
+    "verifier_rejected": 7
+  },
+  "oLBMNvg9in8/000080": {
+    "admitted": 47,
+    "available": 10,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 7,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000081": {
+    "admitted": 55,
+    "available": 45,
+    "candidate_cooldown": 6,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 2,
+    "clustering": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 10
+  },
+  "oLBMNvg9in8/000082": {
+    "admitted": 17,
+    "available": 14,
+    "candidate_cooldown": 2,
+    "cloud_first_sighting_range": 1,
+    "unverified_no_route": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000084": {
+    "admitted": 31,
+    "available": 15,
+    "cloud_first_sighting_range": 15,
+    "verified_no_route": 3,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000085": {
+    "admitted": 48,
+    "available": 9,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "verified_no_route": 4,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000086": {
+    "admitted": 54,
+    "available": 21,
+    "cloud_first_sighting_range": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 7
+  },
+  "oLBMNvg9in8/000087": {
+    "admitted": 13,
+    "available": 15,
+    "cloud_first_sighting_range": 8,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000088": {
+    "admitted": 24,
+    "available": 22,
+    "cloud_first_sighting_range": 2,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000089": {
+    "admitted": 53,
+    "available": 17,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "depth": 1,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000090": {
+    "admitted": 87,
+    "available": 40,
+    "candidate_cooldown": 9,
+    "cloud_first_sighting_range": 6,
+    "cloud_pruned": 10,
+    "clustering": 1,
+    "depth": 18,
+    "verified_no_route": 4,
+    "verifier_accepted": 9,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000091": {
+    "admitted": 27,
+    "available": 29,
+    "cloud_first_sighting_range": 7,
+    "unverified_no_route": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 4
+  },
+  "oLBMNvg9in8/000092": {
+    "admitted": 21,
+    "available": 22,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 28,
+    "label": 1,
+    "unverified_no_route": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000093": {
+    "admitted": 32,
+    "available": 24,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 35,
+    "clustering": 2,
+    "depth": 7,
+    "label": 4,
+    "unverified_no_route": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 5,
+    "verifier_rejected": 9
+  },
+  "oLBMNvg9in8/000094": {
+    "admitted": 121,
+    "available": 40,
+    "cloud_first_sighting_range": 12,
+    "cloud_pruned": 3,
+    "unverified_no_route": 2,
+    "verified_no_route": 1,
+    "verifier_accepted": 8,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000095": {
+    "admitted": 26,
+    "available": 48,
+    "cloud_first_sighting_range": 8,
+    "unverified_no_route": 1,
+    "verifier_accepted": 6,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000096": {
+    "admitted": 8,
+    "available": 14,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "clustering": 1,
+    "unverified_no_route": 2,
+    "verified_no_route": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000097": {
+    "admitted": 60,
+    "available": 13,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 8,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 6
+  },
+  "oLBMNvg9in8/000098": {
+    "admitted": 107,
+    "available": 80,
+    "candidate_cooldown": 15,
+    "cloud_first_sighting_range": 18,
+    "cloud_pruned": 4,
+    "unverified_no_route": 2,
+    "verified_no_route": 4,
+    "verifier_accepted": 16,
+    "verifier_rejected": 4
+  },
+  "oLBMNvg9in8/000099": {
+    "admitted": 25,
+    "available": 14,
+    "cloud_first_sighting_range": 6,
+    "cloud_pruned": 4,
+    "depth": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000100": {
+    "admitted": 97,
+    "available": 77,
+    "candidate_cooldown": 10,
+    "cloud_first_sighting_range": 12,
+    "cloud_pruned": 4,
+    "clustering": 3,
+    "depth": 2,
+    "unverified_no_route": 1,
+    "verified_no_route": 4,
+    "verifier_accepted": 15,
+    "verifier_rejected": 7
+  },
+  "oLBMNvg9in8/000101": {
+    "admitted": 7,
+    "available": 5,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000102": {
+    "admitted": 14,
+    "available": 13,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 38,
+    "cloud_pruned": 2,
+    "depth": 2,
+    "label": 2,
+    "verifier_accepted": 3,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000103": {
+    "admitted": 132,
+    "available": 34,
+    "cloud_pruned": 4,
+    "depth": 1,
+    "verified_no_route": 4,
+    "verifier_accepted": 8
+  },
+  "oLBMNvg9in8/000104": {
+    "admitted": 5,
+    "available": 11,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000105": {
+    "admitted": 24,
+    "available": 6,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "depth": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000106": {
+    "admitted": 20,
+    "available": 27,
+    "cloud_first_sighting_range": 11,
+    "unverified_no_route": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000107": {
+    "admitted": 5,
+    "available": 6,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000108": {
+    "admitted": 63,
+    "available": 33,
+    "candidate_cooldown": 3,
+    "cloud_first_sighting_range": 13,
+    "depth": 4,
+    "verifier_accepted": 5,
+    "verifier_rejected": 5
+  },
+  "oLBMNvg9in8/000109": {
+    "admitted": 237,
+    "available": 79,
+    "candidate_cooldown": 7,
+    "cloud_first_sighting_range": 12,
+    "cloud_pruned": 7,
+    "unverified_no_route": 1,
+    "verified_no_route": 9,
+    "verifier_accepted": 20,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000110": {
+    "admitted": 68,
+    "available": 40,
+    "candidate_cooldown": 4,
+    "cloud_first_sighting_range": 4,
+    "label": 6,
+    "unverified_no_route": 1,
+    "verifier_accepted": 8,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000111": {
+    "admitted": 5,
+    "available": 8,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 3,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000112": {
+    "admitted": 14,
+    "available": 18,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 3,
+    "verifier_accepted": 3,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000113": {
+    "admitted": 46,
+    "available": 9,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 4,
+    "unverified_no_route": 1,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000114": {
+    "admitted": 10,
+    "available": 6,
+    "cloud_first_sighting_range": 8,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000115": {
+    "admitted": 19,
+    "available": 24,
+    "cloud_first_sighting_range": 479,
+    "cloud_pruned": 2,
+    "unverified_no_route": 2,
+    "verifier_accepted": 2,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000116": {
+    "cloud_first_sighting_range": 498
+  },
+  "oLBMNvg9in8/000117": {
+    "admitted": 107,
+    "available": 21,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000118": {
+    "admitted": 29,
+    "available": 34,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 3,
+    "verifier_accepted": 7
+  },
+  "oLBMNvg9in8/000119": {
+    "admitted": 10,
+    "available": 15,
+    "candidate_cooldown": 6,
+    "cloud_first_sighting_range": 25,
+    "depth": 5,
+    "label": 7,
+    "unverified_no_route": 2,
+    "verifier_rejected": 9
+  },
+  "oLBMNvg9in8/000120": {
+    "admitted": 91,
+    "available": 124,
+    "candidate_cooldown": 34,
+    "cloud_first_sighting_range": 31,
+    "cloud_pruned": 8,
+    "clustering": 1,
+    "depth": 2,
+    "unverified_no_route": 7,
+    "verified_no_route": 11,
+    "verifier_accepted": 26,
+    "verifier_rejected": 19
+  },
+  "oLBMNvg9in8/000121": {
+    "admitted": 16,
+    "available": 8,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000122": {
+    "admitted": 10,
+    "available": 14,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 2,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000123": {
+    "admitted": 10,
+    "available": 15,
+    "candidate_cooldown": 6,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 4,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000124": {
+    "admitted": 35,
+    "available": 13,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 5,
+    "unverified_no_route": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000125": {
+    "admitted": 16,
+    "available": 20,
+    "candidate_cooldown": 7,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 6
+  },
+  "oLBMNvg9in8/000126": {
+    "admitted": 61,
+    "available": 39,
+    "cloud_first_sighting_range": 15,
+    "cloud_pruned": 1,
+    "depth": 3,
+    "label": 2,
+    "verifier_accepted": 7
+  },
+  "oLBMNvg9in8/000127": {
+    "admitted": 5,
+    "available": 5,
+    "cloud_pruned": 1,
+    "verifier_accepted": 1
+  },
+  "oLBMNvg9in8/000128": {
+    "admitted": 43,
+    "available": 19,
+    "candidate_cooldown": 1,
+    "cloud_pruned": 7,
+    "verifier_accepted": 5,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000129": {
+    "admitted": 44,
+    "available": 36,
+    "candidate_cooldown": 6,
+    "cloud_first_sighting_range": 12,
+    "cloud_pruned": 1,
+    "label": 1,
+    "unverified_no_route": 2,
+    "verified_no_route": 1,
+    "verifier_accepted": 8,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000130": {
+    "admitted": 10,
+    "available": 7,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000131": {
+    "admitted": 14,
+    "available": 13,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "verified_no_route": 1,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000132": {
+    "admitted": 78,
+    "available": 33,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 4,
+    "verified_no_route": 2,
+    "verifier_accepted": 9
+  },
+  "oLBMNvg9in8/000133": {
+    "admitted": 26,
+    "available": 12,
+    "cloud_first_sighting_range": 19,
+    "cloud_pruned": 6,
+    "verified_no_route": 4,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000134": {
+    "admitted": 38,
+    "available": 23,
+    "candidate_cooldown": 3,
+    "unverified_no_route": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 5,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000135": {
+    "admitted": 36,
+    "available": 31,
+    "candidate_cooldown": 15,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 1,
+    "depth": 3,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 6,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000136": {
+    "admitted": 31,
+    "available": 5,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000137": {
+    "admitted": 37,
+    "available": 13,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000138": {
+    "admitted": 164,
+    "available": 109,
+    "candidate_cooldown": 16,
+    "cloud_first_sighting_range": 88,
+    "cloud_pruned": 6,
+    "depth": 5,
+    "label": 3,
+    "unverified_no_route": 4,
+    "verified_no_route": 4,
+    "verifier_accepted": 19,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000150": {
+    "cloud_first_sighting_range": 5
+  },
+  "oLBMNvg9in8/000151": {
+    "label": 2
+  },
+  "oLBMNvg9in8/000153": {
+    "admitted": 15,
+    "available": 20,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000154": {
+    "admitted": 7,
+    "available": 16,
+    "unverified_no_route": 1,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000155": {
+    "admitted": 18,
+    "available": 30,
+    "verifier_accepted": 5,
+    "verifier_rejected": 3
+  },
+  "oLBMNvg9in8/000159": {
+    "admitted": 7,
+    "available": 12,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000160": {
+    "admitted": 4,
+    "available": 12,
+    "unverified_no_route": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000161": {
+    "admitted": 10,
+    "available": 10,
+    "candidate_cooldown": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 3
+  },
+  "oLBMNvg9in8/000162": {
+    "admitted": 18,
+    "available": 28,
+    "label": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 2
+  },
+  "oLBMNvg9in8/000163": {
+    "admitted": 2,
+    "available": 11,
+    "cloud_first_sighting_range": 4,
+    "label": 1,
+    "verifier_accepted": 2
+  },
+  "oLBMNvg9in8/000166": {
+    "admitted": 19,
+    "available": 27,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 4
+  },
+  "oLBMNvg9in8/000167": {
+    "admitted": 15,
+    "available": 21,
+    "verifier_accepted": 4
+  },
+  "oLBMNvg9in8/000168": {
+    "admitted": 16,
+    "available": 19,
+    "label": 1,
+    "verifier_accepted": 5
+  },
+  "oLBMNvg9in8/000170": {
+    "admitted": 16,
+    "available": 25,
+    "cloud_first_sighting_range": 1,
+    "depth": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "oLBMNvg9in8/000184": {
+    "label": 2
+  },
+  "oLBMNvg9in8/000200": {
+    "admitted": 4,
+    "available": 10,
+    "label": 1,
+    "verifier_accepted": 2
+  },
+  "pLe4wQe7qrG/000000": {},
+  "pLe4wQe7qrG/000001": {},
+  "pLe4wQe7qrG/000002": {},
+  "pLe4wQe7qrG/000003": {},
+  "pLe4wQe7qrG/000004": {},
+  "pLe4wQe7qrG/000005": {},
+  "pLe4wQe7qrG/000006": {},
+  "pLe4wQe7qrG/000007": {},
+  "pLe4wQe7qrG/000008": {
+    "label": 2
+  },
+  "pLe4wQe7qrG/000009": {},
+  "pLe4wQe7qrG/000010": {},
+  "pLe4wQe7qrG/000011": {},
+  "pLe4wQe7qrG/000012": {
+    "label": 1
+  },
+  "pLe4wQe7qrG/000013": {},
+  "pLe4wQe7qrG/000014": {},
+  "pLe4wQe7qrG/000015": {},
+  "pLe4wQe7qrG/000016": {},
+  "pLe4wQe7qrG/000017": {},
+  "pLe4wQe7qrG/000018": {},
+  "pLe4wQe7qrG/000019": {},
+  "pLe4wQe7qrG/000020": {},
+  "pLe4wQe7qrG/000021": {},
+  "pLe4wQe7qrG/000022": {},
+  "pLe4wQe7qrG/000023": {},
+  "pLe4wQe7qrG/000024": {},
+  "pLe4wQe7qrG/000025": {},
+  "pLe4wQe7qrG/000026": {},
+  "pLe4wQe7qrG/000027": {},
+  "pLe4wQe7qrG/000028": {},
+  "pLe4wQe7qrG/000084": {
+    "admitted": 10,
+    "available": 10,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "pLe4wQe7qrG/000133": {
+    "admitted": 5,
+    "available": 8,
+    "cloud_pruned": 3,
+    "verifier_accepted": 2
+  },
+  "pLe4wQe7qrG/000143": {},
+  "pLe4wQe7qrG/000144": {},
+  "pLe4wQe7qrG/000145": {
+    "admitted": 1,
+    "available": 6,
+    "verifier_accepted": 1
+  },
+  "pLe4wQe7qrG/000146": {
+    "label": 2
+  },
+  "pLe4wQe7qrG/000147": {},
+  "pLe4wQe7qrG/000148": {
+    "label": 1
+  },
+  "pLe4wQe7qrG/000149": {
+    "label": 1
+  },
+  "pLe4wQe7qrG/000150": {},
+  "pLe4wQe7qrG/000151": {},
+  "pLe4wQe7qrG/000152": {},
+  "pLe4wQe7qrG/000153": {},
+  "pLe4wQe7qrG/000154": {},
+  "pLe4wQe7qrG/000155": {},
+  "pLe4wQe7qrG/000156": {},
+  "pLe4wQe7qrG/000157": {},
+  "pLe4wQe7qrG/000158": {},
+  "pLe4wQe7qrG/000159": {},
+  "pLe4wQe7qrG/000160": {},
+  "pLe4wQe7qrG/000161": {
+    "label": 2
+  },
+  "pLe4wQe7qrG/000162": {
+    "label": 1
+  },
+  "pLe4wQe7qrG/000163": {},
+  "pLe4wQe7qrG/000164": {
+    "admitted": 1,
+    "available": 5,
+    "verifier_accepted": 1
+  },
+  "pLe4wQe7qrG/000165": {},
+  "pLe4wQe7qrG/000166": {},
+  "pLe4wQe7qrG/000167": {},
+  "pLe4wQe7qrG/000168": {},
+  "pLe4wQe7qrG/000169": {},
+  "pLe4wQe7qrG/000170": {},
+  "pLe4wQe7qrG/000171": {},
+  "pLe4wQe7qrG/000172": {},
+  "pLe4wQe7qrG/000173": {},
+  "pLe4wQe7qrG/000174": {},
+  "pLe4wQe7qrG/000175": {},
+  "pLe4wQe7qrG/000176": {},
+  "pLe4wQe7qrG/000177": {},
+  "pLe4wQe7qrG/000178": {},
+  "pLe4wQe7qrG/000179": {},
+  "pLe4wQe7qrG/000180": {},
+  "pLe4wQe7qrG/000181": {},
+  "pLe4wQe7qrG/000182": {},
+  "pLe4wQe7qrG/000183": {},
+  "pLe4wQe7qrG/000184": {
+    "label": 2
+  },
+  "pLe4wQe7qrG/000185": {},
+  "pLe4wQe7qrG/000186": {},
+  "pLe4wQe7qrG/000187": {},
+  "pLe4wQe7qrG/000188": {},
+  "pLe4wQe7qrG/000189": {},
+  "pLe4wQe7qrG/000190": {},
+  "pLe4wQe7qrG/000191": {},
+  "pLe4wQe7qrG/000192": {},
+  "pLe4wQe7qrG/000193": {
+    "admitted": 1,
+    "available": 5,
+    "verifier_accepted": 1
+  },
+  "pLe4wQe7qrG/000194": {},
+  "pLe4wQe7qrG/000195": {},
+  "pLe4wQe7qrG/000196": {},
+  "pLe4wQe7qrG/000197": {
+    "label": 1
+  },
+  "pLe4wQe7qrG/000198": {},
+  "pLe4wQe7qrG/000199": {
+    "admitted": 2,
+    "available": 5,
+    "verifier_accepted": 1
+  },
+  "x8F5xyUWy9e/000005": {
+    "label": 4
+  },
+  "x8F5xyUWy9e/000019": {
+    "admitted": 15,
+    "available": 62,
+    "candidate_cooldown": 4,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 4,
+    "label": 2,
+    "verifier_accepted": 8,
+    "verifier_rejected": 3
+  },
+  "x8F5xyUWy9e/000020": {
+    "admitted": 3,
+    "available": 9,
+    "label": 2,
+    "verifier_accepted": 2
+  },
+  "x8F5xyUWy9e/000021": {
+    "admitted": 7,
+    "available": 20,
+    "cloud_pruned": 1,
+    "label": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 2
+  },
+  "x8F5xyUWy9e/000022": {
+    "admitted": 2,
+    "available": 3,
+    "label": 1,
+    "verifier_accepted": 1
+  },
+  "x8F5xyUWy9e/000023": {
+    "admitted": 1,
+    "available": 4,
+    "cloud_first_sighting_range": 4,
+    "verifier_accepted": 1
+  },
+  "x8F5xyUWy9e/000024": {
+    "admitted": 4,
+    "available": 9,
+    "candidate_cooldown": 1,
+    "verifier_accepted": 1,
+    "verifier_rejected": 2
+  },
+  "x8F5xyUWy9e/000025": {
+    "admitted": 1,
+    "available": 5,
+    "cloud_pruned": 1,
+    "label": 1,
+    "verifier_accepted": 1
+  },
+  "x8F5xyUWy9e/000026": {
+    "admitted": 6,
+    "available": 11,
+    "candidate_cooldown": 3,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 3
+  },
+  "x8F5xyUWy9e/000027": {
+    "admitted": 2,
+    "available": 7,
+    "verifier_accepted": 2
+  },
+  "x8F5xyUWy9e/000028": {
+    "admitted": 3,
+    "available": 13,
+    "verifier_accepted": 3
+  },
+  "x8F5xyUWy9e/000029": {
+    "admitted": 3,
+    "available": 9,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 1
+  },
+  "x8F5xyUWy9e/000030": {
+    "admitted": 4,
+    "available": 14,
+    "cloud_pruned": 1,
+    "verifier_accepted": 3
+  },
+  "x8F5xyUWy9e/000031": {
+    "admitted": 12,
+    "available": 43,
+    "candidate_cooldown": 2,
+    "cloud_first_sighting_range": 10,
+    "cloud_pruned": 2,
+    "depth": 2,
+    "label": 2,
+    "verifier_accepted": 6,
+    "verifier_rejected": 3
+  },
+  "x8F5xyUWy9e/000033": {
+    "admitted": 4,
+    "available": 7,
+    "verifier_accepted": 2
+  },
+  "x8F5xyUWy9e/000034": {
+    "admitted": 2,
+    "available": 6,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 1
+  },
+  "x8F5xyUWy9e/000035": {
+    "admitted": 5,
+    "available": 15,
+    "cloud_pruned": 3,
+    "label": 4,
+    "verifier_accepted": 2,
+    "verifier_rejected": 3
+  },
+  "x8F5xyUWy9e/000037": {},
+  "x8F5xyUWy9e/000038": {
+    "label": 2
+  },
+  "x8F5xyUWy9e/000042": {
+    "label": 2
+  },
+  "x8F5xyUWy9e/000043": {
+    "label": 1
+  },
+  "x8F5xyUWy9e/000044": {},
+  "x8F5xyUWy9e/000045": {},
+  "x8F5xyUWy9e/000046": {
+    "admitted": 4,
+    "available": 4,
+    "cloud_first_sighting_range": 10,
+    "verifier_accepted": 3
+  },
+  "x8F5xyUWy9e/000047": {},
+  "x8F5xyUWy9e/000051": {},
+  "x8F5xyUWy9e/000052": {
+    "label": 3
+  },
+  "x8F5xyUWy9e/000053": {},
+  "x8F5xyUWy9e/000054": {
+    "admitted": 3,
+    "available": 7,
+    "verifier_accepted": 2
+  },
+  "x8F5xyUWy9e/000056": {
+    "label": 4
+  },
+  "x8F5xyUWy9e/000058": {
+    "admitted": 2,
+    "available": 4,
+    "cloud_first_sighting_range": 4,
+    "label": 1,
+    "verifier_accepted": 2
+  },
+  "x8F5xyUWy9e/000059": {
+    "label": 1
+  },
+  "x8F5xyUWy9e/000061": {
+    "label": 2
+  },
+  "x8F5xyUWy9e/000075": {
+    "admitted": 9,
+    "available": 14,
+    "depth": 1,
+    "label": 2,
+    "verifier_accepted": 5
+  },
+  "x8F5xyUWy9e/000076": {
+    "admitted": 11,
+    "available": 20,
+    "cloud_pruned": 1,
+    "depth": 1,
+    "label": 3,
+    "verifier_accepted": 5
+  },
+  "x8F5xyUWy9e/000077": {
+    "admitted": 12,
+    "available": 21,
+    "candidate_cooldown": 2,
+    "cloud_first_sighting_range": 1,
+    "clustering": 1,
+    "unverified_no_route": 2,
+    "verifier_accepted": 3,
+    "verifier_rejected": 3
+  },
+  "x8F5xyUWy9e/000101": {
+    "admitted": 2,
+    "available": 3,
+    "depth": 2,
+    "verifier_rejected": 2
+  },
+  "x8F5xyUWy9e/000106": {
+    "admitted": 1,
+    "available": 7,
+    "depth": 1,
+    "verifier_rejected": 1
+  },
+  "x8F5xyUWy9e/000107": {
+    "admitted": 1,
+    "available": 7,
+    "verifier_rejected": 1
+  },
+  "x8F5xyUWy9e/000109": {
+    "label": 1
+  },
+  "x8F5xyUWy9e/000113": {
+    "cloud_pruned": 1,
+    "clustering": 1
+  },
+  "x8F5xyUWy9e/000114": {
+    "admitted": 1,
+    "candidate_cooldown": 2,
+    "unverified_no_route": 2,
+    "verifier_rejected": 1
+  },
+  "x8F5xyUWy9e/000118": {
+    "admitted": 1,
+    "available": 7,
+    "clustering": 2,
+    "label": 1,
+    "verifier_rejected": 1
+  },
+  "x8F5xyUWy9e/000122": {
+    "admitted": 2,
+    "available": 5,
+    "verifier_rejected": 2
+  },
+  "x8F5xyUWy9e/000132": {},
+  "x8F5xyUWy9e/000133": {},
+  "x8F5xyUWy9e/000134": {
+    "label": 1
+  },
+  "x8F5xyUWy9e/000136": {},
+  "x8F5xyUWy9e/000137": {},
+  "x8F5xyUWy9e/000138": {},
+  "x8F5xyUWy9e/000139": {
+    "label": 2
+  },
+  "x8F5xyUWy9e/000140": {},
+  "x8F5xyUWy9e/000141": {
+    "admitted": 1,
+    "available": 5,
+    "cloud_first_sighting_range": 4,
+    "label": 1,
+    "verifier_accepted": 1
+  },
+  "x8F5xyUWy9e/000142": {
+    "admitted": 24,
+    "available": 69,
+    "label": 2,
+    "unverified_no_route": 1,
+    "verifier_accepted": 11
+  },
+  "x8F5xyUWy9e/000145": {
+    "cloud_first_sighting_range": 4,
+    "label": 1
+  },
+  "x8F5xyUWy9e/000146": {
+    "admitted": 1,
+    "available": 6,
+    "cloud_first_sighting_range": 4,
+    "depth": 3,
+    "verifier_rejected": 1
+  },
+  "x8F5xyUWy9e/000148": {
+    "admitted": 1,
+    "available": 3,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 1,
+    "label": 3,
+    "verifier_rejected": 1
+  },
+  "x8F5xyUWy9e/000149": {
+    "admitted": 19,
+    "available": 44,
+    "cloud_pruned": 3,
+    "clustering": 2,
+    "label": 1,
+    "verifier_accepted": 7
+  },
+  "x8F5xyUWy9e/000156": {
+    "label": 2
+  },
+  "x8F5xyUWy9e/000160": {
+    "label": 2
+  },
+  "x8F5xyUWy9e/000162": {
+    "mask_erosion": 2
+  },
+  "zsNo4HB9uLZ/000001": {
+    "admitted": 26,
+    "available": 25,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "verifier_accepted": 6
+  },
+  "zsNo4HB9uLZ/000004": {
+    "admitted": 8,
+    "available": 15,
+    "cloud_first_sighting_range": 2,
+    "depth": 4,
+    "verifier_accepted": 3
+  },
+  "zsNo4HB9uLZ/000013": {
+    "admitted": 25,
+    "available": 36,
+    "cloud_pruned": 1,
+    "verifier_accepted": 7
+  },
+  "zsNo4HB9uLZ/000014": {
+    "admitted": 10,
+    "available": 18,
+    "candidate_cooldown": 7,
+    "cloud_pruned": 399,
+    "clustering": 2,
+    "depth": 2,
+    "verifier_accepted": 2,
+    "verifier_rejected": 3
+  },
+  "zsNo4HB9uLZ/000017": {
+    "admitted": 7,
+    "available": 13,
+    "cloud_pruned": 2,
+    "verifier_accepted": 4,
+    "verifier_rejected": 2
+  },
+  "zsNo4HB9uLZ/000019": {
+    "admitted": 50,
+    "available": 51,
+    "cloud_first_sighting_range": 16,
+    "cloud_pruned": 4,
+    "verified_no_route": 5,
+    "verifier_accepted": 12,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000024": {
+    "admitted": 62,
+    "available": 44,
+    "unverified_no_route": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 9,
+    "verifier_rejected": 2
+  },
+  "zsNo4HB9uLZ/000027": {
+    "admitted": 75,
+    "available": 27,
+    "cloud_pruned": 2,
+    "clustering": 1,
+    "depth": 8,
+    "verified_no_route": 2,
+    "verifier_accepted": 9
+  },
+  "zsNo4HB9uLZ/000029": {
+    "admitted": 12,
+    "available": 14,
+    "cloud_first_sighting_range": 8,
+    "cloud_pruned": 3,
+    "clustering": 1,
+    "depth": 2,
+    "label": 4,
+    "mask_erosion": 1,
+    "verified_no_route": 3,
+    "verifier_accepted": 6
+  },
+  "zsNo4HB9uLZ/000030": {
+    "admitted": 65,
+    "available": 47,
+    "cloud_pruned": 2,
+    "clustering": 2,
+    "depth": 3,
+    "mask_erosion": 1,
+    "verified_no_route": 6,
+    "verifier_accepted": 11,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000031": {
+    "admitted": 93,
+    "available": 67,
+    "candidate_cooldown": 7,
+    "cloud_pruned": 9,
+    "clustering": 5,
+    "depth": 108,
+    "verifier_accepted": 12,
+    "verifier_rejected": 2
+  },
+  "zsNo4HB9uLZ/000033": {
+    "admitted": 89,
+    "available": 82,
+    "cloud_first_sighting_range": 19,
+    "cloud_pruned": 2,
+    "depth": 15,
+    "mask_erosion": 1,
+    "verifier_accepted": 14,
+    "verifier_rejected": 7
+  },
+  "zsNo4HB9uLZ/000038": {
+    "admitted": 38,
+    "available": 52,
+    "candidate_cooldown": 7,
+    "cloud_first_sighting_range": 35,
+    "cloud_pruned": 3,
+    "clustering": 1,
+    "depth": 7,
+    "mask_erosion": 5,
+    "verified_no_route": 3,
+    "verifier_accepted": 10,
+    "verifier_rejected": 5
+  },
+  "zsNo4HB9uLZ/000039": {
+    "admitted": 110,
+    "available": 89,
+    "cloud_first_sighting_range": 4,
+    "cloud_pruned": 12,
+    "depth": 3,
+    "mask_erosion": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 14,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000040": {
+    "admitted": 48,
+    "available": 40,
+    "candidate_cooldown": 2,
+    "cloud_pruned": 7,
+    "unverified_no_route": 1,
+    "verified_no_route": 2,
+    "verifier_accepted": 11
+  },
+  "zsNo4HB9uLZ/000041": {
+    "admitted": 18,
+    "available": 23,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 36,
+    "cloud_pruned": 2,
+    "unverified_no_route": 1,
+    "verified_no_route": 4,
+    "verifier_accepted": 8
+  },
+  "zsNo4HB9uLZ/000042": {
+    "admitted": 8,
+    "available": 8,
+    "candidate_cooldown": 13,
+    "cloud_first_sighting_range": 16,
+    "cloud_pruned": 1,
+    "clustering": 7,
+    "mask_erosion": 2,
+    "verified_no_route": 2,
+    "verifier_accepted": 2,
+    "verifier_rejected": 2
+  },
+  "zsNo4HB9uLZ/000044": {
+    "admitted": 13,
+    "available": 24,
+    "candidate_cooldown": 6,
+    "cloud_first_sighting_range": 12,
+    "cloud_pruned": 1,
+    "depth": 3,
+    "mask_erosion": 3,
+    "verifier_accepted": 5,
+    "verifier_rejected": 2
+  },
+  "zsNo4HB9uLZ/000045": {
+    "admitted": 24,
+    "available": 22,
+    "clustering": 1,
+    "unverified_no_route": 1,
+    "verifier_accepted": 4
+  },
+  "zsNo4HB9uLZ/000062": {
+    "admitted": 2,
+    "available": 3,
+    "verifier_rejected": 2
+  },
+  "zsNo4HB9uLZ/000064": {
+    "admitted": 7,
+    "available": 6,
+    "cloud_pruned": 1,
+    "verifier_accepted": 2,
+    "verifier_rejected": 3
+  },
+  "zsNo4HB9uLZ/000070": {
+    "admitted": 33,
+    "available": 26,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 4,
+    "clustering": 5,
+    "depth": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000073": {
+    "admitted": 42,
+    "available": 41,
+    "cloud_pruned": 5,
+    "clustering": 7,
+    "depth": 8,
+    "mask_erosion": 6,
+    "verified_no_route": 2,
+    "verifier_accepted": 10,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000081": {
+    "admitted": 53,
+    "available": 59,
+    "cloud_first_sighting_range": 3,
+    "cloud_pruned": 10,
+    "depth": 14,
+    "mask_erosion": 5,
+    "unverified_no_route": 4,
+    "verified_no_route": 4,
+    "verifier_accepted": 11,
+    "verifier_rejected": 3
+  },
+  "zsNo4HB9uLZ/000099": {
+    "admitted": 101,
+    "available": 27,
+    "cloud_first_sighting_range": 5,
+    "cloud_pruned": 4,
+    "clustering": 1,
+    "depth": 12,
+    "mask_erosion": 3,
+    "verifier_accepted": 5
+  },
+  "zsNo4HB9uLZ/000100": {
+    "admitted": 40,
+    "available": 21,
+    "cloud_first_sighting_range": 1,
+    "clustering": 4,
+    "depth": 2,
+    "verifier_accepted": 4
+  },
+  "zsNo4HB9uLZ/000106": {
+    "admitted": 209,
+    "available": 116,
+    "candidate_cooldown": 5,
+    "cloud_first_sighting_range": 9,
+    "cloud_pruned": 13,
+    "clustering": 1,
+    "depth": 14,
+    "verified_no_route": 4,
+    "verifier_accepted": 22,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000112": {
+    "admitted": 43,
+    "available": 45,
+    "candidate_cooldown": 4,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 5,
+    "clustering": 4,
+    "depth": 9,
+    "mask_erosion": 1,
+    "unverified_no_route": 2,
+    "verifier_accepted": 7,
+    "verifier_rejected": 4
+  },
+  "zsNo4HB9uLZ/000113": {
+    "admitted": 38,
+    "available": 21,
+    "clustering": 4,
+    "depth": 4,
+    "verifier_accepted": 4
+  },
+  "zsNo4HB9uLZ/000114": {
+    "admitted": 43,
+    "available": 27,
+    "cloud_first_sighting_range": 2,
+    "clustering": 4,
+    "depth": 6,
+    "mask_erosion": 1,
+    "verifier_accepted": 5
+  },
+  "zsNo4HB9uLZ/000118": {
+    "admitted": 27,
+    "available": 24,
+    "cloud_pruned": 1,
+    "clustering": 8,
+    "depth": 6,
+    "verified_no_route": 1,
+    "verifier_accepted": 5,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000119": {
+    "admitted": 47,
+    "available": 30,
+    "depth": 7,
+    "verifier_accepted": 6,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000120": {
+    "admitted": 38,
+    "available": 35,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "clustering": 3,
+    "depth": 8,
+    "mask_erosion": 4,
+    "verified_no_route": 2,
+    "verifier_accepted": 8,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000127": {
+    "admitted": 30,
+    "available": 31,
+    "cloud_first_sighting_range": 1,
+    "depth": 7,
+    "verified_no_route": 2,
+    "verifier_accepted": 6,
+    "verifier_rejected": 2
+  },
+  "zsNo4HB9uLZ/000128": {
+    "admitted": 40,
+    "available": 23,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 2,
+    "clustering": 3,
+    "depth": 6,
+    "mask_erosion": 1,
+    "verifier_accepted": 5
+  },
+  "zsNo4HB9uLZ/000134": {
+    "label": 1
+  },
+  "zsNo4HB9uLZ/000135": {
+    "admitted": 21,
+    "available": 25,
+    "depth": 10,
+    "verifier_accepted": 6
+  },
+  "zsNo4HB9uLZ/000139": {
+    "admitted": 16,
+    "available": 29,
+    "clustering": 2,
+    "depth": 1,
+    "verifier_accepted": 6
+  },
+  "zsNo4HB9uLZ/000145": {
+    "admitted": 12,
+    "available": 22,
+    "candidate_cooldown": 7,
+    "clustering": 2,
+    "verifier_accepted": 3,
+    "verifier_rejected": 3
+  },
+  "zsNo4HB9uLZ/000149": {},
+  "zsNo4HB9uLZ/000150": {},
+  "zsNo4HB9uLZ/000155": {
+    "cloud_first_sighting_range": 8
+  },
+  "zsNo4HB9uLZ/000161": {
+    "admitted": 5,
+    "available": 7,
+    "cloud_first_sighting_range": 1,
+    "verifier_accepted": 2
+  },
+  "zsNo4HB9uLZ/000166": {
+    "admitted": 18,
+    "available": 26,
+    "depth": 2,
+    "verifier_accepted": 6
+  },
+  "zsNo4HB9uLZ/000167": {
+    "admitted": 1,
+    "available": 4,
+    "label": 1,
+    "verifier_accepted": 1
+  },
+  "zsNo4HB9uLZ/000168": {
+    "admitted": 22,
+    "available": 34,
+    "cloud_pruned": 1,
+    "depth": 11,
+    "verifier_accepted": 8
+  },
+  "zsNo4HB9uLZ/000169": {
+    "admitted": 8,
+    "available": 8,
+    "verifier_accepted": 3
+  },
+  "zsNo4HB9uLZ/000170": {
+    "depth": 3
+  },
+  "zsNo4HB9uLZ/000171": {
+    "admitted": 2,
+    "available": 3,
+    "depth": 1,
+    "unverified_no_route": 1,
+    "verified_no_route": 1,
+    "verifier_accepted": 2
+  },
+  "zsNo4HB9uLZ/000172": {
+    "admitted": 20,
+    "available": 27,
+    "cloud_first_sighting_range": 1,
+    "depth": 5,
+    "verifier_accepted": 6
+  },
+  "zsNo4HB9uLZ/000173": {
+    "admitted": 9,
+    "available": 23,
+    "cloud_pruned": 1,
+    "verifier_accepted": 4,
+    "verifier_rejected": 1
+  },
+  "zsNo4HB9uLZ/000181": {
+    "admitted": 17,
+    "available": 65,
+    "cloud_pruned": 3,
+    "mask_erosion": 2,
+    "verifier_accepted": 6,
+    "verifier_rejected": 4
+  },
+  "zsNo4HB9uLZ/000182": {
+    "admitted": 15,
+    "available": 56,
+    "cloud_pruned": 3,
+    "verifier_accepted": 7,
+    "verifier_rejected": 4
+  },
+  "zsNo4HB9uLZ/000183": {
+    "admitted": 29,
+    "available": 73,
+    "candidate_cooldown": 1,
+    "cloud_first_sighting_range": 2,
+    "cloud_pruned": 1,
+    "depth": 2,
+    "verifier_accepted": 9,
+    "verifier_rejected": 4
+  },
+  "zsNo4HB9uLZ/000184": {
+    "admitted": 12,
+    "available": 20,
+    "candidate_cooldown": 1,
+    "unverified_no_route": 2,
+    "verifier_accepted": 3,
+    "verifier_rejected": 3
+  },
+  "zsNo4HB9uLZ/000186": {
+    "admitted": 13,
+    "available": 14,
+    "verifier_accepted": 4
+  },
+  "zsNo4HB9uLZ/000192": {
+    "admitted": 4,
+    "available": 13,
+    "cloud_first_sighting_range": 1,
+    "cloud_pruned": 2,
+    "verifier_accepted": 3
+  },
+  "zsNo4HB9uLZ/000194": {
+    "admitted": 4,
+    "available": 4,
+    "verifier_accepted": 2
+  }
+}

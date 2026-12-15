@@ -2,8 +2,8 @@
 
 The method is a :class:`~sparx_agency.core.planning.objnav.interfaces.policy.SearchPolicy`.
 It never talks to a network, a model or a simulator itself: an **object
-detector**, an optional **box-prompted segmenter** and a **room-reasoning
-LLM** are handed to :class:`~sparx_agency.core.planning.object_search.policy.RPTSearchPolicy`
+detector**, an optional **box-prompted segmenter** and a **frontier-scoring
+VLM** are handed to :class:`~sparx_agency.core.planning.object_search.policy.RPTSearchPolicy`
 at construction, and this module says exactly what the method asks of each.
 The HTTP clients that satisfy these contracts live with the benchmark
 runtime (``tasks/planning/objnav_benchmark_runtime/services/``), because the
@@ -40,6 +40,15 @@ the wire record into this one.
 Any other exception a service raises is treated as a frame failure too, so
 a fake detector in a test that raises ``RuntimeError`` exercises the
 back-off, never a dead episode.
+
+**What a service says about itself.** A detector or a segmenter whose labels
+or masks are read from an environment's annotations, instead of inferred
+from the image, sets ``ground_truth_semantics = True``
+(:data:`GROUND_TRUTH_SEMANTICS`). The method never branches on it -- it runs
+the same on either -- and reads it for one thing: the run record
+(``configuration()["ground_truth_semantics"]``, :func:`ground_truth_semantics`),
+which until 2026-11-16 was the constant ``False`` whatever perceived for
+the run.
 """
 from __future__ import annotations
 
@@ -96,6 +105,19 @@ class SegmenterFrameError(ValueError):
 #: package importing the transport library.
 RECOVERABLE_DETECTOR_CAUSES = (OSError, DetectorFrameError, ValueError, KeyError)
 RECOVERABLE_SEGMENTER_CAUSES = (OSError, SegmenterFrameError, ValueError, KeyError, TypeError)
+#: The attribute a perception service sets to ``True`` when its labels or masks come from an environment's
+#: annotations rather than from the image (see the module docstring).
+GROUND_TRUTH_SEMANTICS = "ground_truth_semantics"
+
+
+def ground_truth_semantics(*services: Any) -> bool:
+    """Whether any of ``services`` -- a detector, a segmenter; None is skipped -- declares ground-truth semantics.
+
+    Only the literal ``True`` counts: a service that says nothing, or a
+    test double that answers every attribute, perceives from the image as
+    far as the record is concerned.
+    """
+    return any(getattr(service, GROUND_TRUTH_SEMANTICS, False) is True for service in services if service is not None)
 
 
 class Detector(Protocol):
@@ -137,6 +159,14 @@ class RoomReasoner(Protocol):
 
     def chat_json(self, system: str, user: str, **kwargs: Any) -> Dict[str, Any]:
         """One completion, parsed as a JSON object."""
+        ...
+
+
+class VisualReasoner(Protocol):
+    """Image-bearing JSON completion used by the live frontier search."""
+
+    def chat_json(self, system: str, user: str, *, image_jpeg: bytes) -> Dict[str, Any]:
+        """Answer the prompt about this JPEG, not a text-only version of the question."""
         ...
 
 

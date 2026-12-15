@@ -77,13 +77,14 @@ def decode_mask(data: str, shape: Tuple[int, int]) -> np.ndarray:
     return image > 127
 
 
-def segment_request(bgr: np.ndarray, boxes: Sequence[BoxXYXY]) -> Dict[str, Any]:
+def segment_request(bgr: np.ndarray, boxes: Sequence[BoxXYXY], *, lossless: bool = False) -> Dict[str, Any]:
     """Build the ``POST /segment`` body for a BGR frame and its boxes."""
-    return {"image_jpeg_b64": base64.b64encode(encode_frame(bgr)).decode("ascii"),
+    key = "image_png_b64" if lossless else "image_jpeg_b64"
+    return {key: base64.b64encode(encode_frame(bgr, lossless=lossless)).decode("ascii"),
             "boxes": [[float(v) for v in box] for box in boxes]}
 
 
-def parse_segment_request(body: Dict[str, Any]) -> Tuple[np.ndarray, bytes, List[List[float]]]:
+def parse_segment_request(body: Dict[str, Any], *, native_arm=None) -> Tuple[np.ndarray, bytes, List[List[float]]]:
     """Decode a request body to ``(bgr frame, jpeg bytes, boxes)``.
 
     Raises:
@@ -92,10 +93,13 @@ def parse_segment_request(body: Dict[str, Any]) -> Tuple[np.ndarray, bytes, List
     """
     if not isinstance(body, dict):
         raise ValueError("segment request must be a JSON object")
+    key = "image_png_b64" if native_arm else "image_jpeg_b64"
     try:
-        jpeg = base64.b64decode(body["image_jpeg_b64"], validate=True)
+        jpeg = base64.b64decode(body[key], validate=True)
     except (KeyError, TypeError, ValueError) as exc:
-        raise ValueError("segment request needs base64 JPEG bytes under image_jpeg_b64: %s" % exc)
+        raise ValueError("segment request needs base64 image bytes under %s: %s" % (key, exc))
+    if native_arm and not jpeg.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise ValueError("native reference segmentation requires lossless PNG")
     bgr = decode_frame(jpeg)
     h, w = bgr.shape[:2]
     boxes = body.get("boxes")
@@ -110,7 +114,7 @@ def parse_segment_request(body: Dict[str, Any]) -> Tuple[np.ndarray, bytes, List
         if len(values) != 4 or not all(np.isfinite(values)):
             raise ValueError("a box must be four finite numbers, got %r" % (item,))
         x1, y1, x2, y2 = values
-        if not (0 <= x1 < x2 <= w and 0 <= y1 < y2 <= h):
+        if not (x1 < x2 and y1 < y2) or (native_arm != "ascent" and not (0 <= x1 and x2 <= w and 0 <= y1 and y2 <= h)):
             raise ValueError("box %r lies outside the %dx%d frame or is empty" % (item, w, h))
         parsed.append(values)
     return bgr, jpeg, parsed

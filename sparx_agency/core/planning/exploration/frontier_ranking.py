@@ -142,22 +142,33 @@ class FrontierInventory:
     Counts describe accessibility, not whether a goal was recently retired.
     Unassigned frontiers remain available to floor-wide exploration. Distances
     are metres from the current pose; infinity means not currently accessible.
+
+    ``clusters`` (since 2026-11-22) holds, for every goal and in the goals'
+    order, the cluster it stands for -- its member cells -- with ``cell`` set
+    to the goal's own cell: ``clusters[i].cell == goals[i].cell``. A goal is a
+    point; whatever asks where the boundary itself runs (which past frame
+    looked at it: ``object_search/frontier_views``) needs the cells, from the
+    one extraction the goals came from. Empty on an inventory built without
+    them.
     """
 
     goals: Tuple[FrontierGoal, ...]
     by_room: Dict[int, List[FrontierGoal]]
     cells: np.ndarray
     distance_m: np.ndarray
+    clusters: Tuple[FrontierCluster, ...] = ()
 
 
 def accessible_frontiers(world, cost, room_labels, origin_xy, yaw, params=None, preferred_cost=None,
-                         frontier_world=None):
+                         frontier_world=None, *, partition='baseline'):
     """Build the inventory without confusing a planning horizon with reachability.
 
     Uses the planner's clearance-qualified passable graph. A goal snapped across
     a disconnected wall is rejected rather than credited to an unseen room.
 
     Args:
+        room_labels: Optional room ownership grid. None builds a floor-wide
+            inventory without assigning any frontier to a room.
         preferred_cost: Optional cost array at the planner's PREFERRED
             standoff (``WeightedAStarPlanner2D.cost_for``), beside ``cost``
             at the body radius. A* plans at the preferred standoff and
@@ -174,11 +185,13 @@ def accessible_frontiers(world, cost, room_labels, origin_xy, yaw, params=None, 
             enclosed pockets) written OCCUPIED, so no boundary toward them
             is a goal. Reachability, distances and line of sight stay on
             ``world``: the planner never sees the overlay.
+        partition: Which rule groups the existing frontier pixels. It has no
+            access to the target, VLM, simulator or ranking scores.
     """
     params = replace(params or FrontierRankingParams(),
                      max_geodesic_m=max(1.0, world.grid.size * world.resolution * math.sqrt(2.0)))
-    labels = np.asarray(room_labels)
-    if labels.shape != world.grid.shape:
+    labels = np.asarray(room_labels) if room_labels is not None else None
+    if labels is not None and labels.shape != world.grid.shape:
         raise ValueError("Room labels must match the occupancy grid")
     distances = np.full(world.grid.shape, np.inf, dtype=float)
     cells = np.zeros(world.grid.shape, dtype=bool)
@@ -202,9 +215,10 @@ def accessible_frontiers(world, cost, room_labels, origin_xy, yaw, params=None, 
                                       params, distances)
     if frontier_world is not None and frontier_world.grid.shape != world.grid.shape:
         raise ValueError("frontier_world %s is not shaped like world %s" % (frontier_world.grid.shape, world.grid.shape))
-    clusters = frontier_clusters(world if frontier_world is None else frontier_world, source_component, ids)
+    clusters = frontier_clusters(world if frontier_world is None else frontier_world, source_component, ids,
+                                 partition=partition)
     blocked = world.grid != world.values.free
-    goals, by_room = [], {}
+    goals, by_room, kept = [], {}, {}
     for cluster in clusters:
         gx, gy = cluster.cell
         members = distances[cluster.rows, cluster.cols]
@@ -219,14 +233,15 @@ def accessible_frontiers(world, cost, room_labels, origin_xy, yaw, params=None, 
             continue
         goal = _rank_by_distance(world, [cluster], distances, origin_xy, yaw, params)[0]
         goals.append(goal)
+        kept[id(goal)] = cluster
         cells[cluster.rows, cluster.cols] = True
-        room = _room_of(labels, cluster)
+        room = _room_of(labels, cluster) if labels is not None else None
         if room is not None:
             by_room.setdefault(room, []).append(goal)
     goals.sort(key=lambda g: (-g.utility, g.geodesic_m))
     for members in by_room.values():
         members.sort(key=lambda g: (-g.utility, g.geodesic_m))
-    return FrontierInventory(tuple(goals), by_room, cells, distances)
+    return FrontierInventory(tuple(goals), by_room, cells, distances, tuple(kept[id(goal)] for goal in goals))
 
 
 def ranked_frontier_goals(world: OccupancyGrid2D,
@@ -496,4 +511,3 @@ def _rank_by_distance(world, clusters: Sequence[FrontierCluster], distances: np.
                                   utility=float(utility)))
     goals.sort(key=lambda g: (-g.utility, g.geodesic_m))
     return goals
-

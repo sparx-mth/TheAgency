@@ -12,12 +12,13 @@ from sparx_agency.core.planning.objnav.action_converter.transition import apply_
 from sparx_agency.core.planning.objnav.camera_geometry import project_to_image
 from sparx_agency.core.planning.objnav.labels.datasets.gibson import gibson_label_mapper
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
-from sparx_agency.core.planning.objnav.types.observation import ObjNavObservation
 from sparx_agency.core.planning.objnav.types.pose import AgentPose
 from sparx_agency.tasks.mapping.scene_graph.serve.contract import DetectionWire
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.gibson.multifloor_dataset import MULTIFLOOR_PROTOCOL
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.simulator import HabitatRGBDSimulator
+from sparx_agency.core.planning.object_search.closing.stop_criterion import EUCLIDEAN, PLANAR
 from sparx_agency.core.planning.object_search.closing.target_closing import TargetClosingSettings
+from sparx_agency.core.planning.object_search.world_model.standing_floor import standing_floor as strict_standing_floor
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_method import setup_policy, observation
 
 
@@ -37,6 +38,23 @@ def floored(obs):
 
 def forbidden(*args, **kwargs):
     raise AssertionError("Global exploration was called after target takeover")
+
+
+def walled_off(x0=0.5, x1=0.7):
+    """Known floor everywhere, and a wall the whole height of the map between the agent (x = 0) and what lies ahead.
+
+    The map's own way of saying there is nowhere to stand near the target: nothing beyond the wall is joined to
+    the agent, and the floor on its own side ends too near for a walk toward the target to be worth taking
+    (``nearest_progress_m``). Until 2026-11-15 these fixtures said it with a navmesh projector that refused every
+    point; the agent has no such oracle any more, only its map.
+    """
+    data = np.zeros((200, 200), np.int8)
+    params = OccupancyGrid2DParams(.1, -10, -10)
+    grid = OccupancyGrid2D(data, params)
+    gx0, _ = grid.world_to_grid(x0, 0.0)
+    gx1, _ = grid.world_to_grid(x1, 0.0)
+    data[:, gx0:gx1 + 1] = grid.values.occupied
+    return OccupancyGrid2D(data, params)
 
 
 def freeze_global(monkeypatch, policy):
@@ -392,20 +410,30 @@ def test_planner_exception_does_not_reach_exploration_fallback(monkeypatch):
     p, ep = setup_policy()
     freeze_global(monkeypatch, p)
     p.plan(observation(ep, 0, depth=3))
-    monkeypatch.setitem(p.__dict__, "_plan_to", lambda *a: (_ for _ in ()).throw(RuntimeError("planner broken")))
+    monkeypatch.setitem(p.__dict__, "_plan_to", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("planner broken")))
     with pytest.raises(RuntimeError, match="planner broken"):
         p.plan(observation(ep, 1, depth=3))
     assert p.closing.active and p.closing.locked
 
 
-def test_unreachable_navmesh_never_uses_unsnapped_goal(monkeypatch):
+def test_a_ring_point_with_no_standing_floor_near_it_is_never_planned_to(monkeypatch):
+    """The floor round the target has never been observed: no ring point has standing floor within reach, so the
+    raw ring point is not handed to the planner (which would snap it wherever it liked) -- the planner is not
+    asked at all. Until 2026-11-15 it took the simulator's navmesh refusing the point to say this."""
     p, ep = setup_policy()
     freeze_global(monkeypatch, p)
-    p.target_projector = lambda point: None
+    data = np.full((200, 200), -1, np.int8)                 # unobserved everywhere ...
+    world = OccupancyGrid2D(data, OccupancyGrid2DParams(.1, -10, -10))
+    gx, gy = world.world_to_grid(0.0, 0.0)
+    data[gy - 4:gy + 5, gx - 4:gx + 5] = world.values.free  # ... but the patch the agent stands on
+    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
     monkeypatch.setitem(p.__dict__, "_plan_to", forbidden)
     p.plan(observation(ep, 0, depth=3))
     command = p.plan(observation(ep, 1, depth=3))
     assert not command.stop and not command.waypoints and p.closing.locked
+    assert p.closing.path.goal_xyz is None and p.closing.no_path_steps == 1
+    assert not hasattr(p, "target_projector") and not hasattr(p, "optimistic_planner")
+    assert "target_navmesh_projection" not in p.configuration() and "observed map only" in p.configuration()["standing_points"]
 
 
 @pytest.mark.parametrize("column, expected", [(100, DiscreteAction.TURN_LEFT), (540, DiscreteAction.TURN_RIGHT)])
@@ -428,8 +456,7 @@ def test_actual_converter_closes_low_target_looks_down_and_stops(monkeypatch, oc
     monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
     target = np.array([[2.0, 0.0, .45]])
     converter, pose, actions = DiscreteActionConverter(ep.action_spec), AgentPose(0, 0, 0, 0), []
-    projections = []
-    p.target_projector = lambda point: projections.append(point) or point
+    standoffs = set()
     for step in range(40):
         pixels, depths = project_to_image(target, ep.camera, pose)
         u, v = pixels[0]
@@ -438,6 +465,8 @@ def test_actual_converter_closes_low_target_looks_down_and_stops(monkeypatch, oc
         p.detector.detect = lambda rgb: boxes
         obs = replace(observation(ep, step, depth=float(depths[0])), pose=pose, target_category="toilet")
         command = p.plan(obs)
+        if p.closing.path.goal_xyz is not None:
+            standoffs.add(tuple(p.closing.path.goal_xyz[:2]))
         action = converter.step(pose, command).action
         assert action is not None
         actions.append(action)
@@ -449,7 +478,9 @@ def test_actual_converter_closes_low_target_looks_down_and_stops(monkeypatch, oc
         pose = apply_action(pose, action, ep.action_spec)
     assert actions[-1] == DiscreteAction.STOP
     assert DiscreteAction.MOVE_FORWARD in actions and DiscreteAction.LOOK_DOWN in actions
-    assert projections and p.graph.queries == 0
+    assert standoffs and p.graph.queries == 0
+    for spot in standoffs:                                  # a cell of the agent's own map, at its centre
+        assert spot == pytest.approx(world.grid_to_world(*world.world_to_grid(*spot))) and world.is_free(*world.world_to_grid(*spot))
     if occlusion:
         assert p.closing.occluded_path_steps >= 3, "the four hidden frames land in transit (one is spent reaching terminal range)"
 
@@ -470,29 +501,19 @@ def test_bbox_servo_does_not_interrupt_astar_corner_heading(monkeypatch):
     assert DiscreteActionConverter(ep.action_spec).step(obs.pose, command).action == DiscreteAction.TURN_RIGHT
 
 
-@pytest.mark.parametrize("snap", [(float("nan"), 0, 0), (-2, 4, -1), (-20, 3, -1)])
-def test_navmesh_rejects_invalid_remote_or_other_floor_snaps(snap):
+def test_the_simulator_bridge_offers_no_navmesh_projection_for_a_standing_point():
+    """Until 2026-11-15 ``project_target`` snapped the closing's standoffs onto the navmesh; the agent reads its own map now."""
     sim = HabitatRGBDSimulator(None, None, .18, True, height_m=.88)
-    sim._sim = SimpleNamespace(pathfinder=SimpleNamespace(snap_point=lambda point: snap))
-    assert sim.project_target((1, 2, 3)) is None
-
-
-def test_navmesh_round_trip_enu_native_coordinates():
-    received = []
-    sim = HabitatRGBDSimulator(None, None, .18, True, height_m=.88)
-    sim._sim = SimpleNamespace(pathfinder=SimpleNamespace(snap_point=lambda point: received.append(point) or point))
-    assert sim.project_target((1, 2, 3)) == (1, 2, 3)
-    np.testing.assert_allclose(received[0], [-2, 3, -1])
+    assert not hasattr(sim, "project_target") and not hasattr(sim, "scene_structure")
+    p, _ = setup_policy()
+    assert not hasattr(p, "target_projector") and "target_navmesh_projection" not in p.configuration()
+    assert "observed map" in p.configuration()["standing_points"]
 
 
 @pytest.mark.parametrize("kwargs", [{"confirmation_frames": 1}, {"confirmation_frames": True},
                                     {"confidence": float("nan")}, {"confidence": 0}, {"max_verify_steps": 0},
                                     {"border_margin_px": -1}, {"border_margin_px": 2.0},
-                                    {"release_unverified": 1}, {"rejection_radius_m": 0},
-                                    {"stop_overshoot_steps": -1}, {"stop_overshoot_steps": 1.0},
-                                    {"stop_overshoot_min_range_m": 0}, {"stop_overshoot_within_m": float("inf")},
-                                    {"stop_overshoot_max_steps": 0}, {"stop_overshoot_max_steps": 2.0},
-                                    {"stop_overshoot_steps": 3, "stop_overshoot_max_steps": 3, "stop_overshoot_max_actions": 2}])
+                                    {"release_unverified": 1}, {"rejection_radius_m": 0}])
 def test_invalid_closing_settings(kwargs):
     with pytest.raises(ValueError):
         TargetClosingSettings(**kwargs)
@@ -603,7 +624,7 @@ def locked_at_two_metres(monkeypatch, **closing):
     p.plan(observation(ep, 1, depth=2))
     assert p.closing.locked and abs(p.closing.xyz[0] - 2.0) < 0.1 and abs(p.closing.xyz[1]) < 0.1
     # The depth-plane fake reads the chair's lowest point at its seat; a chair stands on the floor (the lock
-    # only ever lowers it), so the overshoot's elevation lift stays out of these tests unless one asks for it.
+    # only ever lowers it).
     p.closing.lowest_m = 0.0
     near = replace(observation(ep, 2, depth=0.9), pose=AgentPose(1.1, 0, 0, 0))
     return p, ep, near
@@ -639,403 +660,299 @@ def test_an_exhausted_inspection_stops_when_the_target_was_seen_fresh_in_termina
     assert final.info["reason"].startswith("inspection exhausted") and "action 2" in final.info["reason"]
 
 
-# -- the STOP overshoot (Markleeville/000188, 2026-10-14: STOPped 1.27 m from the footprint on a 0.84 m reading) ----
-def decided_at(monkeypatch, x, depth, steps=2, **closing):
-    """A chair locked two metres ahead; the agent stands at ``x`` seeing it fill the frame at ``depth``.
-
-    Two unconditional overshoot steps unless told otherwise: the mechanism's tests want the second step."""
-    closing.setdefault("stop_overshoot_max_steps", max(steps, TargetClosingSettings().stop_overshoot_max_steps))
-    p, ep, _ = locked_at_two_metres(monkeypatch, stop_overshoot_steps=steps, **closing)
+# -- the walk to the stop distance (the approach before STOP: removed and restored on 2026-11-16) ---------------------
+def decided_at(monkeypatch, x, depth, stop_within_m=0.9, **closing):
+    """A chair locked two metres ahead; the agent stands at ``x`` seeing it fill the frame at ``depth``."""
+    p, ep, _ = locked_at_two_metres(monkeypatch, stop_within_m=stop_within_m, **closing)
     p.detector.detect = lambda rgb: [DetectionWire("chair", .9, (0, 25, 392, 404))]
     frame = replace(observation(ep, 2, depth=depth), pose=AgentPose(x, 0, 0, 0))
     return p, ep, frame
 
 
-def test_a_decided_stop_walks_two_steps_toward_the_target_and_stops_without_consulting_a_frame(monkeypatch):
-    """The Markleeville geometry: the memory 1.25 m ahead, the near edge read at 0.84 m. The STOP is
-    decided on that frame and taken two MOVE_FORWARDs later, whatever the detector shows meanwhile."""
+@pytest.mark.parametrize("lowest_m", [0.0, 1.0])
+def test_without_a_stop_distance_the_stop_is_taken_on_the_deciding_frame(monkeypatch, lowest_m):
+    """The method's own default: a deployment that names no success zone STOPs where it decided to, inside its
+    terminal range, for a target on the floor and for a raised one alike. A benchmark's adapter names the zone."""
+    assert TargetClosingSettings().stop_within_m == 0.0 and TargetClosingSettings().stop_measure == PLANAR
+    p, ep, _ = locked_at_two_metres(monkeypatch)
+    p.closing.lowest_m = lowest_m                                       # on the floor; a wall cabinet's underside
+    p.detector.detect = lambda rgb: [DetectionWire("chair", .9, (0, 25, 392, 404))]
+    frame = replace(observation(ep, 2, depth=0.84), pose=AgentPose(0.75, 0, 0, 0))
+    decided = p.plan(frame)
+    assert decided.stop and not decided.waypoints and p.closing.phase == "STOP"
+    assert decided.info["reason"] == "fresh terminal target confirmation" and "stop_approach" not in decided.info
+    assert p.closing.stop_approach is None and p.closing.stop_approach_steps == 0
+    # The record still says what either measure read where the STOP was decided: the planar range is the fresh
+    # near edge, the Euclidean one lifts it by a raised underside (and by nothing for an object on the floor).
+    record = p.episode_info()["target_closing"]
+    read = record["stop_decision"]
+    assert record["stop_approach"] is None and read["step"] == 2 and read["measured"] is True
+    lift = p.closing.elevation_above_base(frame)                        # the lowest point the lock measured, above the floor
+    assert (lift > 0.3) is bool(lowest_m), "the frame's own points may lower the underside; an object on the floor reads 0"
+    assert read["planar_m"] == pytest.approx(decided.info["measured_m"], abs=1e-3)
+    assert read["elevation_m"] == pytest.approx(lift, abs=1e-3)
+    assert read["euclidean_m"] == pytest.approx(math.hypot(read["planar_m"], lift), abs=1e-3)
+    assert read["memory_m"] == pytest.approx(math.dist((0.75, 0.0), p.closing.xyz[:2]), abs=1e-3)
+
+
+def test_a_decided_stop_inside_the_stop_distance_is_taken_at_once(monkeypatch):
+    """The near edge read at 0.84 m against a 0.9 m stop distance: the agent already stands where it must."""
     p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84)
+    decided = p.plan(frame)
+    assert decided.stop and p.closing.phase == "STOP" and decided.info["reason"] == "fresh terminal target confirmation"
+    stage = decided.info["stop_approach"]
+    assert stage["within"] is True and stage["steps"] == 0 and stage["near_m"] == pytest.approx(decided.info["measured_m"], abs=1e-3)
+    assert stage["ended"].endswith("within 0.90 m") and stage["measure"] == "planar" and stage["range_m"] <= 0.9
+    assert p.closing.stop_approaches == 0 and p.closing.stop_approach_steps == 0, "no walk was needed: none is counted"
+
+
+def test_a_decided_stop_beyond_the_stop_distance_walks_on_to_it_without_consulting_a_frame(monkeypatch):
+    """The STOP is decided inside the terminal range (1.05 m) and the zone the benchmark defines is nearer
+    (0.9 m): the agent walks straight on and STOPs when its own range reads within it, whatever the detector
+    shows meanwhile. An agent that knows by its depth how far the target stands does not stop a decimetre short."""
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0)
     converter = DiscreteActionConverter(ep.action_spec, p.converter_params)
     first = p.plan(frame)
     assert not first.stop and first.waypoints and p.closing.phase == "ADVANCE"
-    assert first.info["stop_overshoot"]["steps"] == 0 and first.info["reason"].startswith(
-        "STOP decided at action 2 (fresh terminal target confirmation): step 1 of at most 2")
+    stage = first.info["stop_approach"]
+    near = stage["near_m"]
+    assert 0.9 < near <= 1.05 and stage["within"] is False and stage["steps"] == 0 and stage["ended"] is None
+    assert first.info["reason"].startswith("STOP decided at action 2 (fresh terminal target confirmation): the target stands ")
+    assert first.info["reason"].endswith("beyond the stop distance of 0.90 m; step 1 toward it before the STOP")
     assert converter.step(frame.pose, first).action == DiscreteAction.MOVE_FORWARD
     memory = tuple(p.closing.xyz)
     p.notify_action(frame, DiscreteAction.MOVE_FORWARD)
     p.detector.detect = lambda rgb: []                       # the frames after the decision are not evidence
-    second = p.plan(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
-    assert not second.stop and second.waypoints and second.info["stop_overshoot"]["steps"] == 1
-    assert converter.step(AgentPose(1.0, 0, 0, 0), second).action == DiscreteAction.MOVE_FORWARD
-    p.notify_action(replace(frame, step=3), DiscreteAction.MOVE_FORWARD)
-    final = p.plan(replace(frame, step=4, pose=AgentPose(1.25, 0, 0, 0)))
-    assert final.stop and p.closing.phase == "STOP" and final.info["reason"] == "fresh terminal target confirmation"
-    assert final.info["stop_overshoot"]["ended"] == "2 step(s) taken" and final.info["stop_overshoot"]["walked_m"] == 0.5
-    assert tuple(p.closing.xyz) == memory and p.closing.releases == 0 and p.closing.last_seen == 2
-    assert p.closing.overshoot_commands == 2 and p.episode_info()["target_closing"]["stop_overshoot"]["steps"] == 2
-
-
-def test_by_default_the_overshoot_is_one_step_and_a_second_only_while_the_memory_stands_beyond_0_9_m(monkeypatch):
-    """Two steps always were verified and judged too dear for the SPL; one always STOPped Markleeville/000188
-    3 cm outside the disc (2026-10-14 evening). One step always, a second while the memory is beyond 0.90 m."""
-    defaults = TargetClosingSettings()
-    assert (defaults.stop_overshoot_steps, defaults.stop_overshoot_max_steps, defaults.stop_overshoot_within_m) == (1, 2, 0.90)
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, steps=1)
-    first = p.plan(frame)
-    assert first.waypoints and first.info["reason"].endswith("step 1 of at most 2 toward the target before it")
-    p.notify_action(frame, DiscreteAction.MOVE_FORWARD)
-    # The memory stands 1.03 m from the deciding spot: a step leaves it at 0.78, inside 0.90 -- no second step.
     final = p.plan(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
-    assert final.stop and final.info["stop_overshoot"]["ended"].startswith("1 step(s) taken and the memory stands 0.7")
-    assert final.info["stop_overshoot"]["ended"].endswith("m away, within 0.90 m")
-    assert final.info["stop_overshoot"]["walked_m"] == 0.25 and p.closing.overshoot_commands == 1
+    assert final.stop and p.closing.phase == "STOP" and final.info["reason"] == "fresh terminal target confirmation"
+    stage = final.info["stop_approach"]
+    assert stage["steps"] == 1 and stage["walked_m"] == 0.25 and stage["within"] is True
+    # The deciding frame's near edge, placed on the line to the memory and carried forward by the agent's own step
+    # (the memory stands a few degrees off the heading, so the step closes a hair under its whole 0.25 m).
+    assert near - 0.25 <= stage["near_m"] <= near - 0.24
+    assert stage["ended"] == "the target stands %.2f m away, within 0.90 m" % stage["range_m"]
+    assert tuple(p.closing.xyz) == memory and p.closing.releases == 0 and p.closing.last_seen == 2
+    record = p.episode_info()["target_closing"]
+    assert (record["stop_approaches"], record["stop_approach_steps"], record["stop_approach_shortfalls"]) == (1, 1, 0)
+    assert record["stop_approach"] == {"decided": 2, "steps": 1, "actions": 1, "blocked": False, "within": True,
+                                       "ended": stage["ended"], "range_m": stage["range_m"]}
+    assert record["stop_decision"]["step"] == 2 and record["stop_decision"]["planar_m"] == near, "... and where it was decided"
+    assert record["stop_decision"]["planar_m"] > 0.9 >= record["stop_approach"]["range_m"]
 
 
-def test_the_second_overshoot_step_is_taken_when_the_first_leaves_the_memory_beyond_0_9_m(monkeypatch):
-    """The Markleeville/000188 geometry: the memory 1.25 m ahead on the deciding frame, a 0.84 m near edge.
-    One step leaves the memory at 1.00 m -- the evaluator's radius to the footprint -- so a second is taken."""
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, steps=1)
-    assert p.plan(frame).waypoints
+def test_under_the_euclidean_measure_a_raised_target_is_stood_under_more_closely(monkeypatch):
+    """MP3D's metre is 3-D from the floor: a wall cabinet whose underside is 0.6 m up is within 0.9 m of the floor
+    point only inside 0.67 m in the plane, where a chair is at 0.9 m. 2azQ1b91cZZ/000025 STOPped 0.92 m in the
+    plane from a cabinet 0.88 m up -- 1.27 m in 3-D, 0.32 m from the nearest view point. The planar measure
+    (HM3D's metre) reads the same frame as within and STOPs on it."""
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, stop_measure=EUCLIDEAN)
+    assert p.plan(frame).stop, "a chair on the floor: 0.84 m is 0.84 m by either measure"
     closing = p.closing
-    closing.overshoot = None
-    closing.xyz = (2.0, 0.0, closing.xyz[2])                       # the memory 1.25 m ahead of x = 0.75
+    closing.stop_approach, closing.phase = None, "INSPECT"
+    closing.xyz = (2.0, 0.0, 1.2)
+    closing.lowest_m = 0.6 + frame.pose.z                           # the underside, 0.6 m above the floor under the agent
     first = closing._terminal(frame, 1.25, 0.84, {"reason": "test"})
-    assert first.waypoints and first.info["stop_overshoot"]["memory_m"] == 1.25
+    stage = first.info["stop_approach"]
+    assert first.waypoints and closing.phase == "ADVANCE" and stage["elevation_m"] == 0.6 and stage["near_m"] == 0.84
+    assert stage["range_m"] == pytest.approx(math.hypot(0.84, 0.6), abs=1e-3) and stage["measure"] == "euclidean"
+    assert "the target stands 1.03 m away (0.84 m in the plane, 0.60 m up), beyond the stop distance of 0.90 m" in first.info["reason"]
     closing.note_action(DiscreteAction.MOVE_FORWARD)
-    second = closing._overshoot_step(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
-    assert second.waypoints and second.info["stop_overshoot"]["steps"] == 1
-    assert second.info["reason"].endswith("step 2 of at most 2 toward the target before it; the memory still stands 1.00 m away, beyond 0.90 m")
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    final = closing._overshoot_step(replace(frame, step=4, pose=AgentPose(1.25, 0, 0, 0)))
-    assert final.stop and final.info["stop_overshoot"]["ended"] == "2 step(s) taken" and final.info["stop_overshoot"]["memory_m"] == 0.75
+    final = closing._stop_approach_step(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
+    assert final.stop and final.info["stop_approach"]["near_m"] == 0.59 and final.info["stop_approach"]["within"] is True
+    assert final.info["stop_approach"]["ended"] == "the target stands 0.84 m away (0.59 m in the plane, 0.60 m up), within 0.90 m"
+    # The planar measure reads the deciding frame as within, and so does an underside too low to count as raised.
+    planar, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84)
+    planar.closing.lowest_m = 0.6 + frame.pose.z
+    assert planar.plan(frame).stop and planar.closing.stop_approach_steps == 0
+    low, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, stop_measure=EUCLIDEAN)
+    low.closing.lowest_m = 0.25 + frame.pose.z                      # a chair whose legs the mask dropped: its seat
+    assert low.closing.elevation_above_base(frame) == 0.0 and low.plan(frame).stop
+    assert TargetClosingSettings().stop_elevation_min_m == 0.30
 
 
-def test_a_raised_target_is_stood_under_more_closely_because_its_view_points_stand_closer(monkeypatch):
-    """2azQ1b91cZZ/000025 (MP3D, ground truth): a wall cabinet whose underside is 0.87 m above the floor has its
-    view points within 0.49 m planar of its face (the generator keeps only the candidates the object shows from,
-    and a raised object shows from close by); the planar overshoot ended with the memory at 0.86 m -- DTG 0.22,
-    SR 0. The overshoot reads the memory's range lifted by the target's lowest point above the base (since 2026-11-10)."""
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, steps=1)
+def test_a_target_raised_beyond_the_stop_distance_is_stood_under_as_closely_as_the_body_gets(monkeypatch):
+    """A picture whose underside is 0.95 m up: no place on the floor is within 0.9 m of it, so the walk goes on
+    until the memory would stand under ``stop_approach_min_range_m`` (0.45 m) after another step, and the STOP
+    is taken there, short of the criterion -- counted as a shortfall."""
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, stop_measure=EUCLIDEAN)
+    assert p.plan(frame).stop
+    closing = p.closing
+    closing.stop_approach, closing.phase = None, "INSPECT"
+    closing.xyz = (2.0, 0.0, 1.5)
+    closing.lowest_m = 0.95 + frame.pose.z
+    assert closing._terminal(frame, 1.25, 1.0, {"reason": "test"}).waypoints
+    for step, x in ((3, 1.0), (4, 1.25)):
+        closing.note_action(DiscreteAction.MOVE_FORWARD)
+        assert closing._stop_approach_step(replace(frame, step=step, pose=AgentPose(x, 0, 0, 0))).waypoints
+    closing.note_action(DiscreteAction.MOVE_FORWARD)
+    final = closing._stop_approach_step(replace(frame, step=5, pose=AgentPose(1.5, 0, 0, 0)))
+    stage = final.info["stop_approach"]
+    assert final.stop and stage["steps"] == 3 and stage["within"] is False and stage["memory_m"] == 0.5
+    assert stage["ended"] == "the memory would stand 0.25 m away after another step"
+    assert closing.stop_approaches == 1 and closing.stop_approach_shortfalls == 1
+
+
+def test_the_walk_to_the_stop_distance_ends_at_once_on_a_blocked_step(monkeypatch):
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0)
+    assert p.plan(frame).waypoints
+    p.notify_action(frame, DiscreteAction.MOVE_FORWARD)
+    p.notify_blocked(frame)                                   # the simulator refused the step: the pose is unchanged
+    final = p.plan(replace(frame, step=3))
+    assert final.stop and final.info["stop_approach"]["ended"] == "a step was blocked"
+    assert final.info["stop_approach"]["blocked"] is True and final.info["stop_approach"]["walked_m"] == 0.0
+    assert p.closing.stop_approach_shortfalls == 1, "as near as the body gets, and counted"
+
+
+@pytest.mark.parametrize("refused", [False, True])
+def test_oblique_finish_turns_on_observed_floor_and_attempts_only_one_stride(monkeypatch, refused):
+    p, ep, obs = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.4, stop_sidestep=True)
+    assert p.plan(obs).waypoints
+    c = p.closing
+    c.note_action(DiscreteAction.MOVE_FORWARD)
+    c.note_blocked()
+    converter = DiscreteActionConverter(ep.action_spec, p.converter_params)
+    actions = []
+    for step in range(obs.step + 1, obs.step + 8):
+        obs = replace(obs, step=step)
+        cmd = c._stop_approach_step(obs)
+        if cmd.stop:
+            break
+        action = converter.step(obs.pose, cmd).action
+        actions.append(action)
+        c.note_action(action)
+        if action == DiscreteAction.MOVE_FORWARD and refused:
+            c.note_blocked()
+        else:
+            obs = replace(obs, pose=apply_action(obs.pose, action, ep.action_spec))
+    assert cmd.stop and actions[-1] == DiscreteAction.MOVE_FORWARD
+    assert actions[:-1] and set(actions[:-1]) <= {DiscreteAction.TURN_LEFT, DiscreteAction.TURN_RIGHT}
+    assert cmd.info["stop_approach"]["ended"] == ("the oblique step was blocked" if refused else "one oblique step taken")
+
+
+@pytest.mark.parametrize("hazard", ["unknown", "inside_guard", "last_two_actions"])
+def test_no_oblique_finish_without_clearance_or_room_to_turn_step_and_stop(monkeypatch, hazard):
+    p, ep, obs = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.4, stop_sidestep=True)
+    assert p.plan(obs).waypoints
+    c = p.closing
+    c.note_action(DiscreteAction.MOVE_FORWARD)
+    c.note_blocked()
+    if hazard == "unknown":
+        grid = p.last_world
+        p.last_world = OccupancyGrid2D(np.full_like(grid.grid, grid.values.unknown), grid.params)
+    elif hazard == "inside_guard":
+        c.xyz = (obs.pose.x + 0.29, obs.pose.y, 0.0)
+    else:
+        p.episode = replace(ep, max_steps=obs.step + 3)
+    assert c._stop_approach_step(replace(obs, step=obs.step + 1)).stop
+    assert "sidestep" not in c.stop_approach
+
+
+def test_the_walk_to_the_stop_distance_is_bounded_in_steps_and_in_actions(monkeypatch):
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0, stop_approach_max_steps=1, stop_approach_max_actions=2)
     assert p.plan(frame).waypoints
     closing = p.closing
-    closing.overshoot = None
-    closing.xyz = (2.0, 0.0, 1.5)
-    closing.lowest_m = 1.0 + frame.pose.z                            # the underside, 1.0 m above the agent's base
-    first = closing._terminal(frame, 1.25, 1.0, {"reason": "test"})
-    assert first.waypoints and first.info["stop_overshoot"]["elevation_m"] == 1.0
-    assert first.info["stop_overshoot"]["lifted_m"] == pytest.approx(math.hypot(1.25, 1.0), abs=1e-3)
-    assert first.info["reason"].endswith("step 1 of at most 3 toward the target before it"), "a raised target buys a third step"
     closing.note_action(DiscreteAction.MOVE_FORWARD)
-    second = closing._overshoot_step(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
-    assert second.waypoints and "(1.41 m in 3-D, 1.00 m up), beyond 0.90 m" in second.info["reason"]
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    third = closing._overshoot_step(replace(frame, step=4, pose=AgentPose(1.25, 0, 0, 0)))
-    assert third.waypoints and third.info["stop_overshoot"]["steps"] == 2, "the planar rule would have STOPped at 0.75 m"
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    final = closing._overshoot_step(replace(frame, step=5, pose=AgentPose(1.5, 0, 0, 0)))
-    assert final.stop and final.info["stop_overshoot"]["ended"] == "3 step(s) taken" and final.info["stop_overshoot"]["memory_m"] == 0.5
-    assert closing.elevated_overshoot_steps == 1 and p.episode_info()["target_closing"]["elevated_overshoot_steps"] == 1
-    # On the floor nothing changes: the second step leaves the memory within 0.90 m and the STOP follows.
-    closing.overshoot, closing.lowest_m = None, frame.pose.z
-    assert closing._terminal(frame, 1.25, 1.0, {"reason": "test"}).info["stop_overshoot"]["elevation_m"] == 0.0
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    assert closing._overshoot_step(replace(frame, step=7, pose=AgentPose(1.25, 0, 0, 0))).stop
-    # The minimum range still bounds the steps under a raised target, and the setting restores the planar reading.
-    closing.overshoot, closing.lowest_m = None, 1.0 + frame.pose.z
-    assert closing._terminal(frame, 0.65, 0.5, {"reason": "test"}).waypoints
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    bounded = closing._overshoot_step(replace(frame, step=9, pose=AgentPose(1.6, 0, 0, 0)))
-    assert bounded.stop and bounded.info["stop_overshoot"]["ended"].startswith("the memory would stand 0.1")
-    planar, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, steps=1, elevation_overshoot=False)
-    planar.closing.lowest_m = 1.0 + frame.pose.z
-    assert planar.plan(frame).info["stop_overshoot"]["elevation_m"] == 0.0
-    with pytest.raises(ValueError, match="elevated_max_steps"):
-        TargetClosingSettings(stop_overshoot_elevated_max_steps=1)
+    closing.stop_approach["near_xy"] = (9.0, 0.0)             # a near edge that stays out of reach
+    final = closing._stop_approach_step(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
+    assert final.stop and final.info["stop_approach"]["ended"] == "1 step(s) taken"
+    # Without the hooks (an executor that reports nothing) the action bound ends it.
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0, stop_approach_max_steps=2, stop_approach_max_actions=2)
+    assert p.plan(frame).waypoints and p.plan(replace(frame, step=3)).waypoints
+    final = p.plan(replace(frame, step=4))
+    assert final.stop and final.info["stop_approach"]["ended"] == "2 actions spent"
+    for bad in ({"stop_approach_max_steps": 0}, {"stop_approach_max_steps": 3, "stop_approach_max_actions": 2},
+                {"stop_within_m": -0.1}, {"stop_within_m": 1.2}, {"stop_measure": "geodesic"},
+                {"stop_elevation_min_m": -0.1}, {"stop_approach_min_range_m": float("nan")}):
+        with pytest.raises(ValueError):
+            TargetClosingSettings(**bad)
 
 
-def test_under_the_view_point_defaults_a_floor_target_stops_on_the_deciding_frame_and_a_raised_one_still_steps_in(monkeypatch):
-    """Two findings merged on 2026-11-11 into one rule. HM3D (2026-11-05): under a view-point evaluator the planar
-    overshoot never helped on 70 recorded STOPs and walked 00891/000006 out of the region, so the Habitat
-    entrypoints set ``stop_overshoot_steps`` and ``stop_overshoot_max_steps`` to 0. MP3D (2026-11-10): the view
-    points of a RAISED target stand closer (0.84 m against 1.02 m), so the overshoot must step in under a wall
-    cabinet or a picture. ``_terminal`` reads the ceiling that applies: none for an object on the floor, the
-    elevated one for a raised object -- so the HM3D defaults do not silence the MP3D fix, and vice versa."""
-    from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import method_defaults
-
-    view_points = method_defaults(SimpleNamespace(agent_height_m=0.88, agent_radius_m=0.18, distance_to="view_points"))
-    assert view_points["target_closing"] == {"stop_overshoot_steps": 0, "stop_overshoot_max_steps": 0}
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, steps=0, stop_overshoot_max_steps=0)
-    assert p.closing.settings.stop_overshoot_elevated_max_steps == 3, "the raised ceiling keeps its default"
-    # A chair on the floor: the STOP is taken on the deciding frame, no step.
-    decided = p.plan(frame)
-    assert decided.stop and p.closing.phase == "STOP" and "stop_overshoot" not in decided.info
-    assert p.closing.overshoot_commands == 0 and p.closing.elevated_overshoot_steps == 0
-    # A wall cabinet 1.0 m up, the memory 1.25 m ahead: the lifted range is 1.60 m, so the steps go on -- up to the
-    # elevated ceiling, or until the lifted range is within 0.90 m or the minimum range stops them.
-    q, ep2, frame2 = decided_at(monkeypatch, x=0.75, depth=0.84, steps=0, stop_overshoot_max_steps=0)
-    assert q.plan(frame2).stop
-    closing = q.closing
-    closing.phase, closing.overshoot = "INSPECT", None
-    closing.xyz = (2.0, 0.0, 1.5)
-    closing.lowest_m = 1.0 + frame2.pose.z
-    first = closing._terminal(frame2, 1.25, 1.0, {"reason": "test"})
-    assert first.waypoints and first.info["stop_overshoot"]["elevation_m"] == 1.0
-    assert "step 1 of at most 3 toward the target before it" in first.info["reason"]
-    assert first.info["reason"].endswith("(1.60 m in 3-D, 1.00 m up), beyond 0.90 m"), "no unconditional step: the lifted range is the reason"
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    second = closing._overshoot_step(replace(frame2, step=3, pose=AgentPose(1.0, 0, 0, 0)))
-    assert second.waypoints and second.info["stop_overshoot"]["steps"] == 1
-    assert closing.elevated_overshoot_steps == 2, "both steps under the raised target are ones the planar rule (0) would not take"
-    # With the elevation rule off, the view-point defaults mean what HM3D measured: no step for any target.
-    r, ep3, frame3 = decided_at(monkeypatch, x=0.75, depth=0.84, steps=0, stop_overshoot_max_steps=0, elevation_overshoot=False)
-    r.closing.lowest_m = 1.0 + frame3.pose.z
-    assert r.plan(frame3).stop and r.closing.overshoot_commands == 0
+def test_the_walk_aims_along_the_heading_within_a_turn_and_at_the_memory_beyond_it(monkeypatch):
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0)
+    off = replace(frame, pose=AgentPose(0.75, 0, 0, math.radians(20)))
+    first = p.plan(off)
+    here, ahead = first.waypoints
+    assert math.atan2(ahead[1] - here[1], ahead[0] - here[0]) == pytest.approx(math.radians(20)), "the heading that framed it"
+    q, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0)
+    assert q.plan(frame).waypoints
+    turned = q.closing._stop_approach_step(replace(frame, step=3, pose=AgentPose(0.75, 0, 0, math.radians(50))))
+    here, ahead = turned.waypoints
+    memory = math.atan2(q.closing.xyz[1] - here[1], q.closing.xyz[0] - here[0])
+    assert math.atan2(ahead[1] - here[1], ahead[0] - here[0]) == pytest.approx(memory), "more than a turn off: at the memory"
+    away = q.closing._stop_approach_step(replace(frame, step=4, pose=AgentPose(0.75, 0, 0, math.radians(120))))
+    off_deg = math.degrees(abs(memory - math.radians(120)))
+    assert away.stop and away.info["stop_approach"]["ended"] == "the memory is %.0f degrees off the heading" % off_deg
+    assert off_deg > 90, "over a quarter turn off is not a step forward"
 
 
-def wall_world(y_m=0.15, x_from=1.0, x_to=3.0):
-    """An empty 20 x 20 m map with one wall line along x at ``y_m`` (its cells' centres), 0.1 m cells, and the
-    far side of the wall unknown, as a mapped wall reads."""
-    world = OccupancyGrid2D(np.zeros((200, 200), np.int8), OccupancyGrid2DParams(.1, -10, -10))
-    gy = world.world_to_grid(0.0, y_m)[1]
-    world.grid[gy + 1:, :] = world.values.unknown
-    for gx in range(world.world_to_grid(x_from, 0.0)[0], world.world_to_grid(x_to, 0.0)[0] + 1):
-        world.grid[gy, gx] = world.values.occupied
-    return world
-
-
-def grazing_wall(episode, step, offset_m=0.3, pose=AgentPose(0, 0, 0, 0)):
-    """The frame of a wall running along the agent's line of sight, ``offset_m`` to its right (world -y for an agent
-    facing +x): a picture on it is seen edge-on. The depth is the planar depth of the wall plane x_cam = offset_m;
-    the left half sees nothing."""
-    k = episode.camera.intrinsics
-    depth = np.full((k.height, k.width), np.nan, np.float32)
-    u = np.arange(k.width, dtype=np.float32)
-    right = u > k.cx + 1
-    depth[:, right] = (offset_m * k.fx / (u[right] - k.cx))[None, :]
-    depth[~np.isfinite(depth) | (depth > episode.camera.max_depth_m)] = np.nan
-    return ObjNavObservation(np.zeros((k.height, k.width, 3), np.uint8), depth, pose, episode.camera, "chair", step)
-
-
-def test_a_sighting_on_a_standing_plane_records_its_facing_normal():
-    """The projection measures a picture's plane: a wall seen edge-on 0.3 m to the right has its normal pointing
-    left (-y in the world frame of an agent facing +x), toward the camera; a flat frame facing the agent has
-    its normal toward the agent; a deep object has none."""
+def test_the_standoff_is_on_the_side_the_target_was_seen_from_whatever_its_surface(monkeypatch):
+    """From 2026-11-10 to 2026-11-16 a raised target whose depth pixels fitted a standing plane -- a picture --
+    had its standoff ring tried about the plane's normal first, and an in-range STOP from beside it was deferred,
+    because the evaluator's view points of a thin object lie only in front of it. The ring is the agent's own
+    bearing again, for every target, and no sighting carries a plane."""
     from sparx_agency.core.planning.object_search.perception.projection import observed_objects
-    _, ep = setup_policy()
-    k = ep.camera.intrinsics
-    rows = []
-    box = (int(k.cx) + 60, int(k.cy) - 80, int(k.cx) + 160, int(k.cy) + 80)
-    list(observed_objects(grazing_wall(ep, 0), [DetectionWire("chair", .9, box)], 0.3, rows))
-    assert rows[-1]["status"] == "projected" and rows[-1].get("face_normal_xy") is not None
-    nx, ny = rows[-1]["face_normal_xy"]
-    assert abs(nx) < 0.15 and ny > 0.98, "the wall runs along x on the agent's right (-y); its face points +y, to the agent"
+    p, ep, _ = locked_at_three_metres(monkeypatch)
+    p.closing.lowest_m = 1.2                                            # a picture's underside
+    p.plan(observation(ep, 2, depth=3))
+    goal, memory = p.closing.path.goal_xyz, p.closing.xyz
+    assert goal is not None and goal[0] < memory[0] and abs(goal[1] - memory[1]) < 0.2, "between the agent and the target"
     rows = []
     list(observed_objects(observation(ep, 0, depth=2), [DetectionWire("chair", .9, (280, 200, 360, 280))], 0.3, rows))
-    assert rows[-1]["face_normal_xy"][0] < -0.98, "a flat frame at 2 m faces the agent at the origin"
-    rows = []
-    deep = observation(ep, 0, depth=2)
-    # A sofa seen from the front: a vertical back in the upper half of the box and a seat receding 0.4 m below
-    # it -- one connected surface within the depth band (projected) but no plane.
-    deep.depth_m[240:280, 280:360] = np.linspace(2.0, 2.4, 40, dtype=np.float32)[:, None] * np.ones((40, 80), np.float32)
-    list(observed_objects(deep, [DetectionWire("chair", .9, (280, 200, 360, 280))], 0.3, rows))
-    assert rows[-1]["status"] == "projected", rows[-1]["status"]
-    assert "face_normal_xy" not in rows[-1], "a seat and a back are two surfaces, not a plane"
+    assert rows[-1]["status"] == "projected" and "face_normal_xy" not in rows[-1]
 
 
-def facing(closing, nx, ny, lowest_m=1.2):
-    """Give the lock a facing normal as fifty agreeing sightings would (the fake frames' own normals cannot move it)
-    and a raised underside: a picture at ``lowest_m``, above ``frontal_min_elevation_m``."""
-    closing.face_normal_sum, closing.face_normal_count = [50.0 * nx, 50.0 * ny], 50
-    closing.face_normal_xy = (nx, ny)
-    closing.lowest_m = lowest_m
+def test_the_walk_to_the_stop_distance_never_runs_past_the_episodes_action_budget(monkeypatch):
+    """A decided STOP must be CALLED: a walk that used up the last actions of the budget would end the episode
+    without one. Decided on the budget's last action the STOP is taken on it; decided one action earlier, one
+    step is walked and the STOP follows whatever the range reads."""
+    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0)
+    p.episode = replace(ep, max_steps=3)                     # the deciding frame is action 2: the budget's last
+    last = p.plan(frame)
+    assert last.stop and p.closing.phase == "STOP" and last.info["reason"] == "fresh terminal target confirmation"
+    stage = last.info["stop_approach"]
+    assert stage["ended"] == "the action budget ends with this action" and stage["steps"] == 0 and stage["within"] is False
+    assert p.closing.stop_approaches == 0 and p.closing.stop_approach_steps == 0, "no action was walked: no walk is counted"
+    # One action earlier, with a stop distance three steps away: one step, then the STOP on the budget's last action.
+    q, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.35)
+    q.episode = replace(ep, max_steps=4)
+    first = q.plan(frame)
+    assert not first.stop and first.waypoints and q.closing.phase == "ADVANCE"
+    q.notify_action(frame, DiscreteAction.MOVE_FORWARD)
+    final = q.plan(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
+    stage = final.info["stop_approach"]
+    assert final.stop and stage["ended"] == "the action budget ends with this action"
+    assert stage["steps"] == 1 and stage["within"] is False and stage["range_m"] > 0.35
+    record = q.episode_info()["target_closing"]
+    assert (record["stop_approaches"], record["stop_approach_steps"], record["stop_approach_shortfalls"]) == (1, 1, 1)
+    # With the budget's room the same walk goes on.
+    r, ep, frame = decided_at(monkeypatch, x=0.75, depth=1.0, stop_within_m=0.35)
+    r.plan(frame)
+    r.notify_action(frame, DiscreteAction.MOVE_FORWARD)
+    assert not r.plan(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0))).stop
 
 
-def test_a_planar_target_gets_its_standoff_in_front_of_it_and_a_side_on_stop_waits_for_it(monkeypatch):
-    """2azQ1b91cZZ/000157, QUCTc6BB5sX/000055, zsNo4HB9uLZ/000045 (MP3D, ground truth): pictures first seen at a
-    grazing angle were approached along the agent's own bearing and STOPped on from beside them, where the evaluator
-    has no view point. Here the wall runs along the agent's line of sight, 0.15 m beside the memory, and the lock
-    carries the picture's facing normal (-y): the ring is tried about the normal first (since 2026-11-10), so the
-    standoff stands in front of the picture, out from the wall; an in-range frame from beside it does not STOP
-    while that standoff is to be walked; and when no frontal point has a route the agent's ring is used as before."""
-    p, ep = setup_policy()
-    freeze_global(monkeypatch, p)
-    world = wall_world()
-    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
-    p.plan(observation(ep, 0, depth=2))
-    first = p.plan(observation(ep, 1, depth=2))
-    closing = p.closing
-    assert closing.locked and abs(closing.xyz[0] - 2.0) < 0.1 and abs(closing.xyz[1]) < 0.1
-    # The flat fake frame faces the agent (its normal is the agent's own bearing) with its lowest point 0.78 m up:
-    # a raised plane, whose frontal ring and the agent's ring agree on the point a step short of the memory.
-    assert first.waypoints and closing.face_normal_xy is not None and closing.face_normal_xy[0] < -0.98
-    assert closing.path.frontal and closing.frontal_standoffs == 1 and closing.path.goal_xyz[0] < 1.8
-    # On the floor -- the lowest point at seat height, 0.45 m -- the plane does not count: the agent's ring.
-    closing.path.drop()
-    closing.lowest_m = 0.45
-    assert p.plan(observation(ep, 2, depth=2)).waypoints and not closing.path.frontal and closing.frontal_standoffs == 1
-    # The picture's own plane faces -y and hangs 1.2 m up: re-selected about that normal, the standoff stands in
-    # front of the picture, out from the wall, not a step short of it along the wall.
-    closing.path.drop()
-    facing(closing, 0.0, -1.0)
-    frontal = p.plan(observation(ep, 3, depth=2))
-    assert frontal.waypoints and closing.path.frontal and closing.frontal_standoffs == 2
-    goal = closing.path.goal_xyz
-    assert abs(goal[0] - 2.0) < 0.1, "in front of the picture along the wall"
-    assert goal[1] < -0.5, "out from the wall, on the agent's side of it"
-    reported = p.episode_info()["target_closing"]["face_normal_xy"]
-    assert reported[1] < -0.99 and abs(reported[0]) < 0.05, "the fifty agreeing sightings outweigh the fake frame's own"
-    # A fresh in-range frame from beside the picture (the agent at x 1.1 on the wall's line, 90 degrees off the
-    # normal) does not STOP: the route to the frontal standoff is walked instead, at most frontal_max_deferrals times.
-    p.detector.detect = lambda rgb: [DetectionWire("chair", .9, (0, 25, 392, 404))]
-    beside = replace(observation(ep, 4, depth=0.9), pose=AgentPose(1.1, 0, 0, 0))
-    deferred = p.plan(beside)
-    assert deferred.waypoints and not deferred.stop and deferred.info.get("frontal_deferral") == 1
-    assert "off the target's facing normal" in deferred.info["reason"] and closing.frontal_deferrals == 1
-    for step in range(5, 5 + TargetClosingSettings().frontal_max_deferrals):
-        command = p.plan(replace(beside, step=step))
-        if command.stop or command.info.get("frontal_deferral") is None:
-            break
-    assert closing.lock_deferrals > TargetClosingSettings().frontal_max_deferrals and closing.frontal_deferral_caps == 1
-    assert command.stop or command.info.get("phase") in ("target_inspect", "target_stop", "target_advance"), \
-        "the deferrals spent, the STOP rules apply as before"
-    # In front of the picture (on the normal) an in-range frame STOPs at once, as always.
-    q, ep2 = setup_policy()
-    freeze_global(monkeypatch, q)
-    monkeypatch.setitem(q.mapping.__dict__, "update", lambda *a, **kw: world)
-    q.plan(observation(ep2, 0, depth=2))
-    q.plan(observation(ep2, 1, depth=2))
-    facing(q.closing, 0.0, -1.0)
-    q.detector.detect = lambda rgb: [DetectionWire("chair", .9, (0, 25, 392, 404))]
-    in_front = replace(observation(ep2, 2, depth=0.9), pose=AgentPose(2.0, -0.9, 0, math.pi / 2))
-    assert q.plan(in_front).info.get("frontal_deferral") is None and q.closing.frontal_deferrals == 0
-    # No frontal point has a route (the floor in front of the picture is occupied): the agent's ring as before.
-    r, ep3 = setup_policy()
-    freeze_global(monkeypatch, r)
-    blocked = wall_world()
-    gx0, gy0 = blocked.world_to_grid(1.0, -1.3)
-    gx1, gy1 = blocked.world_to_grid(3.0, -0.2)
-    blocked.grid[gy0:gy1 + 1, gx0:gx1 + 1] = blocked.values.occupied
-    monkeypatch.setitem(r.mapping.__dict__, "update", lambda *a, **kw: blocked)
-    r.plan(observation(ep3, 0, depth=2))
-    r.plan(observation(ep3, 1, depth=2))
-    r.closing.path.drop()
-    facing(r.closing, 0.0, -1.0)
-    fallback = r.plan(observation(ep3, 2, depth=2))
-    assert fallback.waypoints and not r.closing.path.frontal, "no frontal point had a route: the agent's ring"
-    # With the rule off the normal is not even kept, and the ring is the agent's.
-    off, ep4 = setup_policy(target_closing={"frontal_standoff": False})
-    freeze_global(monkeypatch, off)
-    monkeypatch.setitem(off.mapping.__dict__, "update", lambda *a, **kw: world)
-    off.plan(observation(ep4, 0, depth=2))
-    assert off.plan(observation(ep4, 1, depth=2)).waypoints and off.closing.locked
-    assert off.closing.face_normal_xy is None and not off.closing.path.frontal and off.closing.frontal_standoffs == 0
-    # A plane on the floor -- a cabinet's front at 0.45 m -- keeps the agent's ring even with the normal known.
-    low, ep5 = setup_policy()
-    freeze_global(monkeypatch, low)
-    monkeypatch.setitem(low.mapping.__dict__, "update", lambda *a, **kw: world)
-    low.plan(observation(ep5, 0, depth=2))
-    low.plan(observation(ep5, 1, depth=2))
-    low.closing.path.drop()
-    facing(low.closing, 0.0, -1.0, lowest_m=0.45)
-    assert low.plan(observation(ep5, 2, depth=2)).waypoints and not low.closing.path.frontal
-    with pytest.raises(ValueError, match="frontal_off_normal_deg"):
-        TargetClosingSettings(frontal_off_normal_deg=0.0)
-    with pytest.raises(ValueError, match="frontal_max_deferrals"):
-        TargetClosingSettings(frontal_max_deferrals=-1)
-
-
-def test_a_single_unconditional_step_never_takes_a_second(monkeypatch):
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, steps=1, stop_overshoot_max_steps=1)
-    assert p.plan(frame).waypoints
-    closing = p.closing
-    closing.overshoot = None
-    closing.xyz = (2.0, 0.0, closing.xyz[2])
-    assert closing._terminal(frame, 1.25, 0.84, {"reason": "test"}).waypoints
-    closing.note_action(DiscreteAction.MOVE_FORWARD)
-    final = closing._overshoot_step(replace(frame, step=3, pose=AgentPose(1.0, 0, 0, 0)))
-    assert final.stop and final.info["stop_overshoot"]["ended"] == "1 step(s) taken"
-
-
-def test_the_overshoot_ends_at_once_on_a_blocked_step(monkeypatch):
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84)
-    assert p.plan(frame).waypoints
-    p.notify_action(frame, DiscreteAction.MOVE_FORWARD)
-    p.notify_blocked(replace(frame, step=3))                 # the converter: the step did not move the agent
-    final = p.plan(replace(frame, step=3))
-    assert final.stop and final.info["stop_overshoot"]["ended"] == "a step was blocked"
-    assert final.info["stop_overshoot"]["steps"] == 1 and final.info["stop_overshoot"]["walked_m"] == 0.0
-
-
-def test_the_overshoot_keeps_the_memory_beyond_its_minimum_range(monkeypatch):
-    """From 0.9 m the second step would leave the memory 0.40 m away: one step, then the STOP."""
-    p, ep, frame = decided_at(monkeypatch, x=1.1, depth=0.9)
-    assert p.plan(frame).waypoints
-    p.notify_action(frame, DiscreteAction.MOVE_FORWARD)
-    final = p.plan(replace(frame, step=3, pose=AgentPose(1.35, 0, 0, 0)))
-    assert final.stop and final.info["stop_overshoot"]["ended"].startswith("the memory would stand 0.4")
-    assert final.info["stop_overshoot"]["steps"] == 1 and final.info["stop_overshoot"]["memory_m"] < 0.7
-
-
-def test_the_overshoot_is_bounded_in_actions_even_without_the_hooks(monkeypatch):
-    """A harness that never reports the actions: the stage still ends by its action bound."""
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84, stop_overshoot_max_actions=3)
-    for step in (2, 3, 4):
-        assert p.plan(replace(frame, step=step)).waypoints
-    final = p.plan(replace(frame, step=5))
-    assert final.stop and final.info["stop_overshoot"]["ended"] == "3 actions spent"
-
-
-def test_the_overshoot_aims_along_the_heading_within_a_turn_and_at_the_memory_beyond_it(monkeypatch):
-    p, ep, frame = decided_at(monkeypatch, x=0.75, depth=0.84)
-    assert p.plan(frame).waypoints
-    closing, spec = p.closing, ep.action_spec
-    info = {"reason": "test"}
-    closing.overshoot = None
-    within = replace(frame, step=3, pose=AgentPose(0.75, 0, 0, math.radians(20)))
-    command = closing._terminal(within, 1.25, 0.84, info)
-    dx, dy = command.waypoints[1][0] - 0.75, command.waypoints[1][1]
-    assert abs(math.atan2(dy, dx) - math.radians(20)) < 1e-9, "within a turn: the heading that framed the object"
-    closing.overshoot = None
-    beyond = replace(frame, step=4, pose=AgentPose(0.75, 0, 0, math.radians(45)))
-    command = closing._terminal(beyond, 1.25, 0.84, info)
-    dx, dy = command.waypoints[1][0] - 0.75, command.waypoints[1][1]
-    assert abs(math.atan2(dy, dx) - math.atan2(closing.xyz[1], closing.xyz[0] - 0.75)) < 1e-9, "beyond: the memory's bearing"
-    assert DiscreteActionConverter(spec, p.converter_params).step(beyond.pose, command).action == DiscreteAction.TURN_RIGHT
-    closing.overshoot = None
-    away = replace(frame, step=5, pose=AgentPose(0.75, 0, 0, math.pi))
-    command = closing._terminal(away, 1.25, 0.84, info)
-    assert command.stop and command.info["stop_overshoot"]["ended"].startswith("the memory is 17")
-    assert command.info["stop_overshoot"]["ended"].endswith("degrees off the heading")
-
-
-def test_the_overshoot_switched_off_stops_on_the_deciding_frame(monkeypatch):
-    p, ep, near = locked_at_two_metres(monkeypatch, stop_overshoot_steps=0, stop_overshoot_max_steps=0)
-    p.detector.detect = lambda rgb: [DetectionWire("chair", .9, (0, 25, 392, 404))]
-    command = p.plan(replace(observation(ep, 2, depth=0.84), pose=AgentPose(0.75, 0, 0, 0)))
-    assert command.stop and "stop_overshoot" not in command.info and p.closing.overshoot is None
-    # A RAISED target reads its own ceiling (``stop_overshoot_elevated_max_steps``; the 2026-11-11 merge): the planar
-    # 0 alone leaves it its steps, both at 0 is the overshoot off for every target.
-    q, ep2, near2 = locked_at_two_metres(monkeypatch, stop_overshoot_steps=0, stop_overshoot_max_steps=0,
-                                          stop_overshoot_elevated_max_steps=0)
-    q.detector.detect = lambda rgb: [DetectionWire("chair", .9, (0, 25, 392, 404))]
-    q.closing.lowest_m = 1.0 + near2.pose.z
-    monkeypatch.setattr(q.closing, "elevation_above_base", lambda obs, lowest_m=None: 1.0)
-    command = q.plan(replace(observation(ep2, 2, depth=0.84), pose=AgentPose(0.75, 0, 0, 0)))
-    assert command.stop and "stop_overshoot" not in command.info and q.closing.overshoot is None
-
-
-def test_without_an_unconditional_step_the_overshoot_steps_only_while_the_memory_stands_beyond_0_9_m(monkeypatch):
-    """``stop_overshoot_steps`` 0 with ``max_steps`` 2: a memory inside 0.90 m STOPs on the deciding frame."""
-    p, ep, near = locked_at_two_metres(monkeypatch, stop_overshoot_steps=0, stop_overshoot_max_steps=2)
-    p.detector.detect = lambda rgb: [DetectionWire("chair", .9, (0, 25, 392, 404))]
-    command = p.plan(replace(observation(ep, 2, depth=0.7), pose=AgentPose(1.2, 0, 0, 0)))
-    assert command.stop and command.info["stop_overshoot"]["ended"].startswith("0 step(s) taken and the memory stands")
-    assert command.info["stop_overshoot"]["memory_m"] <= 0.90
-    closing = p.closing
-    closing.overshoot = None
-    closing.xyz = (2.45, 0.0, closing.xyz[2])                      # 1.25 m ahead: beyond 0.90, so a step
-    assert closing._terminal(replace(observation(ep, 3), pose=AgentPose(1.2, 0, 0, 0)), 1.25, 0.7, {"reason": "test"}).waypoints
+def test_the_evaluator_shaped_settings_are_gone():
+    """What was removed on 2026-11-16 and stays removed: the settings sized on recorded validation STOPs and view
+    points (an unconditional step for a footprint evaluator, three steps under a raised target, the frontal
+    standoff of raised planar targets). A policy config that still names one is refused, never silently ignored.
+    What replaced them -- one distance and one measure per dataset -- is ``test_goal_zone.py``'s."""
+    import importlib.util
+    for gone in ({"stop_overshoot_steps": 0}, {"stop_overshoot_max_steps": 0}, {"stop_overshoot_within_m": 0.9},
+                 {"stop_overshoot_min_range_m": 0.45}, {"stop_overshoot_max_actions": 5}, {"elevation_overshoot": False},
+                 {"elevation_min_m": 0.3}, {"stop_overshoot_elevated_max_steps": 0}, {"frontal_standoff": False},
+                 {"frontal_min_elevation_m": 0.6}, {"frontal_off_normal_deg": 35.0}, {"frontal_refine_deg": 45.0},
+                 {"frontal_max_deferrals": 12}, {"frontal_inner_radii_m": (0.65, 0.45)}):
+        with pytest.raises(TypeError):
+            TargetClosingSettings(**gone)
+    p, _ = setup_policy()
+    record = p.episode_info()["target_closing"]
+    for key in ("stop_overshoot", "overshoot_commands", "elevated_overshoot_steps", "frontal_standoffs",
+                "frontal_deferrals", "frontal_reselections", "face_normal_xy"):
+        assert key not in record
+    for name in ("overshoot", "_overshoot_step", "_frontal_deferral", "frontal_normal", "off_normal_deg", "face_normal_xy"):
+        assert not hasattr(p.closing, name)
+    assert not hasattr(p.closing.path, "frontal") and not hasattr(type(p.closing.path), "WALL_OFFSETS_DEG")
+    assert importlib.util.find_spec("sparx_agency.core.planning.object_search.perception.face_normal") is None
 
 
 def test_an_exhausted_inspection_without_any_in_range_sighting_releases_the_lock_and_remembers_the_spot(monkeypatch):
@@ -1318,8 +1235,7 @@ def test_a_locked_target_with_no_safe_path_maps_its_footing_then_gives_the_spot_
     ep = tilt_episode(p, original)
     freeze_global(monkeypatch, p)
     world = OccupancyGrid2D(np.full((200, 200), -1, np.int8), OccupancyGrid2DParams(.1, -10, -10))   # the blind disk: unknown
-    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
-    p.target_projector = lambda point: None                     # no standoff goal exists from here: no path
+    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)       # nothing observed: nowhere to stand
     converter, pose = DiscreteActionConverter(ep.action_spec), AgentPose(0, 0, 0, 0)
     box = [DetectionWire("chair", .9, (280, 200, 360, 280))]
     actions, phases = [], []
@@ -1354,15 +1270,15 @@ def test_a_locked_target_with_no_safe_path_maps_its_footing_then_gives_the_spot_
     p, original = setup_policy()
     ep = tilt_episode(p, original)
     freeze_global(monkeypatch, p)
-    known = OccupancyGrid2D(np.zeros((200, 200), np.int8), OccupancyGrid2DParams(.1, -10, -10))
+    known = walled_off()                                         # seen all round, and a wall before the target
     monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: known)
-    p.target_projector = lambda point: None
     converter, pose = DiscreteActionConverter(ep.action_spec), AgentPose(0, 0, 0, 0)
     for step in range(30):
         command, action, pose = drive(p, ep, converter, pose, step, box)
         if not p.closing.active:
             break
     assert p.closing.footing_sweeps == 0 and p.closing.boxed_releases == 1 and step <= 10
+    assert p.closing.nearest_routes == 0 and p.closing.standoff_detours == 0, "nothing nearer to walk to, no way round"
 
 
 def test_without_the_footing_sweep_a_pathless_lock_is_still_given_up_after_its_bound(monkeypatch):
@@ -1372,9 +1288,8 @@ def test_without_the_footing_sweep_a_pathless_lock_is_still_given_up_after_its_b
     p, original = setup_policy(target_closing={"footing_sweep": False})
     ep = tilt_episode(p, original)
     freeze_global(monkeypatch, p)
-    world = OccupancyGrid2D(np.zeros((200, 200), np.int8), OccupancyGrid2DParams(.1, -10, -10))
+    world = walled_off()
     monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
-    p.target_projector = lambda point: None
     converter, pose = DiscreteActionConverter(ep.action_spec), AgentPose(0, 0, 0, 0)
     box = [DetectionWire("chair", .9, (280, 200, 360, 280))]
     actions = []
@@ -1389,7 +1304,6 @@ def test_without_the_footing_sweep_a_pathless_lock_is_still_given_up_after_its_b
     p, ep = setup_policy()
     freeze_global(monkeypatch, p)
     monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
-    p.target_projector = lambda point: None
     converter, pose = DiscreteActionConverter(ep.action_spec), AgentPose(0, 0, 0, 0)
     for step in range(30):
         command, action, pose = drive(p, ep, converter, pose, step, box)
@@ -1417,7 +1331,6 @@ def test_the_footing_sweep_is_cut_short_the_action_a_path_exists_and_the_approac
     known = OccupancyGrid2D(np.zeros((200, 200), np.int8), OccupancyGrid2DParams(.1, -10, -10))
     state = {"world": unknown, "path": False}
     monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: state["world"])
-    p.target_projector = lambda point: point if state["path"] else None
     converter, pose = DiscreteActionConverter(ep.action_spec), AgentPose(0, 0, 0, 0)
     box = [DetectionWire("chair", .9, (280, 200, 360, 280))]
     actions, owners = [], []
@@ -1767,12 +1680,17 @@ def test_a_locked_target_without_a_standoff_route_is_walked_toward_over_the_reac
     assert command.info["kind"] == "target_closing" and command.info["phase"] == "target_close_nearest"
     assert command.waypoints and math.dist(command.waypoints[-1], (2.0, 0.0)) < 1.6 - p.closing.settings.nearest_progress_m
     assert p.closing.nearest_routes == 1 and p.closing.diagnostics()["nearest_routes"] == 1
-    # The walk in force is kept on the next action rather than re-chosen; a projector that refuses every
-    # point leaves nothing to walk to, and the pathless wait of before stands.
+    goal = p.closing.nearest_goal
+    world = p.last_world
+    assert world.is_free(*world.world_to_grid(*goal)) and goal == pytest.approx(world.grid_to_world(*world.world_to_grid(*goal)))
+    assert command.waypoints[-1] == pytest.approx(goal), "planned to the standing cell itself: the planner did not move it"
+    # The walk in force is kept on the next action rather than re-chosen; a map with a wall across the way
+    # leaves nothing nearer to walk to, and the pathless wait of before stands.
     again = p.plan(replace(observation(ep, 3, depth=1.4), pose=AgentPose(0.6, 0, 0, 0)))
-    assert p.closing.nearest_routes == 1 and again.info["phase"] == "target_close_nearest"
+    assert p.closing.nearest_routes == 1 and again.info["phase"] == "target_close_nearest" and p.closing.nearest_goal == goal
     p.closing.nearest_goal, p.closing.nearest_tried = None, []
-    p.target_projector = lambda point: None
+    walled = walled_off(x0=1.0, x1=1.2)
+    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: walled)
     held = p.plan(replace(observation(ep, 4, depth=1.4), pose=AgentPose(0.6, 0, 0, 0)))
     assert p.closing.nearest_routes == 1 and held.info.get("verify_step", "").startswith(("look", "turn"))
 
@@ -2226,7 +2144,7 @@ def test_an_arrived_standoff_with_the_fresh_range_under_a_step_out_is_the_inspec
     assert converter.step(here, command).action == DiscreteAction.MOVE_FORWARD
     stepped = AgentPose(1.40, 0, 0, 0)
     command = p.plan(replace(observation(ep, 3, depth=0.95), pose=stepped))
-    assert p.closing.phase in ("STOP", "ADVANCE"), "the next frame, in range, is terminal"
+    assert p.closing.phase == "STOP", "the next frame, in range, is terminal"
     # Over the resumption cap the inspection runs to its own verdict instead of looping INSPECT / CLOSE.
     q, ep2, _ = arrived_at_a_kept_standoff(monkeypatch, max_inspection_resumptions=0)
     q.plan(replace(observation(ep2, 2, depth=1.8), pose=here))
@@ -2340,11 +2258,22 @@ def test_the_inspection_steps_when_the_fresh_range_is_a_step_beyond_the_limit_an
         TargetClosingSettings(inspection_max_steps=-1)
 
 
-def test_a_locked_target_with_no_route_on_the_known_floor_is_walked_to_through_the_unknown(monkeypatch):
+def crosses_unobserved(world, waypoints):
+    """Whether any leg of a route passes over a cell the map has not observed."""
+    for (x0, y0), (x1, y1) in zip(waypoints, waypoints[1:]):
+        samples = max(2, int(math.dist((x0, y0), (x1, y1)) / (0.5 * world.resolution)) + 1)
+        for t in np.linspace(0.0, 1.0, samples):
+            if world.is_unknown(*world.world_to_grid(x0 + t * (x1 - x0), y0 + t * (y1 - y0))):
+                return True
+    return False
+
+
+def test_a_locked_target_beyond_unobserved_floor_is_not_walked_to_until_the_floor_has_been_seen(monkeypatch):
     """Collierville/000023, action 375: the toilet locked at 2.8 m in plain view, the floor between the corridor
-    and its doorway unknown (a level camera sees the floor from 1.4 m out), no standoff route, a footing sweep,
-    and the lock released as boxed in -- the spot then refused the 0.82-0.88 re-sightings. With no route on
-    the known floor the ring is planned through the unknown; the committed route is re-checked as the map fills."""
+    and its doorway unknown (a level camera sees the floor from 1.4 m out). From 2026-10-14 to 2026-11-15 the ring
+    was then planned THROUGH the unknown cells to a standoff the simulator's navmesh had vouched for. The agent
+    uses no floor it has not observed: it waits where it stands, no route enters the band, and it walks in on the
+    action the band has been seen."""
     p, ep = setup_policy()
     freeze_global(monkeypatch, p)
     # A band of unknown floor across the whole map between the agent (x=0) and the target (x=2).
@@ -2359,80 +2288,114 @@ def test_a_locked_target_with_no_route_on_the_known_floor_is_walked_to_through_t
     p.plan(observation(ep, 0, depth=2))
     command = p.plan(observation(ep, 1, depth=2))
     assert p.closing.locked and abs(p.closing.xyz[0] - 2.0) < 0.1
-    assert command.waypoints and command.info.get("through_unknown") is True
-    assert p.closing.phase in ("CLOSE", "CLOSE_OCCLUDED") and p.closing.through_unknown_routes == 1
-    assert p.closing.path.through_unknown == 1 and p.closing.no_path_steps == 0 and p.closing.footing_sweeps == 0
-    assert any(gx0 <= world.world_to_grid(x, y)[0] < gx1 for x, y in command.waypoints), "the route crosses the band"
-    assert p.episode_info()["target_closing"]["through_unknown_routes"] == 1
-    # Switched off: the pathless wait as before.
-    q, ep2 = setup_policy(target_closing={"through_unknown": False})
-    freeze_global(monkeypatch, q)
-    monkeypatch.setitem(q.mapping.__dict__, "update", lambda *a, **kw: world)
-    q.plan(observation(ep2, 0, depth=2))
-    pathless = q.plan(observation(ep2, 1, depth=2))
-    assert q.closing.locked and pathless.waypoints == () and q.closing.no_path_steps == 1
-    assert q.closing.through_unknown_routes == 0
+    assert command.waypoints == () and p.closing.no_path_steps == 1 and p.closing.path.goal_xyz is None
+    assert p.closing.nearest_routes == 0, "the floor on the agent's side ends too near to be a walk toward the target"
+    # The floor beyond the band is observed and clear of everything; it is not JOINED to the agent on the map.
+    floor = p.closing.standing_floor(observation(ep, 1, depth=2), world)
+    assert floor.standable_at((1.6, 0.0)) and not floor.contains((1.6, 0.0)) and floor.contains((0.2, 0.0))
+    assert not floor.reachable[:, gx0 - 1:].any(), "nothing on the band, beside it or beyond it"
+    # The band seen (a look down, a step nearer): the standoff beyond it is standing floor now, and is walked to.
+    seen = OccupancyGrid2D(np.zeros((200, 200), np.int8), params)
+    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: seen)
+    walking = p.plan(observation(ep, 2, depth=2))
+    assert walking.waypoints and p.closing.phase in ("CLOSE", "CLOSE_OCCLUDED") and p.closing.no_path_steps == 0
+    assert p.closing.path.goal_xyz[0] > 1.0 and walking.waypoints[-1] == pytest.approx(p.closing.path.goal_xyz[:2])
+    # The planner that crossed unknown floor and its settings are gone: an old config naming them is refused.
+    assert not hasattr(p, "optimistic_planner") and "through_unknown_routes" not in p.episode_info()["target_closing"]
+    for gone in ({"through_unknown": True}, {"through_unknown_cost": 8.0}):
+        with pytest.raises(TypeError):
+            TargetClosingSettings(**gone)
     with pytest.raises(ValueError):
-        TargetClosingSettings(through_unknown_cost=0.5)
+        TargetClosingSettings(standing_snap_m=-0.1)
 
 
-def test_the_front_arc_through_the_unknown_is_taken_before_a_known_floor_route_round_to_behind_the_target(monkeypatch):
+def wall_behind_the_target(front_seen=False):
+    """The agent at x = 0 faces a target at x = 3.1 with a wall half a metre behind it (x = 3.7-3.9 for |y| < 2.2).
+
+    The floor in front of the target and under it (x 1.6-3.65, |y| < 1.2) is not yet observed unless
+    ``front_seen``; the room behind the wall is known floor, joined to the agent's side round the wall's ends --
+    a long way round.
+    """
+    data = np.zeros((200, 200), np.int8)
+    params = OccupancyGrid2DParams(.1, -10, -10)
+    grid = OccupancyGrid2D(data, params)
+    if not front_seen:
+        ux0, uy0 = grid.world_to_grid(1.6, -1.2)
+        ux1, uy1 = grid.world_to_grid(3.65, 1.2)
+        data[uy0:uy1 + 1, ux0:ux1 + 1] = grid.values.unknown
+    wx0, wy0 = grid.world_to_grid(3.75, -2.2)
+    wx1, wy1 = grid.world_to_grid(3.85, 2.2)
+    data[wy0:wy1 + 1, wx0:wx1 + 1] = grid.values.occupied
+    return OccupancyGrid2D(data, params)
+
+
+def walk_until(p, ep, converter, pose, step, box, done, limit=40):
+    """Drive the closing until ``done(command, pose after it)``; returns ``(command, pose, next step, phases seen)``."""
+    phases = []
+    for step in range(step, step + limit):
+        command, _, pose = drive(p, ep, converter, pose, step, box)
+        phases.append(p.closing.phase)
+        if done(command, pose):
+            return command, pose, step + 1, phases
+    raise AssertionError("never reached: phases %r" % phases)
+
+
+@pytest.mark.parametrize("tilt", [False, True])
+def test_floor_not_yet_seen_in_front_of_a_target_is_walked_up_to_and_looked_at_before_any_way_round(monkeypatch, tilt):
     """00891/000006 and /000027 (2026-11-05): the toilet seen through the bathroom doorway from 3 m, the doorway's
-    floor still unknown, and the standoff ring's only known-floor route led to the point BEHIND the toilet -- in the
-    next room, 7.5 m round the outside of the bathroom; the agent inspected a wall from 0.9 m and STOPped 6 m from
-    the goal. The front arc is tried with every planner, the unknown included, before any point beside or behind."""
-    from sparx_agency.core.planning.object_search.closing.target_path import TargetApproachPath
+    floor still unknown, and the standoff ring's only known-floor route led to the point BEHIND the toilet -- in
+    the next room, 7.5 m round the outside of the bathroom; the agent inspected a wall from 0.9 m and STOPped 6 m
+    from the goal. The front arc was then planned through the unknown first. Since 2026-11-15 the agent walks on
+    no floor it has not seen, so the order is the map's own: the detour is set aside, the agent walks up to the
+    edge of the floor it has observed, looks (the footing sweep, where the protocol can tilt), and takes the front
+    arc on the floor that shows. Only when nothing shows is the long way round walked -- and counted."""
+    for front_shows in (True, False):
+        box = [DetectionWire("chair", .9, (280, 200, 360, 280))]
+        p, original = setup_policy()
+        ep = tilt_episode(p, original) if tilt else original
+        freeze_global(monkeypatch, p)
+        state = {"world": wall_behind_the_target()}
+        monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: state["world"])
+        converter, pose = DiscreteActionConverter(ep.action_spec), AgentPose(0, 0, 0, 0)
+        # The lock, and the first decision: no standoff -- the detour behind the wall is NOT taken -- and a walk
+        # toward the target over the floor the agent has seen. (The fake detector's box stands three metres ahead
+        # of wherever the agent is, so once the lock is taken the walk goes on from memory, without boxes.)
+        command, pose, step, _ = walk_until(p, ep, converter, pose, 0, box, lambda c, _: p.closing.locked and c.waypoints)
+        box = []
+        assert p.closing.phase == "CLOSE_NEAREST" and p.closing.nearest_routes == 1
+        assert p.closing.path.goal_xyz is None, "no standoff yet: nothing in front has floor, and the far side waits"
+        assert p.closing.path.detours == 0 and p.closing.standoff_detours == 0 and p.closing.back_arc_standoffs == 0
+        edge = p.closing.nearest_goal
+        assert edge[0] < 3.7, "on the agent's side of the wall: the floor behind it is near the target too, and a detour away"
+        assert math.dist(edge, (3.0, 0.0)) <= 3.0 - p.settings.target_closing.nearest_progress_m
+        assert state["world"].is_free(*state["world"].world_to_grid(*edge)), "floor the agent has seen"
+        assert not crosses_unobserved(state["world"], [(pose.x, pose.y)] + list(command.waypoints))
+        if front_shows:
+            # The walk (or the look from its end) maps the floor in front of the target: the front arc has floor.
+            _, pose, step, _ = walk_until(p, ep, converter, pose, step, box, lambda c, at: math.dist((at.x, at.y), edge) < 0.6)
+            state["world"] = wall_behind_the_target(front_seen=True)
+            command, pose, step, _ = walk_until(p, ep, converter, pose, step, box, lambda c, _: p.closing.path.goal_xyz is not None)
+            goal = p.closing.path.goal_xyz
+            assert goal[0] < 3.7 and p.closing.path.far_side == 0, "a standoff in front of the wall, facing the target on the map"
+            assert p.closing.path.detours == 0 and p.closing.back_arc_standoffs == 0 and p.closing.standoff_detours == 0
+            assert p.episode_info()["target_closing"]["back_arc_standoffs"] == 0
+            continue
+        # Nothing shows (the map never changes): the walk ends at the edge, the floor round the feet is looked at
+        # where the protocol can look down, and only then is the standoff behind the wall taken.
+        command, pose, step, phases = walk_until(p, ep, converter, pose, step, box, lambda c, _: p.closing.path.goal_xyz is not None, limit=120)
+        assert ("FOOTING" in phases) is tilt and p.closing.footing_sweeps == int(tilt), "the sweep comes before the way round"
+        assert p.closing.path.far_side == 1 and p.closing.far_side_standoffs == 1
+        assert p.closing.path.goal_xyz[0] > 3.9, "behind the wall: the only standing floor within reach of the target"
+        assert not crosses_unobserved(state["world"], [(pose.x, pose.y)] + list(command.waypoints))
+        assert p.episode_info()["target_closing"]["far_side_standoffs"] == 1
 
-    def world_with_a_wall_behind_the_target():
-        # The agent at x = 0 faces the target at x = 2. A wall stands at x = 2.15-2.3 for |y| < 1.5, the floor
-        # between agent and target (x 0.6-2.1, |y| < 1.2) is unknown, and the room behind the wall is known
-        # floor joined to the agent's side round the wall's ends.
-        data = np.zeros((200, 200), np.int8)
-        params = OccupancyGrid2DParams(.1, -10, -10)
-        grid = OccupancyGrid2D(data, params)
-        ux0, uy0 = grid.world_to_grid(0.6, -1.2)
-        ux1, uy1 = grid.world_to_grid(2.1, 1.2)
-        data[uy0:uy1 + 1, ux0:ux1 + 1] = -1
-        wx0, wy0 = grid.world_to_grid(2.15, -1.5)
-        wx1, wy1 = grid.world_to_grid(2.3, 1.5)
-        data[wy0:wy1 + 1, wx0:wx1 + 1] = 100
-        return OccupancyGrid2D(data, params)
 
-    world = world_with_a_wall_behind_the_target()
-    p, ep = setup_policy()
-    freeze_global(monkeypatch, p)
-    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
-    p.plan(observation(ep, 0, depth=2))
-    command = p.plan(observation(ep, 1, depth=2))
-    assert p.closing.locked and abs(p.closing.xyz[0] - 2.0) < 0.1
-    goal = p.closing.path.goal_xyz
-    assert command.waypoints and goal is not None and goal[0] < 2.0, "a standoff on the agent's side of the target"
-    assert command.info.get("through_unknown") is True and p.closing.path.through_unknown == 1
-    assert p.closing.path.back_arc == 0 and p.closing.back_arc_standoffs == 0 and not p.closing.path.behind
-    assert p.episode_info()["target_closing"]["back_arc_standoffs"] == 0
-    # The order of the ring before 2026-11-05 -- every offset at the known floor first, no detour rule -- for the
-    # record: a point beside or behind the target, on the long way round the wall. Since the MP3D closing was
-    # merged (2026-11-11) a second rule puts the front first for a target like this one -- its flat depth reads
-    # as a standing plane, so ``frontal_standoff`` tries the normal's ring, the unknown included, before the
-    # agent's -- and the old order needs that rule off too.
-    monkeypatch.setattr(TargetApproachPath, "BACK_ARC_FROM_DEG", 181)
-    q, ep2 = setup_policy(target_closing={"standoff_detour_factor": 0.0, "frontal_standoff": False})
-    freeze_global(monkeypatch, q)
-    monkeypatch.setitem(q.mapping.__dict__, "update", lambda *a, **kw: world)
-    q.plan(observation(ep2, 0, depth=2))
-    old = q.plan(observation(ep2, 1, depth=2))
-    assert q.closing.locked and old.waypoints and q.closing.path.goal_xyz[0] >= 2.0 - 1e-6, "beside or behind the target"
-    assert not old.info.get("through_unknown") and sum(
-        math.dist(a, b) for a, b in zip(old.waypoints, old.waypoints[1:])) > 2.0 * math.dist((0, 0), (2.0, 0.65))
-
-
-def test_a_standoff_on_a_detour_long_route_waits_for_the_other_bearings_and_the_unknown(monkeypatch):
+def test_a_standoff_on_a_detour_long_route_is_set_aside_and_taken_only_when_nothing_else_is_left(monkeypatch):
     """00891/000006 re-run (2026-11-05): the memory half a metre into the bathroom wall, the front-arc point at 60
-    degrees landed in the wall and the navmesh projection moved it to the room beyond -- a 6.6 m known-floor route
-    for a target 3.4 m away, walked round the outside of the bathroom. A route longer than ``standoff_detour_factor``
-    times the range plus the slack is the fallback: the other bearings and planners are asked first, and the
-    through-unknown route by the doorway wins; with the rule off the detour is walked as before; with nothing else
-    the detour is taken and counted."""
+    degrees landed in the wall and was moved to the floor of the room beyond -- a 6.6 m known-floor route for a
+    target 3.4 m away, walked round the outside of the bathroom. A route longer than ``standoff_detour_factor``
+    times the range plus the slack is not the ring's to take: it is set aside (``deferred``) and adopted once the
+    closing has no walk toward the target and no sweep left; with the rule off the ring takes it as it comes."""
     def strip_world():
         # The agent at x = 0 faces the target at x = 2; a band of unknown floor x 0.6-1.3 for |y| < 3 lies between,
         # and known floor joins the two sides round the band's ends (a 7 m way round).
@@ -2444,32 +2407,46 @@ def test_a_standoff_on_a_detour_long_route_waits_for_the_other_bearings_and_the_
         data[y0:y1 + 1, x0:x1 + 1] = -1
         return OccupancyGrid2D(data, params)
 
+    def length(command):
+        return sum(math.dist(a, b) for a, b in zip(command.waypoints, command.waypoints[1:]))
+
     world = strip_world()
     p, ep = setup_policy()
     freeze_global(monkeypatch, p)
     monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
     p.plan(observation(ep, 0, depth=2))
     command = p.plan(observation(ep, 1, depth=2))
-    assert p.closing.locked and command.waypoints
-    length = sum(math.dist(a, b) for a, b in zip(command.waypoints, command.waypoints[1:]))
-    assert command.info.get("through_unknown") is True and length < 4.0, "through the band, not round it"
-    assert p.closing.path.detours == 0 and p.closing.standoff_detours == 0
-    # The rule off: the first known-floor route, round the band.
+    # The ring found the standoff beyond the band and its 7 m route, and did not take it; nothing nearer could be
+    # walked to and this protocol cannot look down, so the closing took it on the same action -- as a detour.
+    assert p.closing.locked and command.waypoints and length(command) > 6.0, "round the band, never through it"
+    assert not crosses_unobserved(world, [(0.0, 0.0)] + list(command.waypoints))
+    assert p.closing.path.detours == 1 and p.closing.standoff_detours == 1 and p.closing.nearest_routes == 0
+    assert p.closing.path.goal_xyz[0] > 1.3 and p.closing.path.deferred is None
+    assert p.episode_info()["target_closing"]["standoff_detours"] == 1
+    # Where the protocol CAN look down, the look comes first: the detour waits for the footing sweep.
+    t, original = setup_policy()
+    tilted = tilt_episode(t, original)
+    freeze_global(monkeypatch, t)
+    monkeypatch.setitem(t.mapping.__dict__, "update", lambda *a, **kw: world)
+    converter, pose = DiscreteActionConverter(tilted.action_spec), AgentPose(0, 0, 0, 0)
+    box = [DetectionWire("chair", .9, (280, 200, 360, 280))]
+    phases = []
+    for step in range(40):
+        _, _, pose = drive(t, tilted, converter, pose, step, box)
+        phases.append((t.closing.phase, t.closing.path.detours))
+        if t.closing.path.goal_xyz is not None:
+            break
+    assert t.closing.footing_sweeps == 1 and t.closing.path.detours == 1
+    assert [detours for phase, detours in phases if phase == "FOOTING"] and not any(
+        detours for phase, detours in phases if phase == "FOOTING"), "no detour while the sweep is under way"
+    # The rule off: the ring takes the first standing point with a route, however long, and counts no detour.
     q, ep2 = setup_policy(target_closing={"standoff_detour_factor": 0.0})
     freeze_global(monkeypatch, q)
     monkeypatch.setitem(q.mapping.__dict__, "update", lambda *a, **kw: world)
     q.plan(observation(ep2, 0, depth=2))
     old = q.plan(observation(ep2, 1, depth=2))
-    assert not old.info.get("through_unknown") and sum(
-        math.dist(a, b) for a, b in zip(old.waypoints, old.waypoints[1:])) > 6.0
-    # Nothing but the detour (no planning through the unknown): taken, and counted.
-    r, ep3 = setup_policy(target_closing={"through_unknown": False})
-    freeze_global(monkeypatch, r)
-    monkeypatch.setitem(r.mapping.__dict__, "update", lambda *a, **kw: world)
-    r.plan(observation(ep3, 0, depth=2))
-    fallback = r.plan(observation(ep3, 1, depth=2))
-    assert fallback.waypoints and r.closing.path.detours == 1 and r.closing.standoff_detours == 1
-    assert r.episode_info()["target_closing"]["standoff_detours"] == 1
+    assert old.waypoints and length(old) > 6.0 and q.closing.path.detours == 0 and q.closing.standoff_detours == 0
+    assert not crosses_unobserved(world, [(0.0, 0.0)] + list(old.waypoints))
     with pytest.raises(ValueError):
         TargetClosingSettings(standoff_detour_factor=-1.0)
 
@@ -2532,7 +2509,7 @@ def test_a_fruitless_sweep_cycle_releases_the_verification_before_its_budget():
 # ── the standoff of a big object (Collierville/000009, 2026-10-15) ───────────────────────────────────
 def locked_at_three_metres(monkeypatch, **closing):
     """A chair locked three metres ahead on an empty map; the standoff the lock frames chose is dropped, so the
-    next action selects the ring anew under the test's own projector."""
+    next action selects the ring anew on the test's own map."""
     p, ep = setup_policy(target_closing=closing) if closing else setup_policy()
     freeze_global(monkeypatch, p)
     world = OccupancyGrid2D(np.zeros((200, 200), np.int8), OccupancyGrid2DParams(.1, -10, -10))
@@ -2543,53 +2520,199 @@ def locked_at_three_metres(monkeypatch, **closing):
     p.closing.path.drop()
     p.closing.path.dropped = 0
     return p, ep, world
+
+
+def cabinet_world(monkeypatch, p, radius_m):
+    """The empty map with everything within ``radius_m`` of the locked memory OCCUPIED: a cabinet under a television.
+
+    The memory is a point on the object's near surface and a big object has no floor there. The map says so with
+    occupied cells -- the standing floor begins the body's clearance beyond them -- where these fixtures used to
+    hand the policy a navmesh projector that refused the points.
+    """
+    memory = p.closing.xyz
+    data = np.zeros((200, 200), np.int8)
+    params = OccupancyGrid2DParams(.1, -10, -10)
+    world = OccupancyGrid2D(data, params)
+    ys, xs = np.mgrid[0:200, 0:200]
+    centres_x, centres_y = params.origin_x + (xs + .5) * .1, params.origin_y + (ys + .5) * .1
+    data[np.hypot(centres_x - memory[0], centres_y - memory[1]) <= radius_m] = world.values.occupied
+    world = OccupancyGrid2D(data, params)
+    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
+    return world
+
+
+def nearest_standing_m(p, ep, world, step, clearance_m):
+    """How near the locked memory the agent's standing floor comes at ``clearance_m``, and the cell that is nearest."""
+    floor = p.closing.standing_floor(observation(ep, step, depth=3), world, clearance_m)
+    xs, ys = floor.cells_xy()
+    ranges = np.hypot(xs - p.closing.xyz[0], ys - p.closing.xyz[1])
+    index = int(np.argmin(ranges))
+    return float(ranges[index]), (float(xs[index]), float(ys[index]))
+
+
 def test_the_standoff_ring_widens_to_the_terminal_radius_when_no_standoff_point_has_a_route(monkeypatch):
     """A 1.5 m television on its cabinet: every 0.70 m ring point inside the cabinet, against it or behind it, in
     both planners, from 3 m away -- three correct locks released as 'no safe path from here' with the television
     in view. Wider rings in the front arc, out to the terminal radius, find the floor the standoff ring has not."""
-    p, ep, world = locked_at_three_metres(monkeypatch)
+    p, ep, _ = locked_at_three_metres(monkeypatch)
     memory = tuple(p.closing.xyz)
-    refused = []
-    def cabinet(point):                                       # no floor within 0.9 m of the memory
-        if math.dist(point[:2], memory[:2]) < 0.9:
-            refused.append(point)
-            return None
-        return point
-    p.target_projector = cabinet
+    world = cabinet_world(monkeypatch, p, 0.7)
+    limit = p.settings.target_closing.terminal_distance_m - p.converter_params.goal_tolerance_m
+    for _, clearance_m in p.closing.standing_planners():
+        assert nearest_standing_m(p, ep, world, 2, clearance_m)[0] > limit, "no floor the standoff ring could end on"
     command = p.plan(observation(ep, 2, depth=3))
     assert command.waypoints and not command.stop and p.closing.phase == "CLOSE" and p.closing.no_path_steps == 0
     path = p.closing.path
     assert path.widened and path.widenings == 1 and p.closing.widened_standoffs == 1
     assert 0.9 <= math.dist(path.goal_xyz[:2], memory[:2]) <= 1.0 + world.resolution
-    assert len(refused) >= 16, "the standoff ring was tried first, at every bearing, with both planners"
     assert math.dist(command.waypoints[-1], memory[:2]) <= 1.0 + world.resolution
+    assert command.waypoints[-1] == pytest.approx(path.goal_xyz[:2]), "the route ends on the standing cell chosen"
+    assert p.closing.standing_floor(observation(ep, 2, depth=3), world).contains(path.goal_xyz[:2])
     assert p.closing.diagnostics()["standoff_widened"] is True and p.closing.diagnostics()["widened_standoffs"] == 1
     # A standoff ring point with floor is still preferred: the widening is only for when it has none.
     q, ep, _ = locked_at_three_metres(monkeypatch)
-    q.target_projector = lambda point: point
     q.plan(observation(ep, 2, depth=3))
     assert not q.closing.path.widened and q.closing.widened_standoffs == 0
     assert math.dist(q.closing.path.goal_xyz[:2], q.closing.xyz[:2]) <= 0.75
+
+
+@pytest.mark.parametrize("configured_m", [None, 0.20])
+def test_a_standing_point_keeps_0_25_m_from_observed_obstacles_and_is_asked_again_closer_when_that_has_no_route(
+        monkeypatch, configured_m):
+    """The floor in front of a cabinet is often drawn narrower than the default planner's standoff (0.25 m). The
+    standing points are then asked once more of a planner of the closing's own, relaxed to the retry clearance, and
+    the standoff is counted. The retry clearance is the body radius (0.18 m) unless the settings name another: of
+    the two measured on 180 MP3D episodes (2026-11-16) the body radius reached more targets than 0.20 m did."""
+    overrides = {} if configured_m is None else {"standing_retry_clearance_m": configured_m}
+    p, ep, _ = locked_at_three_metres(monkeypatch, **overrides)
+    memory = tuple(p.closing.xyz)
+    world = cabinet_world(monkeypatch, p, 0.55)
+    limit = p.settings.target_closing.terminal_distance_m - p.converter_params.goal_tolerance_m
+    (default, roomy_m), (retry, retry_m) = p.closing.standing_planners()
+    assert default is None and retry is p.standing_retry_planner and retry is not p.squeeze_planner
+    assert roomy_m == p.settings.min_clearance_m == 0.25
+    assert p.settings.target_closing.standing_retry_clearance_m == configured_m
+    assert retry_m == retry.params.inflate_floor_m == p.standing_retry_clearance_m()
+    assert retry_m == (p.settings.body_radius_m if configured_m is None else configured_m)
+    assert nearest_standing_m(p, ep, world, 2, roomy_m)[0] > limit >= nearest_standing_m(p, ep, world, 2, retry_m)[0]
+    command = p.plan(observation(ep, 2, depth=3))
+    path = p.closing.path
+    assert command.waypoints and command.info.get("squeeze") is True and path.goal_planner is retry
+    assert path.retried == 1 and p.closing.retry_standoffs == 1 and not path.widened
+    assert math.dist(path.goal_xyz[:2], memory[:2]) <= limit
+    gx, gy = world.world_to_grid(*path.goal_xyz[:2])
+    assert (world.grid[gy - 1:gy + 2, gx - 1:gx + 2] == world.values.free).all(), "the body's own cells, all observed free"
+    ys, xs = np.nonzero(world.grid == world.values.occupied)
+    assert np.hypot(xs - gx, ys - gy).min() * world.resolution >= retry_m, "and the retry clearance from the cabinet"
+    assert p.closing.diagnostics()["retry_standoffs"] == 1
+
+
+def test_floor_that_clears_the_body_radius_alone_is_a_standing_point_unless_the_settings_ask_for_more(monkeypatch):
+    """A cabinet 5 cm wider: only cells at the body radius (0.18 m) from it lie on the standoff ring. The default
+    retry takes one; a policy configured to keep 0.20 m takes none, and its ring widens for the default planner."""
+    p, ep, _ = locked_at_three_metres(monkeypatch)
+    world = cabinet_world(monkeypatch, p, 0.60)
+    limit = p.settings.target_closing.terminal_distance_m - p.converter_params.goal_tolerance_m
+    assert nearest_standing_m(p, ep, world, 2, 0.20)[0] > limit >= nearest_standing_m(p, ep, world, 2, 0.18)[0]
+    command = p.plan(observation(ep, 2, depth=3))
+    path = p.closing.path
+    assert command.waypoints and path.goal_planner is p.standing_retry_planner and not path.widened
+    assert path.retried == 1 and p.closing.retry_standoffs == 1 and p.closing.widened_standoffs == 0
+    q, ep, _ = locked_at_three_metres(monkeypatch, standing_retry_clearance_m=0.20)
+    world = cabinet_world(monkeypatch, q, 0.60)
+    command = q.plan(observation(ep, 2, depth=3))
+    path = q.closing.path
+    assert command.waypoints and path.goal_planner is None and path.widened
+    assert path.retried == 0 and q.closing.retry_standoffs == 0 and q.closing.widened_standoffs == 1
+
+
+def test_the_retry_clearance_lies_between_the_body_radius_and_the_default_standoff():
+    for bad in (0.0, True, "0.2", float("nan")):
+        with pytest.raises(ValueError, match="standing_retry_clearance_m"):
+            TargetClosingSettings(standing_retry_clearance_m=bad)
+    for bad in (0.10, 0.30):                                            # under the body radius; over the default standoff
+        with pytest.raises(ValueError, match="standing_retry_clearance_m"):
+            setup_policy(target_closing={"standing_retry_clearance_m": bad})
+    p, _ = setup_policy(target_closing={"standing_retry_clearance_m": 0.25})
+    assert p.closing.standing_planners() == [(None, 0.25)], "at the default standoff there is no second planner"
+    default, _ = setup_policy()
+    assert TargetClosingSettings().standing_retry_clearance_m is None, "the body radius, whatever body the policy is given"
+    assert default.standing_retry_clearance_m() == default.settings.body_radius_m == 0.18
+    assert "0.25 m from every observed obstacle, and 0.18 m when no route is found" in default.configuration()["standing_points"]
+    wide, _ = setup_policy(target_closing={"standing_retry_clearance_m": 0.20})
+    assert "and 0.20 m when no route is found" in wide.configuration()["standing_points"]
+
+
+def test_the_default_planner_is_asked_of_floor_hemmed_in_by_cells_nobody_has_observed(monkeypatch):
+    """One floor, two planners. A strip of floor four cells wide, seen through unseen floor, has no cell whose
+    whole 0.25 m disc is observed free -- and the first paired runs (2026-11-15) took such standoffs with the
+    second planner, in 32 of 85 episodes, where the navigation-mesh runs had taken none in the same 85: a planner
+    relaxed further trades a roomy way for a tight one half again as short. The body's own disc observed free is
+    the rule; the default planner's standoff is from obstacles the map has SEEN, and unseen cells cast none."""
+    p, ep, _ = locked_at_three_metres(monkeypatch)
+    memory = tuple(p.closing.xyz)
+    params = OccupancyGrid2DParams(.1, -10, -10)
+    blank = OccupancyGrid2D(np.zeros((200, 200), np.int8), params)
+    data = np.full((200, 200), blank.values.unknown, np.int8)
+    data[98:102, 90:126] = blank.values.free          # y in [-0.2, 0.2), x in [-1.0, 2.6): the agent to the ring
+    world = OccupancyGrid2D(data, params)
+    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: world)
+    obs = observation(ep, 2, depth=3)
+    (default, roomy_m), (retry, retry_m) = p.closing.standing_planners()
+    assert default is None and retry is p.standing_retry_planner and roomy_m == 0.25 and retry_m == 0.18
+    assert not strict_standing_floor(world, (0.0, 0.0), roomy_m).reachable.any(), "no 0.25 m disc observed free anywhere"
+    limit = p.settings.target_closing.terminal_distance_m - p.converter_params.goal_tolerance_m
+    for standoff_m in (roomy_m, retry_m):
+        assert nearest_standing_m(p, ep, world, 2, standoff_m)[0] <= limit, "and yet floor each planner can stop on"
+    assert (p.closing.standing_floor(obs, world, roomy_m).reachable == p.closing.standing_floor(obs, world).reachable).all()
+    command = p.plan(obs)
+    path = p.closing.path
+    assert command.waypoints and command.info.get("squeeze") is None and path.goal_planner is None
+    assert path.retried == 0 and p.closing.retry_standoffs == 0 and p.closing.phase == "CLOSE"
+    assert math.dist(path.goal_xyz[:2], memory[:2]) <= limit
+    gx, gy = world.world_to_grid(*path.goal_xyz[:2])
+    assert (world.grid[gy - 1:gy + 2, gx - 1:gx + 2] == world.values.free).all(), "the body's own cells, all observed free"
+    assert all(world.grid[world.world_to_grid(*xy)[::-1]] == world.values.free for xy in command.waypoints), "nothing unseen on the way"
+
+
 def test_a_goal_a_refinement_makes_stale_is_kept_when_no_ring_point_has_a_route(monkeypatch):
     """Collierville/000009, action 15: the standoff stood 1.01 m from the refined memory with a seventeen-waypoint
     route to it; it was dropped as stale for a ring that had no route at all, and the lock was released six
-    pathless actions later. Kept over no goal, while it lies within the terminal radius plus the tolerance."""
-    p, ep, _ = locked_at_three_metres(monkeypatch)
+    pathless actions later. Kept over no goal, while it lies within the terminal radius plus the tolerance --
+    and while the map still shows it as floor the agent can stand on."""
+    p, ep, _ = locked_at_three_metres(monkeypatch, nearest_approaches=0)
     memory = tuple(p.closing.xyz)
+    world = cabinet_world(monkeypatch, p, 1.0)               # the cabinet reaches the terminal radius
+    s = p.settings.target_closing
+    reach = s.terminal_distance_m + world.resolution
+    for _, clearance_m in p.closing.standing_planners():
+        assert nearest_standing_m(p, ep, world, 2, clearance_m)[0] > reach, "no ring point has floor, at any radius"
+    range_m, stale = nearest_standing_m(p, ep, world, 2, p.planner_params.inflate_floor_m)
+    assert s.terminal_distance_m < range_m <= s.terminal_distance_m + p.converter_params.goal_tolerance_m
     path = p.closing.path
-    path.goal_xyz, path.reference_xyz = (memory[0] - 1.01, memory[1], 0.0), memory
-    p.target_projector = lambda point: None                   # no ring point has floor, at any radius
+    path.goal_xyz, path.reference_xyz = (stale[0], stale[1], 0.0), memory
     command = p.plan(observation(ep, 2, depth=3))
     assert command.waypoints and p.closing.phase == "CLOSE" and p.closing.no_path_steps == 0
-    assert path.goal_xyz[:2] == pytest.approx((memory[0] - 1.01, memory[1]), abs=0.02) and path.widened
+    assert path.goal_xyz[:2] == pytest.approx(stale) and path.widened
     assert path.stale_kept == 1 and p.closing.stale_standoffs_kept == 1 and path.refinements == 1
     assert p.closing.diagnostics()["stale_standoffs_kept"] == 1
     # Beyond the terminal radius plus the arrival tolerance the stale goal is not kept: no path, as before.
-    path.goal_xyz, path.reference_xyz, path.widened = (memory[0] - 1.3, memory[1], 0.0), memory, False
+    path.goal_xyz, path.reference_xyz, path.widened = (memory[0] - 1.45, memory[1], 0.0), memory, False
     command = p.plan(observation(ep, 3, depth=3))
     assert p.closing.no_path_steps == 1 and p.closing.phase == "REACQUIRE" and not command.waypoints
     assert command.info["kind"] == "target_closing" and command.info["target_visible"] is True
     assert path.goal_xyz is None and path.stale_kept == 1 and not path.widened
+    # ... and neither is one the map no longer shows as standing floor, however near: an obstacle seen on it since.
+    path.goal_xyz, path.reference_xyz, path.widened = (stale[0], stale[1], 0.0), memory, False
+    gx, gy = world.world_to_grid(*stale)
+    blocked = world.grid.copy()
+    blocked[gy, gx] = world.values.occupied
+    blocked = OccupancyGrid2D(blocked, world.params)
+    monkeypatch.setitem(p.mapping.__dict__, "update", lambda *a, **kw: blocked)
+    command = p.plan(observation(ep, 4, depth=3))
+    assert not command.waypoints and path.goal_xyz is None and path.stale_kept == 1
+
+
 def arrived_widened_standoff(monkeypatch, widened=True, **closing):
     """The agent at an ARRIVED standoff about 0.95 m from the memory -- found on the widened ring unless told
     otherwise, no closer ring point with floor -- standing 1.1 m from the chair, which fills the frame fresh,
@@ -2599,7 +2722,6 @@ def arrived_widened_standoff(monkeypatch, widened=True, **closing):
     path = p.closing.path
     path.goal_xyz, path.reference_xyz, path.widened = (2.2, 0.0, 0.0), tuple(p.closing.xyz), widened
     path.frontal_retry = True        # the hand-set goal stands for one already chosen with the lock's normal known
-    p.target_projector = lambda point: None
     p.detector.detect = lambda rgb: [DetectionWire("chair", .9, (124, 25, 516, 404))]
     return p, ep, replace(observation(ep, 2, depth=1.2), pose=AgentPose(2.05, 0, 0, 0))
 def test_from_a_widened_standoff_the_inspection_steps_and_stops_when_the_step_is_blocked(monkeypatch):
@@ -2673,10 +2795,9 @@ def test_the_closing_bound_releases_the_lock_instead_of_ending_the_episode(monke
     """The GT-oracle sweep of 2026-10-26 ended 34 episodes with 'closing action bound reached' at a mean step 242,
     six of them inside a metre of the goal. The bound ends the LOCK: released without a rejection, the spot boxed
     in, one turn, and the search resumes; ``release_on_bound=False`` restores the error."""
-    p, ep, near = locked_at_two_metres(monkeypatch, max_closing_steps=4)
-    monkeypatch.setattr(p.closing.path, "command", lambda *a, **kw: None)
+    p, ep, near = locked_at_two_metres(monkeypatch, max_closing_steps=4, nearest_approaches=0)   # nothing to walk to:
+    monkeypatch.setattr(p.closing.path, "command", lambda *a, **kw: None)                        # the wait runs into the bound
     monkeypatch.setattr(p.camera_control, "begin_inspection", lambda *a, **kw: False)
-    p.target_projector = lambda point: None                     # nothing to walk to: the wait runs into the bound
     pose = AgentPose(0.4, 0, 0, 0)
     command = None
     for step in range(2, 12):
@@ -2688,10 +2809,9 @@ def test_the_closing_bound_releases_the_lock_instead_of_ending_the_episode(monke
     assert p.closing.rejected == [], "the candidate was not disproved"
     assert len(p.closing.boxed_in) == 1 and p.closing.diagnostics()["bound_releases"] == 1
     assert step <= 6, "released at the bound, not after it"
-    p, ep, near = locked_at_two_metres(monkeypatch, max_closing_steps=4, release_on_bound=False)
+    p, ep, near = locked_at_two_metres(monkeypatch, max_closing_steps=4, release_on_bound=False, nearest_approaches=0)
     monkeypatch.setattr(p.closing.path, "command", lambda *a, **kw: None)
     monkeypatch.setattr(p.camera_control, "begin_inspection", lambda *a, **kw: False)
-    p.target_projector = lambda point: None
     with pytest.raises(RuntimeError, match="closing action bound reached"):
         for step in range(2, 12):
             p.plan(replace(observation(ep, step, depth=1.6), pose=pose))

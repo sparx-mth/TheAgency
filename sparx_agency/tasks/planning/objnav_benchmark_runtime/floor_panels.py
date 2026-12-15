@@ -36,7 +36,7 @@ OPENING_COLOR = (200, 90, 200)
 LANDMARK_COLOR = (0, 200, 220)
 #: The map layers the recording journals per step: the occupancy, the settled unknown, the room partition.
 JOURNAL_LAYERS = ("grid", "settled", "room_labels")
-JOURNAL_DTYPES = {"grid": np.int8, "settled": np.uint8, "room_labels": np.int32}
+JOURNAL_DTYPES = {"grid": np.int8, "settled": np.uint8, "room_labels": np.int32, "observed": np.int8}
 
 
 def journal_to_arrays(prefix, deltas, dtype):
@@ -140,6 +140,12 @@ class FloorPanels:
             if world.grid.shape != self.shape or not np.allclose((world.origin_x, world.origin_y), self.origin):
                 raise ValueError("Floor map identity/scale changed inside an episode")
             self._journal(slot, "grid", step, slot["grid"], np.asarray(world.grid, dtype=np.int8))
+            raw = getattr(policy, 'last_observed_world', None)
+            if floor_id == mapping.floor_id and raw is not None and getattr(getattr(policy, 'frontiers', None), 'anchored', False):
+                if 'observed' not in slot:
+                    slot['observed'] = np.full(self.shape, -1, np.int8)
+                    slot['journal']['observed'] = []
+                self._journal(slot, 'observed', step, slot['observed'], raw.grid)
             sight = getattr(policy, "sight", None)
             settled = sight.resolved(world, floor_id) if sight is not None else None
             if settled is None or settled.shape != self.shape:
@@ -215,7 +221,7 @@ class FloorPanels:
 
     @staticmethod
     def _stairs_on(policy, floor_id):
-        """The staircases the building knows on ``floor_id`` -- seen ones, placed where they were seen."""
+        """The staircases the building knows on ``floor_id`` -- the flights the robot's depth measured, placed where they were seen."""
         building = getattr(policy, "building", None)
         if building is None:
             return []
@@ -223,10 +229,8 @@ class FloorPanels:
         for portal in getattr(building, "portals", ()):
             if portal.get("floor_id") != floor_id:
                 continue
-            out.append({"portal_id": portal["id"], "connector_id": portal.get("connector_id"),
-                        "direction": int(portal.get("direction", 0)), "entry": list(portal["entry"][:2]),
-                        "footprint": [list(p[:2]) for p in portal.get("footprint", ())],
-                        "seen_step": portal.get("seen_step"), "cooling_until": portal.get("cooldown_until", 0)})
+            out.append({"portal_id": portal["id"], "direction": int(portal.get("direction", 0)),
+                        "entry": list(portal["entry"][:2]), "cooling_until": portal.get("cooldown_until", 0)})
         return out
 
     def metadata(self):
@@ -235,8 +239,7 @@ class FloorPanels:
                  "known_cells": int(np.count_nonzero(s["grid"] >= 0)), "rooms": s["rooms"],
                  "settled_cells": int(np.count_nonzero(s["settled"])),
                  "objects": list(s["objects"]), "search_time_s": s["search_time_s"],
-                 "stairs": [dict({k: v for k, v in st.items() if k != "footprint"}, footprint_points=len(st["footprint"]))
-                            for st in s["stairs"]],
+                 "stairs": [dict(st) for st in s["stairs"]],
                  "occupancy_sha256": hashlib.sha256(s["grid"].tobytes()).hexdigest(),
                   "room_labels_sha256": hashlib.sha256(s["room_labels"].tobytes()).hexdigest(),
                   "map_style": "minimal-room-outlines", "viewport_cells": self._bounds,
@@ -258,7 +261,7 @@ class FloorPanels:
                "floor_ids": np.asarray([-1 if s["floor_id"] is None else int(s["floor_id"]) for s in self.slots],
                                        dtype=np.int64)}
         for i, slot in enumerate(self.slots):
-            for layer in JOURNAL_LAYERS:
+            for layer in slot['journal']:
                 out.update(journal_to_arrays("slot_%d_%s" % (i, layer), slot["journal"][layer], JOURNAL_DTYPES[layer]))
         return out
 
@@ -387,8 +390,8 @@ class FloorPanels:
             name = ("T%d" % int(opening["landmark_id"]) if landmark and opening.get("landmark_id") is not None
                     else "O%d" % index)
             cls._label(canvas, name, at, color, placed)
-        nodes = {n["id"]: n for n in list(search.get("rooms", ())) + list(search.get("stairs", ()))
-                 + list(search.get("openings", ())) if n.get("centroid")}
+        nodes = {n["id"]: n for n in list(search.get("rooms", ())) + list(search.get("openings", ()))
+                 if n.get("centroid")}
         for key, color in (("room_in_force", (40, 170, 235)), ("next_room", (75, 160, 75))):
             node = nodes.get(search.get(key))
             if node is not None:

@@ -4,8 +4,9 @@
 observed RGB-D mapping → YOLO-World detections → room scene graph → room LLM
 (P(target) per room) → RPT\* room order → **room-search loop** with A\* routes →
 discrete actions. Every failed plan, model call or decision lands in the
-**exploration fallback** (a move, never an idle spin); stairs come from the
-simulator's navmesh (ground truth, declared as such in the run configuration).
+**exploration fallback** (a move, never an idle spin); stairs are the flights
+the robot's own depth measures, and no simulator geometry -- navmesh, storeys,
+stair annotations -- reaches the agent (since 2026-11-15 without exception).
 Habitat supplies ground-truth RGB-D and a perfect pose, so what is measured is
 the search logic and nothing else. No navigation-specific training is performed.
 
@@ -30,6 +31,9 @@ Three processes cooperate, each in its own environment:
 | room LLM (Ollama, `qwen2.5:3b-instruct`) | system `ollama` | CPU | keeps the one GPU for the renderer |
 
 ## One command (the launcher)
+
+For **2,000 HM3D v1 val episodes on a 24 GiB RTX 4090 / 64 GiB PC**, use
+[`run_4090.sh`](run_4090.sh). It previews by default; see the [workstation run instructions](../README.md#full-hm3d-and-mp3d-validation-on-one-rtx-4090).
 
 `hm3d/run_benchmark.sh` is the one-click path -- the same shape as `gibson/run_benchmark.sh`, and the same
 service code (`../benchmark_services.sh`: the GPU plan, Ollama, the YOLO-World detector started with the HM3D
@@ -251,15 +255,19 @@ is rejected here, by design.)
 
 ```bash
 export LLM_BACKEND=ollama LLM_BASE_URL=http://127.0.0.1:11435 LLM_MODEL=qwen2.5:3b-instruct LLM_TIMEOUT_S=120
-export LLM_REASONING_MODEL=qwen2.5:14b-instruct LLM_REASONING_TIMEOUT_S=600   # the search's one judgement per loop point
+export LLM_REASONING_MODEL=qwen2.5:3b-instruct LLM_REASONING_TIMEOUT_S=600   # the search's one judgement per loop point
 export HM3D_EPISODES_DIR="$DATA/objectnav/hm3d/v2/val"
 export HM3D_SCENES_DIR="$DATA/scene_datasets"
 RUN_FLAGS="--version v2 --detector-url http://127.0.0.1:18092 --seed 17 --explorer frontier"
 ```
 
-`LLM_REASONING_MODEL` defaults to `qwen2.5:14b-instruct` (~9 GB; `ollama pull` it like the 3B) and the
-run refuses to start without it. A 3B stand-in (`LLM_REASONING_MODEL=qwen2.5:3b-instruct`) is only for plumbing
-checks: the recorded configuration names the model, and a 3B double-counts search effort (see `llm_client.py`).
+`LLM_REASONING_MODEL` defaults to `qwen2.5:3b-instruct` in the launcher since 2026-11-16 (the model the
+development laptop can hold); a machine with the memory sets `LLM_REASONING_MODEL=qwen2.5:14b-instruct` (~9 GB;
+`ollama pull` it like the 3B), the model of the runs published before that date. The run refuses to start
+without the model it names. The oracle's prompt
+is a named version tuned per model (`core/mapping/topology/search_node_prompts.py`, since 2026-11-16): the
+default, `facts-qwen2.5-3b-v1`, is the 3B's, and the recorded configuration names the model, the prompt version
+and whether the version was tuned on that model (`node_oracle.model`, `node_oracle.prompt`).
 `LLM_TIMEOUT_S=120`: the CPU model needs ~2 s per room in the prompt. Add
 `--allow-shared-gpu` to `RUN_FLAGS` when GPU 0 also drives a desktop (the run
 otherwise refuses a card with > 512 MiB already in use). Scenes: v2 episodes need the name `scene_datasets/hm3d_v0.2`; when the downloader only made `hm3d`
@@ -335,8 +343,10 @@ never shown to the policy.
 
 **Single floor.** The papers compared against search one storey and never take stairs, and so does this
 runtime: `method.allow_stair_traversal` is `false` (the `RPTSettings` default) and the preflight prints it.
-`method.ground_truth_stairs: true` only says the navmesh's stair connectors are *known to the policy*, not
-used to change floors; do not turn `allow_stair_traversal` on for a number you compare with them.
+`method.ground_truth_stairs` reads `false` in every run of this code and `method.stair_source` reads
+`observed`: the stairs the search masks are the ones the robot's own depth measured, and the ablation that
+handed the policy the navmesh's stair connectors was removed on 2026-11-15 (a run record that reads `true`
+predates it). Do not turn `allow_stair_traversal` on for a number you compare with them.
 
 ### 2.6 Smooth first-person replay (visualization only)
 
@@ -359,20 +369,25 @@ overridden with a JSON file:
 ```bash
 cat > /tmp/policy.json <<'EOF'
 {"detection_confidence": 0.35, "stop_distance_m": 1.0,
- "multifloor": {"stair_source": "ground_truth"}}
+ "target_closing": {"standing_snap_m": 0.5}}
 EOF
 "$HAB_PY" -m sparx_agency.tasks.planning.objnav_benchmark_runtime.hm3d.run \
     $RUN_FLAGS --policy-config /tmp/policy.json --scenes 00877-4ok3usBNeis --limit 1 --preflight
 ```
 
 Embodiment (`body_height_m` 0.88, `body_radius_m` 0.18) is always taken from
-the HM3D agent and cannot be tuned away, and the closing's planar STOP overshoot
-is off under this benchmark's view-point evaluator (`target_closing.stop_overshoot_steps`
-and `stop_overshoot_max_steps` 0, the shared `habitat/entrypoint.py::method_defaults`,
-MP3D's too: the step toward the object that walks Gibson's footprint margin
-leaves the view points -- on 70 recorded HM3D STOPs it never helped and took
-00891/000006 from 0.02 m to 0.16 m; a RAISED target keeps its own steps,
-`stop_overshoot_elevated_max_steps`, since its view points stand closer);
+the HM3D agent and cannot be tuned away. With it the benchmark hands the method
+its STOP criterion -- `target_closing.stop_within_m` 0.9, `stop_measure`
+`planar`: the dataset's own success zone, view points out to 1.0 m from the
+object's box in the horizontal plane, less a decimetre (the shared
+`habitat/entrypoint.py::method_defaults`, MP3D's too, whose metre is 3-D from
+the floor; `PROTOCOL_AND_TUNING.md` says how the definition was established
+and that it has not been measured on HM3D episodes). The closing decides to
+stop on its own evidence and walks on until its range reads within the
+criterion -- see *The STOP is taken inside the benchmark's own success zone*
+in the runtime README. Until 2026-11-16 the entrypoint instead read how the
+benchmark scores a STOP and switched the closing's steps after a decided STOP
+by it; those rules are removed, with the frontal standoff of planar targets.
 `preferred_clearance_m` (0.30),
 `min_clearance_m` (0.25: the tightest standoff a route relaxes to -- HM3D moves
 the agent without sliding, so a 0.4 m gap the body radius admits on the grid is
@@ -661,6 +676,48 @@ Per-episode, `evaluation_diagnostics.jsonl` carries `ground_truth`: frames
 served, frames with nothing annotated, lookup misses (always 0; a frame the
 oracle was not given ends the run) and the scene report above.
 
+### 3.6 Two models under one prompt, one command: `run_gt_3b_then_14b.sh`
+
+The model comparison of 2026-11-17 -- the full v1 val split under ground-truth
+perception with `qwen2.5:3b-instruct` in both LLM roles, then again with
+`qwen2.5:14b-instruct`, both asked under the 3B's prompt version
+`facts-qwen2.5-3b-v1` (digest `2d025f01...`) so that only the model differs --
+is one command, resumable by re-running it:
+
+```bash
+hm3d/run_gt_3b_then_14b.sh              # both stages, 2,000 episodes each; re-run to resume
+hm3d/run_gt_3b_then_14b.sh --status     # one line per stage and the live per-scene progress
+hm3d/run_gt_3b_then_14b.sh --smoke      # one episode per scene per stage, the same checks and commits
+```
+
+Before each stage it checks that the checkout is on `feat/objnav-habitat-hm3d-nadav`
+and contains `a13214e2`, that a native Ollama holds both models (pulling them if
+not), that the launcher's preflight passes with the prompt version and digest
+above, the right model in both roles, ground-truth perception, full records and
+the log-only recording -- and, once the run is up, that Ollama answers, the
+workers are alive and the first scene's `run.json` carries the same prompt
+digest. The 14B asked under the 3B's prompt is recorded, not refused
+(`node_oracle.model.prompt_tuned_on_it: false`). After each stage it writes
+`results_summary.py`'s directory under `hm3d/results/<run name>/` (SR and SPL
+overall and per category, the episode count, the model, the prompt version and
+digest, the source commit, start and end times; `episodes.csv`, `run.json`,
+`campaign_summary.json`) and commits and pushes it -- never force; a failed push
+leaves the commit local and the next stage starts. Everything else stays under
+`runs/<campaign>/`: the full per-episode records, every episode's `steps.jsonl`,
+`trajectory.csv` and map journal (`--record-log-only`, ~9 MB an episode), the
+LLM answer stores (every request with its prompts and reply), the console logs,
+the Ollama log, `source-commit.txt` / `source-changes.diff`, and
+`support/stage*_utilization.csv` (`../utilization_log.py`, every 15 s).
+
+Parallelism is fixed in the script, not by `--jobs max` (which sizes itself on
+the VRAM free *before* the LLM is loaded and over-commits the card): 20 workers
+and 10 Ollama slots for the 3B (VRAM 81 %, CPU up to 63 %, RAM 37 % in the smoke;
+20 is one process per scene, the campaign's ceiling), 8 workers and 4 slots for
+the 14B (9 workers measured 91 % of VRAM; 8 is ~88 %). GPU compute stays low
+under both (16 % / 38 % mean) because Ollama's runner samples the JSON reply on
+one CPU thread per request: the 3B's oracle call takes ~25 s with 20 workers on
+10 slots, the 14B's ~10 s with 8-9 workers on 4.
+
 ### Reproducible runs and paired comparisons
 
 The room LLM is not reproducible by itself: Ollama at temperature 0 with a fixed seed answers the same prompt
@@ -810,9 +867,9 @@ issue.
 
 | file | what it holds |
 |---|---|
-| `protocol.py` | `HM3DProtocol`, `HM3D_V1`, `HM3D_V2`, the navmesh choice, the named ApexNav radius |
+| `protocol.py` | `HM3DProtocol`, `HM3D_V1`, `HM3D_V2`, the navmesh choice, the named ApexNav radius, and `GOAL_ZONES` -- where each version's generator put a goal's view points (1.0 m from the object's box in the horizontal plane), from which the method's STOP criterion is derived |
 | `dataset.py` | the published episodes and goals, scene-qualified ids, XYZW→WXYZ, the manifest |
-| `env.py` | `HM3DEnv`: the shared `habitat/env.py::HabitatObjNavEnv` (the episode with navmesh storeys/stairs as its only metadata, the measurement, start validation, navmesh provenance, the oracle hand-off of frames, depth, pose, camera and instance boxes) named for HM3D; since 2026-11-11 nothing else is written here |
+| `env.py` | `HM3DEnv`: the shared `habitat/env.py::HabitatObjNavEnv` (the episode with NO metadata -- nothing of the navmesh reaches the policy -- the measurement, start validation, navmesh provenance, the oracle hand-off of frames, depth, pose, camera and instance boxes) named for HM3D; since 2026-11-11 nothing else is written here |
 | `assets.py` | what is installed, what is missing, and the commands that would fix it (`--check --semantic` and step 5 for the HM3D-Semantics annotations) |
 | `run_benchmark.sh` | The one-command launcher: services (`../benchmark_services.sh`), preflight, `campaign.py` or a `run.py` scene, the aggregate; `--perception ground-truth`, `--jobs max` |
 | `../ground_truth/` | the perception upper bound: `semantic_frame.py` (boxes/masks from an id frame), `hm3d_categories.py` (raw names → vocabulary, the publisher's goal ids first), `source.py` (the env→oracle hand-off, strict frame identity), `perception.py` (`GroundTruthDetector` / `GroundTruthSegmenter`) |
@@ -823,6 +880,7 @@ issue.
 | `report.py` | the comparison table, the 0.2 m re-score, the audit, shard merging |
 | `campaign_breakdown.py` | what a finished campaign is read with: SR / SPL / DTG overall, per category and same- vs cross-storey (the goal's storey against the start's, from `sets/hm3d_v1_val_levels.csv`), one failure-mechanism tag per failed episode from the full records, the LLM's health, per-scene runtime and the `../utilization_log.py` summary |
 | `episode_levels.py`, `sets/hm3d_v1_val_levels.csv` | the level survey of a split (storeys, where each start stands, the nearest goal view point's storey) and the shipped survey of v1 val (1,652 same-storey goals, 348 cross-storey) |
+| `run_gt_3b_then_14b.sh`, `results_summary.py`, `results/` | the one-command 3B-then-14B comparison of section 3.6, its committable per-stage summary (`results/<run name>/summary.md` + `.json`, `episodes.csv`, `run.json`, `campaign_summary.json`, `campaign_metrics.csv`: the `gibson/results/` convention) |
 | `compare_campaigns.py` | two campaign roots on the same episodes, paired: SR / SPL / DTG per arm and the B − A differences with bootstrap intervals and McNemar, overall, per category, by storey and per category × storey; storey transitions per episode; flips with each arm's failure mechanism; the pairing-integrity check (entry 048: stairs on against off) |
 | `sets/policy_stairs_on.json` | the one-line `--policy-config` that turns `allow_stair_traversal` on (Run 2 of entry 048); everything else stays the launcher's default |
 | `sota.py` | the published numbers, with the table each came from |
@@ -835,4 +893,3 @@ the exploration fallback, the frontier sweep, camera control),
 [multi-story protocol and ground-truth stairs](../gibson/MULTISTORY.md),
 [detector service](../../../mapping/scene_graph/serve/README.md), and
 `LESSONS.md` at the repo root.
-

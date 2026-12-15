@@ -1,0 +1,164 @@
+"""Serve the existing InternNav agent with NF4 S2 and the selected nextdit_async TRT S1."""
+
+import argparse
+import json
+import os
+import sys
+import time
+from pathlib import Path
+
+import numpy as np
+
+from sparx_agency.core.planning.vlas.internvla_n1.trt.policy import (
+    CONDITION_KEY, DENOISE_KEY, VISION_KEY, InternVLAN1System1TRT,
+)
+from sparx_agency.core.planning.vlas.internvla_n1.trt.postprocess import mean_path
+
+
+def selected_plans(directory):
+    """Require the blessed plan AND its build metadata before loading any GPU weights."""
+    directory = Path(directory).resolve(strict=True)
+    selection = json.loads((directory / 'selected.json').read_text())['engines']
+    for key in (VISION_KEY, CONDITION_KEY, DENOISE_KEY):
+        plan = (directory / selection[key]).resolve(strict=True)
+        if plan.parent != directory or not plan.stat().st_size:
+            raise ValueError(f'Invalid selected plan for {key}: {plan}')
+        meta = json.loads(Path(str(plan) + '.json').read_text())
+        if meta['engine_key'] != key or not meta['trt_version'] or not meta['sm']:
+            raise ValueError(f'Missing build identity for {plan}')
+    return directory
+
+
+def _host_lookup(table):
+    """Move an untied input embedding to RAM; transfer only the selected rows, unchanged."""
+    import torch
+
+    class HostLookup(torch.nn.Module):
+        def __init__(self):
+            super().__init__()
+            self.table = table.cpu()
+
+        def forward(self, ids):
+            return self.table(ids.cpu()).to(ids.device)
+
+    return HostLookup()
+
+
+def install_fast_head(agent, directory):
+    """Replace S1 on this instance only; leave S2 latents, cadence and discrete turns alone."""
+    import torch
+    from internnav.model.utils.vln_utils import S1Output
+
+    model = agent.policy.model
+    if not (model.is_loaded_in_4bit and model.get_system1_type() == 'nextdit_async'
+            and agent.policy.continuous_traj and agent.mode == 'partial_async'):
+        raise ValueError('Laptop profile requires NF4, nextdit_async, partial_async and continuous trajectories')
+    trunk = model.get_model()
+    if model.config.tie_word_embeddings or trunk.embed_tokens.weight is model.lm_head.weight:
+        raise ValueError('Cannot move a shared input/output embedding to RAM')
+    trunk.embed_tokens = _host_lookup(trunk.embed_tokens)
+    # Do NOT remove latent_queries: S2 uses it to produce the real conditioning tensor.
+    for name in ('traj_dit', 'action_encoder', 'action_decoder', 'cond_projector', 'rgb_model',
+                 'memory_encoder', 'rgb_resampler'):
+        delattr(trunk, name)
+    torch.cuda.empty_cache()
+    engines = InternVLAN1System1TRT(directory)
+
+    def step(rgb, depth, latent):
+        started = time.monotonic()
+        images = rgb.detach().to(device='cpu', dtype=torch.float32).numpy()
+        conditioning = latent.detach().to(device='cpu', dtype=torch.float32).numpy()
+        actions, candidates = engines.predict_actions(images, conditioning)
+        path = mean_path(candidates)
+        if not np.isfinite(path).all():
+            raise ValueError('Non-finite TensorRT trajectory; refusing dispatch')
+        agent._last_s1_ms = 1000 * (time.monotonic() - started)
+        agent.trt_executed = True
+        return S1Output(idx=actions, trajectory=path)
+
+    agent.policy.s1_step_latent = step
+
+
+def _exercise_heads(agent):
+    """Exercise the full history prefill, real latent generation and TRT before allowing Gazebo."""
+    import torch
+    from PIL import Image
+
+    policy = agent.policy
+    # Use the same processor, history size and model methods as the flying agent. Include a
+    # full-size look-down view (larger than the resized history), and the 128-token decode budget.
+    history = [Image.new('RGB', (policy.resize_w, policy.resize_h)) for _ in range(policy.num_history + 1)]
+    images = history + [Image.new('RGB', (agent._model_settings.width, agent._model_settings.height))]
+    content = [{'type': 'image', 'image': im} for im in images]
+    content.append({'type': 'text', 'text': 'Find the door. Give the coordinates of the next waypoint.'})
+    text = policy.processor.apply_chat_template([{'role': 'user', 'content': content}], tokenize=False,
+                                                add_generation_prompt=True)
+    inputs = policy.processor(text=[text], images=images, return_tensors='pt').to(agent.device)
+    with torch.inference_mode():
+        ids = policy.model.generate(**inputs, max_new_tokens=128, do_sample=False, use_cache=True)
+        latent = policy.model.generate_latents(ids, inputs.pixel_values, inputs.image_grid_thw)
+        result = policy.s1_step_latent(torch.zeros(1, 2, 224, 224, 3), None, latent)
+    if np.shape(result.trajectory) != (33, 2):
+        raise RuntimeError('TRT warmup returned the wrong curve shape')
+    print('[prewarm] Real S2 latent -> TRT S1: 33-point curve (synthetic input, NOT a flight decision)', flush=True)
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--checkout', type=Path, required=True)
+    parser.add_argument('--engine-dir', type=Path, required=True)
+    parser.add_argument('--port', type=int, default=8087)
+    args = parser.parse_args(argv)
+    directory = selected_plans(args.engine_dir)
+    os.chdir(args.checkout)
+    sys.path[:0] = [os.getcwd(), str(Path.cwd() / 'third_party/diffusion-policy')]
+    if os.environ.get('INTERNVLA_N1_4BIT') != '1' or os.environ.get('CUDA_VISIBLE_DEVICES') != '0':
+        parser.error('This profile requires INTERNVLA_N1_4BIT=1 and CUDA_VISIBLE_DEVICES=0')
+
+    import torch
+    from fastapi import HTTPException
+    from internnav.agent.internvla_n1_agent import InternVLAN1Agent
+    from internnav.configs.agent import InitRequest
+    from internnav.utils import AgentServer
+
+    # Reserve space OUTSIDE Torch's allocator for the driver, TRT contexts, and a safety margin.
+    # Exhausting the cap fails the model init rather than consuming the desktop's last memory.
+    free, total = torch.cuda.mem_get_info()
+    ceiling = min(6200 * 2**20, free - 1024 * 2**20)
+    if ceiling <= 0:
+        raise RuntimeError('No CUDA allocator headroom')
+    torch.cuda.set_per_process_memory_fraction(ceiling / total, 0)
+
+    class LaptopAgent(InternVLAN1Agent):
+        def step(self, obs):
+            self.trt_executed = False
+            reply = super().step(obs)
+            if self.trt_executed:
+                reply[0]['s1_backend'] = 'tensorrt'
+            else:
+                reply[0]['s1_ms'] = None
+            return reply
+
+    class LaptopServer(AgentServer):
+        attempted = False
+
+        async def init_agent(self, request: InitRequest):
+            cfg = request.agent_config
+            if cfg.model_name != 'internvla_n1' or self.attempted:
+                raise HTTPException(409, 'Laptop server permits only one N1 agent')
+            self.attempted = True
+            agent = LaptopAgent(cfg)
+            install_fast_head(agent, directory)
+            _exercise_heads(agent)
+            agent.reset()
+            self.agent_instances[cfg.model_name] = agent
+            return {'status': 'success', 'agent_name': cfg.model_name}
+
+    server = LaptopServer('127.0.0.1', args.port)
+    server.run()
+
+
+if __name__ == '__main__':
+    main()
+
+

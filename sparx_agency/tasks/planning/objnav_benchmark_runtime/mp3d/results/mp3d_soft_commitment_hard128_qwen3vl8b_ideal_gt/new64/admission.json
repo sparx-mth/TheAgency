@@ -1,0 +1,28 @@
+{
+  "admitted_jobs": 5,
+  "available_ram_mib": 52565,
+  "min_free_mib": 16175,
+  "model": {
+    "context_length": 4096,
+    "details": {
+      "families": [
+        "qwen3vl",
+        "clip"
+      ],
+      "family": "qwen3vl",
+      "format": "gguf",
+      "parameter_size": "8.2B",
+      "parent_model": "",
+      "quantization_level": "Q4_K_M"
+    },
+    "digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+    "expires_at": "2026-12-03T10:59:03.099735988+02:00",
+    "model": "qwen3-vl:8b-instruct",
+    "name": "qwen3-vl:8b-instruct",
+    "runner": "llamacpp",
+    "size": 5821945608,
+    "size_vram": 5821945608
+  },
+  "peak_used_mib": 7885,
+  "slots": 2
+}

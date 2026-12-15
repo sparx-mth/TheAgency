@@ -8,9 +8,7 @@ happens so a recording can be read against this docstring:
   cumulative search time and remaining frontier clusters per room -- every
   ``RPTSettings.transit_graph_period_steps`` actions instead while a committed
   transit route is walked (:attr:`LoopSettings.transit_commitment`, since
-  2026-10-22), and on the action the transit ends. A committed
-  stair climb belongs to the multi-floor policy, which this loop yields to
-  before it does anything of its own.
+  2026-10-22), and on the action the transit ends.
 * **1. One visit, bounded to the room in force** (:meth:`_local`). Under
   ``visit="explore"`` (the default since 2026-10-13) a visit IS a frontier
   walk: enter the room at the frontier that would reveal the most unknown
@@ -27,16 +25,17 @@ happens so a recording can be read against this docstring:
   clearance -- turn the camera's circle (as many turns as its field of view
   needs, ten at 30 degrees), and leave; the room is finished whatever
   frontier its mask still shows. Under both, a finished
-  room is still SHOWN to the oracle -- ``status=scanned(<how>, <ago>)`` --
-  but not offered as a node, and -- since 2026-10-14 -- not shown to the
+  room was at first still SHOWN to the oracle (with a ``scanned`` status)
+  but not offered as a node, and is -- since 2026-10-14 -- not shown to the
   oracle as a node either (:attr:`LoopSettings.scanned_to_oracle`; the HOUSE
   line still names its type): one look at a room is the look it gets. With
   :attr:`LoopSettings.second_pass` on (off by default since 2026-10-14) the
   finished rooms become nodes again once the storey is covered, and a
   revisit is a scan from a different spot. A room whose identified
-  type cannot hold the target is likewise shown and valued by the model;
-  :attr:`LoopSettings.type_prior` (off) is the hard version of that rule
-  (:mod:`room_priors`). Under ``visit="sweep"`` (the former behaviour, kept as an
+  type looks an unlikely place for the target is likewise shown and valued
+  by the model: no table of room types rules a room out (the hard
+  ``type_prior`` exclusion went with ``room_priors.py`` on 2026-11-15).
+  Under ``visit="sweep"`` (the former behaviour, kept as an
   ablation) goals come from inside the room's mask for ``local_steps``
   actions, routes planned on a COPY of the map with every other room
   blocked, and the same room may be chosen straight back. In every mode the
@@ -49,41 +48,39 @@ happens so a recording can be read against this docstring:
   re-labels every known room from every confirmed object observed so far.
 * **3. Probability per NODE** -- the same call, to
   :class:`~sparx_agency.core.mapping.topology.search_node_oracle.SearchNodeOracle`:
-  for every room on the floor -- its type or ``unknown``, size, frontier
-  left, its **exits** (the doorways and gaps at its edge to space not seen
-  yet, how many stand at a seen door frame, the objects glimpsed through
-  them: :func:`~opening_nodes.room_exits`, the room's attributes since
-  2026-10-21), time searched and how long ago, objects seen -- and for every
-  STAIRCASE off the floor -- up or down, whether the other storey was
-  visited and what was found there -- the probability that going there NEXT
-  finds the target, plus the mass in none of them. An exit is NOT a node
-  and gets no number of its own: the model raises a room for its exits
-  only where the room's type fits the target's home (a bathroom's unlooked
-  door for a toilet; never a living room's gaps), and a hallway's or an
-  unidentified room's by what the home still lacks behind them. (Under the
-  deprecated ``openings.exits_as_nodes`` every OPENING of the floor not
-  folded into an offered room is a node beside the rooms, valued by the
-  room it opens from and the objects glimpsed through it, as the
-  2026-10-04 design had it.) The
-  model is given the HOUSE line (:mod:`house_context`): every room type
-  found so far with its status, the rooms still unidentified, the exits of
-  the storey not looked into, and the action budget spent -- and asked to reason as a
-  person who knows homes does: where the target lives (an en-suite toilet
-  is reached through a bedroom), what the rooms found say about the rest (a
-  living room found makes a sofa unlikely in the unidentified rooms), and
-  how the budget weighs (early: the unexplored first; late: the detector
-  may have missed the target in a scanned room of the right type). It
-  writes ``home``, ``house``, ``stage`` and the ``pass`` verdict before the
-  numbers. Distance is NOT the model's concern: it is charged by RPT* in
-  step 4.
+  for every room on the floor the probability that the target is in it. The
+  model is shown four things about a room (since 2026-11-17; until then,
+  everything the scene graph stores about it but where it is): its type --
+  or ``unknown`` with the objects seen in it -- the floor mapped out of its
+  floor, the frontiers left in it and the actions spent in it (``never``
+  for a room not entered) -- beside the HOUSE line (:mod:`house_context`:
+  every room type found so far with its status, the rooms still
+  unidentified, the exits not looked into, the action budget spent) and the
+  name of the object this episode searches for. A room's **exits** (the
+  doorways and gaps at its edge to space not seen yet,
+  :func:`~opening_nodes.room_exits`, the room's attributes since
+  2026-10-21) are still the room's to walk and are kept on its node for the
+  record; the rooms a door joins it to and every distance are the
+  planner's. The model is told to use its own knowledge of standard homes
+  and buildings -- where the target belongs is its own conclusion (since
+  2026-11-16) -- and what the search so far means for a room: floor mapped
+  and actions spent without the target found count against it, a room never
+  entered has not been searched (since 2026-11-17, in words and without a
+  number). An exit is NOT a
+  node and gets no number of its own. (Under the deprecated
+  ``openings.exits_as_nodes`` every OPENING of the floor not folded into an
+  offered room is a node beside the rooms, as the 2026-10-04 design had
+  it.) It writes ``home``, ``house``, ``stage`` and the ``pass`` verdict
+  before the numbers. Distance is NOT the model's concern and is not in
+  its prompt: it is charged by RPT* in step 4.
 * **4. Visit order** -- the supervisor's SELECT hands the surviving nodes and
-  the arc-weight instance to RPT*: rooms at their entry points, staircases at
-  the foot of the flight with a LEAF as long as the flight plus the fixed
-  cost of a storey change on every arc into and out of them (going upstairs
-  puts every room down here that much further away). The instance charges
-  the local budget as per-room service time, and ``resolve_on_release``
-  makes every loop point a fresh solve rather than the next node of a stale
-  order. Nothing else decides a floor change: no allowance, no clock.
+  the arc-weight instance to RPT*: rooms at their entry points. The
+  instance charges the local budget as per-room service time, and
+  ``resolve_on_release`` makes every loop point a fresh solve rather than
+  the next node of a stale order. There is no staircase node: the search is
+  single-storey, and the stair-node code that lived here (a staircase as a
+  node with a leaf as long as its flight) was deleted on 2026-11-16 until
+  the multi-storey work brings it back.
 * **5. A\\*** -- the weighted A* behind ``policy._navigate``.
 * **6. Direct transit** (:meth:`_transit`) -- under ``explore`` to the
   chosen room's most revealing frontier (its DOORSTEP -- the passable cell
@@ -91,10 +88,7 @@ happens so a recording can be read against this docstring:
   2026-10-14; its vantage point for a second-pass revisit); under ``scan`` to the chosen
   room's vantage point; under ``sweep`` to the closest frontier INSIDE it
   (one extraction and one Dijkstra give every room its nearest reachable
-  frontier; a room with none keeps its centroid); to the foot of the
-  chosen stairs, where the building coordinator takes over and climbs; the
-  node's turn ends there (``traversed``) and the floor's search resumes
-  clean when the aircraft comes back down. **The transit is committed**
+  frontier; a room with none keeps its centroid). **The transit is committed**
   (:attr:`LoopSettings.transit_commitment`, since 2026-10-22): the room
   renumbered on the way keeps its turn under the new number
   (:meth:`_rebind_room`), a new name or a finishing verdict waits for the
@@ -133,8 +127,8 @@ When the loop has nothing to work in -- no node in force, every transit
 refused, or the room LLM failed and is backing off -- the action goes to the
 policy's :class:`~sparx_agency.core.planning.object_search.exploration.exploration_fallback.ExplorationFallback`:
 the nearest reachable frontier
-anywhere on the floor, the stairs by the explicit fallback rule, a retired
-frontier, a relocation. Never an idle hold while a move exists.
+anywhere on the floor, a retired frontier, a relocation. Never an idle hold
+while a move exists.
 """
 from __future__ import annotations
 
@@ -146,28 +140,25 @@ from typing import Optional
 import numpy as np
 
 from sparx_agency.core.common.types import normalize_angle
-from sparx_agency.core.mapping.topology.search_node_oracle import (
-    BUDGET_STEP, HOME_FLOOR, UNEXPLORED_ELSEWHERE, UNEXPLORED_FLOOR)
+from sparx_agency.core.mapping.topology.search_node_oracle import BUDGET_STEP, UNEXPLORED_FLOOR, SearchContext
+from sparx_agency.core.mapping.topology.search_node_prompts import DEFAULT_PROMPT, prompt_version
 from sparx_agency.core.planning.environment import OccupancyGrid2D
 from sparx_agency.core.planning.exploration.frontier_ranking import (
-    accessible_frontiers, frontier_goals_by_room, rank_by_view_gain, trail_visits)
+    accessible_frontiers, frontier_goals_by_room, rank_by_view_gain)
 from sparx_agency.core.planning.exploration.object_search_supervisor import (
     ALL_VERDICTS, BLOCKED, BUDGET_SPENT, EXHAUSTED, MAPPED, NEUTRAL, SEARCH, SELECT, TRANSIT, TRANSIT_TIMEOUT,
-    TRAVERSED, UNREACHABLE, ObjectSearchParams)
+    UNREACHABLE, ObjectSearchParams)
 from sparx_agency.core.planning.exploration.room_costs import build_instance
-from sparx_agency.core.planning.exploration.view_gain import UnknownView, cone_from_camera
+from sparx_agency.core.planning.object_search.exploration.frontier_view_gain import FrontierViewGain
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost_grid
 from sparx_agency.core.planning.object_search.exploration.exploration_fallback import ROOM_LLM
 from sparx_agency.core.planning.object_search.rooms.house_context import house_line, scan_words
-from sparx_agency.core.mapping.topology.room_priors import home_object, implausible_room, ruled_out, target_home_line
-from sparx_agency.core.planning.object_search.rooms.room_scans import FRAGMENT, OUTSIDE_VERDICTS, SCAN_POINT_INSIDE
+from sparx_agency.core.planning.object_search.rooms.room_scans import OUTSIDE_VERDICTS
 from sparx_agency.core.planning.object_search.rooms.opening_nodes import (
     LANDMARK, OpeningSettings, detect_openings, is_opening_node, landmark_openings, near_stair_mask,
     opening_options, opening_value_factor, room_exits)
 from sparx_agency.core.planning.object_search.rooms.room_vantage import vantage_point
-from sparx_agency.core.planning.object_search.rooms.stair_nodes import (
-    is_stair_node, portal_id_of, search_context, stair_node_id, stair_options)
 
 
 class RoomReasoningUnavailable(Exception):
@@ -294,10 +285,24 @@ class LoopSettings:
             the rest of Darden/000034 (released on one refused plan at
             action 112, cooling at 217 when the agent stood 4 m from it).
         entered_discount: The factor a room the agent has STOOD IN but not
-            finished keeps of the oracle's probability. The prompt tells the
-            model an entered room is worth less than an unexplored one of
-            the same type; this is the deterministic backstop for a model
-            that does not listen (``qwen2.5:3b`` valued a bathroom walked
+            finished keeps of the oracle's probability. A rule of the CODE,
+            applied to whatever the model wrote: until 2026-11-16 the prompt
+            stated it too (an entered room is worth less than an unexplored
+            one of the same type) and this was the backstop for a model
+            that did not listen; for a day the prompt stated nothing of the
+            kind, and since 2026-11-17 it tells the model, in words, that
+            floor mapped and actions spent in a room without the target
+            found count against that room. So a model that listens lowers
+            such a room itself, and this factor and the four below then
+            lower it AGAIN: the same evidence may be counted twice. They
+            were left as they were. Measured on 90 HM3D episodes that day
+            (``core/mapping/topology/README.md``), the model's share is
+            small -- its number for a room entered and left falls by a
+            quarter from a brief visit to a long one, this factor fivefold
+            -- and its high numbers on searched rooms name the target's
+            room one time in eleven. So this stays
+            the hand-set part of a node's value, between the model's
+            probability and RPT* (``qwen2.5:3b`` valued a bathroom walked
             through at 0.6, "known to contain a toilet", over an unknown
             bathroom-sized room never entered at 0.2, and the agent walked
             11 m back to it -- Darden/000034, 2026-10-13). 1 disables.
@@ -331,8 +336,12 @@ class LoopSettings:
             hides. 1 disables.
         unvisited_floor: The least number a never-entered room is read at
             after the boost, 0-1: a node, not a 2 % afterthought, while it
-            has never been stood in. Rooms the type prior rules out are not
-            nodes at all and are not floored. 0 disables.
+            has never been stood in. It holds for a room the model put at
+            zero too (since 2026-11-17): the oracle never hands such a room
+            on at zero (``search_node_oracle.keep_unentered``), so the
+            ``prob > 0`` this floor asks for is met by every never-entered
+            room the model was shown. 0 disables -- and with it that
+            guarantee.
         scan_visit_steps: ``scan`` -- the hard bound on one visit: the walk
             to the vantage point plus the rotation. A visit that overruns it
             is released ``budget_spent``. Also the bound of a second-pass
@@ -370,18 +379,6 @@ class LoopSettings:
             HOUSE line of the sweep's timed-out episodes read "one bathroom
             found but never entered; no unexplored places left" with the
             toilet 2.7 m away.
-        type_prior: Drop a room whose identified type cannot hold the
-            target (:mod:`room_priors`) from the nodes altogether, whatever
-            the oracle said -- when the label is STRONG (two or more kinds
-            of object agree) and neither an object of the target's own
-            class nor a home object of the target (a sink, for a toilet)
-            has been confirmed inside it. **Off by default since 2026-10-07
-            (LLM-first):** the oracle sees every room with its type and
-            values it, and the table contradicted the model's own knowledge
-            -- a toilet in an en-suite IS reached through a bedroom, which
-            the table ruled out. On, it is the hard version of the rule:
-            a sofa is not searched for in a bedroom. A weak label (one kind
-            of object) never excludes either way.
         min_prob: A node the oracle values below this is not offered to the
             solver. The oracle's "1" for a bedroom in a search for a couch is
             not worth the walk; the exploration fallback carries the search
@@ -409,8 +406,9 @@ class LoopSettings:
             different spot (``revisit_standoff_m``); the room is never
             released as finished on the way in.
         scanned_to_oracle: Show the FINISHED rooms to the oracle as nodes
-            with their ``status=scanned(...)`` (the LLM-first convention of
-            2026-10-07). **Off by default since 2026-10-14:** a finished
+            (the LLM-first convention of 2026-10-07; their line carried a
+            ``scanned`` status until 2026-11-17 and reads like any other
+            room's since). **Off by default since 2026-10-14:** a finished
             room is not a node, so its line buys the model nothing but a
             longer prompt and -- for ``qwen2.5:3b`` -- the ``pass: second``
             confusion; the HOUSE line still names every room type found,
@@ -424,26 +422,10 @@ class LoopSettings:
             at, whatever the oracle wrote (``search_node_oracle.
             SearchNodeOracle(unexplored_floor=...)``): a room never entered
             and not yet identified, an opening nothing was glimpsed
-            through. **0 (off) by default since 2026-10-07:** the oracle's
-            prompt states the rule ("never below 10 while the home type is
-            missing") and the 14B model applies it; the floor was the 3B
-            era's arithmetic (Hanson 2026-10-04: two never-entered rooms
-            and six doorways written off at 0-1%). Set it to restore.
-        unexplored_elsewhere: What an unexplored node is read at instead
-            when the multi-storey supplement's ``home_here`` verdict says
-            the target's home type lives on ANOTHER storey. **0 (off) by
-            default**; only the stair-traversal development protocol ever
-            sees that verdict.
-        home_floor: The least a room holding a confirmed HOME OBJECT of the
-            target (``room_priors.HOME_OBJECTS``: a bathtub or a sink for a
-            toilet) is read at, whatever the oracle wrote. **0 (off) by
-            default since 2026-10-07:** the room's ``seen:`` line shows the
-            bathtub and the model values it. The finishing guard stands
-            regardless: such a room is never finished by sight from
-            OUTSIDE it (``seen_from_scan`` / ``seen_through``) -- the
-            Allensville toilet run's warm-up spin saw more than half of
-            the bathroom's floor through its door and finished it with the
-            toilet behind the jamb.
+            through. **0 (off) by default since 2026-10-07:** the model's
+            numbers stand; the floor was the 3B era's arithmetic (Hanson
+            2026-10-04: two never-entered rooms and six doorways written
+            off at 0-1%). Set it to restore.
         flat_p: The oracle ablation. None (the default) asks the model;
             a probability in (0, 1) reads EVERY node at that value without
             a call (``search_node_oracle.SearchNodeOracle(flat_p=...)``,
@@ -454,6 +436,15 @@ class LoopSettings:
             a run with it and one without is what the oracle contributes.
             0.15 is the median node probability the 3B oracle wrote over
             the MP3D re-runs of 2026-11-09 (mean 0.19, spread 0.15).
+        oracle_prompt: The name of the prompt version the oracle's model is
+            asked under (``core/mapping/topology/search_node_prompts.py``:
+            a wording is written against one model and probed on it, so a
+            run on another model names the version tuned for that one).
+            The default is the version tuned on the model the laptop runs
+            (``qwen2.5:3b-instruct``). The run record carries the name, the
+            model it was tuned on and the text's digest
+            (``configuration()["node_oracle"]["prompt"]``). An unregistered
+            name is refused here, at start-up.
         supervisor_rounds: Supervisor rounds allowed on one action before the
             loop falls back to the floor-wide frontier. A guard against a
             transition loop nobody has found yet, not a budget: the longest
@@ -469,41 +460,26 @@ class LoopSettings:
             frontier inside the chosen room. Off, the room's centroid --
             what the loop flew before, and what a room with no frontier
             left still gets. ``scan`` enters at the vantage point regardless.
-        stairs_as_nodes: Offer the floor's staircases to the oracle and the
-            solver as nodes beside the rooms (the default). Off, the floor is
-            searched alone and the stairs are only ever the exploration
-            fallback's last resort -- the ablation, not a mode to fly.
         openings: The floor's openings -- doorways and gaps to space not
             yet seen (:mod:`opening_nodes`). ``openings.enabled`` is the
             switch. Since 2026-10-21 an exit is an ATTRIBUTE of the room it
-            opens from under ``explore`` -- shown on the room's node line
-            (``exits=2 (1 doorway)``, the objects glimpsed through them),
-            valued by the model only where the room's type fits the
-            target, and walked by the room's own visit
+            opens from under ``explore`` -- kept on the room's node (on
+            its prompt line too until 2026-11-17: ``exits=2 (1 doorway)``,
+            the objects glimpsed through them) and walked by the room's
+            own visit
             (:attr:`room_level_gaps`); ``openings.exits_as_nodes`` is the
             deprecated 2026-10-04 design in which every exit not folded
             into an offered room is a node of its own, valued by the oracle
             and visited by a peek. Target landmarks are nodes either way.
-        weak_type_max_openings: Retained for configuration compatibility
-            and the record. Until 2026-10-05 a weak label ruled a room out
-            unless the room had more than this many openings (Ranchester
-            2026-10-04, step 75: a toilet glimpsed through a door named the
-            hallway a bathroom and every door off it was demoted with it);
-            since then a weak label never rules a room out, whatever its
-            openings, so this bound is not consulted.
         fragment_max_m2: ``scan`` -- a room under this area with no live
             frontier and no confirmed door is a fragment of another room
             (the strip behind a bed), finished without a visit
             (:class:`~room_scans.RoomScanLedger`); 0 disables.
         tiny_room_m2: A room under this area with no live frontier is a
             fragment even with a door on it (since 2026-11-09; see the
-            ledger), and a home object of the target credited to it does
-            not keep it a node (the ``home_object_kept`` exception is for a
-            room finished by sight from outside, whose jamb may hide the
-            target; a sliver has none): no room is under a square metre.
-            0 disables.
+            ledger): no room is under a square metre. 0 disables.
         reconsider_min_actions: A GEOMETRIC clue -- a room appearing on or
-            leaving the offer, no type or home object changed -- within this
+            leaving the offer, no type changed -- within this
             many actions of the last oracle call is kept for the next loop
             point (since 2026-11-09): the watershed renumbering at a boundary
             splits and merges rooms on consecutive actions, and the oracle
@@ -513,9 +489,8 @@ class LoopSettings:
             waits too. The same window holds the SELECT-state rule that a
             room without a probability buys a call: moments after a call,
             beside valued rooms, the new id waits for the next one
-            (``unvalued_waits``). A room's type or a home object of the
-            target new to the storey is asked about at once. 0 disables the
-            time window.
+            (``unvalued_waits``). A room's type changing is asked about at
+            once. 0 disables the time window.
         walkthrough_clearance_m: ``scan`` -- a room whose widest point has
             no more clearance than this (a corridor, a balcony) is finished
             once the agent has stood in it and no live frontier is left:
@@ -549,21 +524,17 @@ class LoopSettings:
     scan_seen_fraction: float = 0.8
     scan_seen_range_m: float = 4.0
     revisit_unentered: bool = True
-    type_prior: bool = False
     min_prob: float = 0.05
     second_pass: bool = False
     scanned_to_oracle: bool = False
     revisit_standoff_m: float = 1.5
     unexplored_floor: float = UNEXPLORED_FLOOR
-    unexplored_elsewhere: float = UNEXPLORED_ELSEWHERE
-    home_floor: float = HOME_FLOOR
     flat_p: Optional[float] = None
+    oracle_prompt: str = DEFAULT_PROMPT
     supervisor_rounds: int = 5
     confine_routes: bool = True
     entry_frontier: bool = True
-    stairs_as_nodes: bool = True
     openings: OpeningSettings = field(default_factory=OpeningSettings)
-    weak_type_max_openings: int = 1
     fragment_max_m2: float = 3.0
     tiny_room_m2: float = 1.0
     reconsider_min_actions: int = 8
@@ -594,8 +565,7 @@ class LoopSettings:
             raise ValueError("entry_failure_backoff must be finite and at least 1")
         if self.scan_approach_steps >= self.scan_visit_steps:
             raise ValueError("scan_approach_steps must leave room for the rotation inside scan_visit_steps")
-        for name in ("confine_routes", "entry_frontier", "stairs_as_nodes", "type_prior", "second_pass",
-                     "scanned_to_oracle"):
+        for name in ("confine_routes", "entry_frontier", "second_pass", "scanned_to_oracle"):
             if not isinstance(getattr(self, name), bool):
                 raise ValueError("%s must be a bool" % name)
         for name in ("vantage_arrival_m", "vantage_min_clearance_m"):
@@ -606,13 +576,15 @@ class LoopSettings:
             raise ValueError("revisit_standoff_m must be finite and non-negative")
         if isinstance(self.min_prob, bool) or not math.isfinite(self.min_prob) or not 0 <= self.min_prob < 1:
             raise ValueError("min_prob must lie in [0, 1)")
-        for name in ("unexplored_floor", "unexplored_elsewhere", "home_floor"):
-            value = getattr(self, name)
-            if isinstance(value, bool) or not math.isfinite(value) or not 0 <= value < 1:
-                raise ValueError("%s must lie in [0, 1)" % name)
+        if (isinstance(self.unexplored_floor, bool) or not math.isfinite(self.unexplored_floor)
+                or not 0 <= self.unexplored_floor < 1):
+            raise ValueError("unexplored_floor must lie in [0, 1)")
         if self.flat_p is not None and (isinstance(self.flat_p, bool) or not math.isfinite(self.flat_p)
                                         or not 0.0 < self.flat_p < 1.0):
             raise ValueError("flat_p must lie in (0, 1) or be None (the oracle asked)")
+        if not isinstance(self.oracle_prompt, str):
+            raise ValueError("oracle_prompt must be the name of a registered node-oracle prompt version")
+        prompt_version(self.oracle_prompt)                 # an unregistered name raises, listing the registered ones
         if isinstance(self.scan_seen_fraction, bool) or not math.isfinite(self.scan_seen_fraction) or not 0 < self.scan_seen_fraction <= 1:
             raise ValueError("scan_seen_fraction must lie in (0, 1]")
         if isinstance(self.scan_seen_range_m, bool) or not math.isfinite(self.scan_seen_range_m) or self.scan_seen_range_m < 0:
@@ -623,8 +595,6 @@ class LoopSettings:
             object.__setattr__(self, "openings", OpeningSettings(**self.openings))
         if not isinstance(self.openings, OpeningSettings):
             raise ValueError("openings must be an OpeningSettings (or its dict)")
-        if type(self.weak_type_max_openings) is not int or self.weak_type_max_openings < 0:
-            raise ValueError("weak_type_max_openings must be a non-negative integer")
         if type(self.reconsider_min_actions) is not int or self.reconsider_min_actions < 0:
             raise ValueError("reconsider_min_actions must be a non-negative integer")
         for name in ("fragment_max_m2", "tiny_room_m2", "walkthrough_clearance_m", "explore_min_gain_m2"):
@@ -669,7 +639,7 @@ class LoopSettings:
     def room_level_gaps(self):
         """Whether exits are room attributes walked by the room's visit, never nodes (``explore`` without ``openings.exits_as_nodes``).
 
-        The global decision is then over rooms (and stairs) alone; the look
+        The global decision is then over rooms alone; the look
         through a doorway is a step of the chosen room's local exploration,
         and a finished room with GAPs left to walk is re-offered for them.
         """
@@ -693,10 +663,8 @@ class LoopSettings:
         A room whose local budget ran out is NOT put on the visit cooldown --
         the fresh estimate may rightly send the aircraft straight back into it
         -- and the room order is re-solved at every release, because the
-        estimate it was built on has just been replaced. Neither is a
-        staircase whose climb began (``traversed``): on the way back down the
-        oracle is told the aircraft arrived by it, and the way back up is its
-        to value. A neutral release (``reclassified``) cools nothing either.
+        estimate it was built on has just been replaced. A neutral release
+        (``reclassified``) cools nothing either.
         A room the live map says is finished (exhausted or mapped) is never
         repeated by the every-room-cooling escape hatch: the loop falls back
         to the floor-wide frontier instead, so the search goes on without
@@ -718,29 +686,28 @@ class LoopSettings:
         return ObjectSearchParams(
             seed=seed, resolve_on_release=True, min_prob=self.min_prob,
             failure_cooldown_s=float(self.failure_cooldown_steps),
-            cooldown_verdicts=tuple(v for v in ALL_VERDICTS if v not in (BUDGET_SPENT, TRAVERSED) + NEUTRAL),
+            cooldown_verdicts=tuple(v for v in ALL_VERDICTS if v not in (BUDGET_SPENT,) + NEUTRAL),
             repeat_verdicts=tuple(v for v in ALL_VERDICTS if v not in (EXHAUSTED, MAPPED)), **extra)
 
 
-class RoomSearchLoop:
+class RoomSearchLoop(FrontierViewGain):
     """Runs the seven steps over the policy's supervisor, scene graph and sweep.
 
     Attributes:
         local_steps: Actions spent in the room in force since arrival.
         room_id: The room being explored, or None outside step 1.
         order: The node ids of the solver's latest order, in visit order --
-            room pids and stair node ids together.
+            room pids, and the ids of the openings offered as nodes.
         order_index: How far into that order the supervisor is.
         next_room: The node the loop is heading to or standing in, or None.
         estimates: Step 3's record from the latest loop point, per node:
             kind, label, probability, remaining frontiers, cumulative search
-            time, distance the order was charged (a staircase's includes the
-            climb), and how the node is entered.
+            time, distance the order was charged, and how the node is entered.
         events: One entry per step transition, for the recording.
     """
 
     def __init__(self, policy, settings=None):
-        self.policy = policy
+        super().__init__(policy)
         self.settings = settings or LoopSettings()
         self.local_steps = 0
         self.room_id = None
@@ -748,12 +715,9 @@ class RoomSearchLoop:
         self._entry = None            # (xy, from_frontier) of the transit in force
         self._entries = {}            # node_id -> (xy, from_frontier) at the last SELECT
         self._needs_reason = True
-        self._stairs = {}             # node_id -> StairOption offered at the last SELECT
         self._openings = {}           # node_id -> OpeningOption offered at the last SELECT
         self._peek = None             # the peek in force: node, opening, approach actions, look targets, index
         self._inspected = set()       # landmark ids looked at from close on this storey (target landmark nodes)
-        self._weak_kept = set()       # pids whose weak type label was not allowed to rule them out (logged once)
-        self._home_kept_scans = set()  # pids a sight-from-outside verdict was not allowed to finish (logged once)
         self._last_reason_step = -10 ** 9   # the action of the last oracle call, for the openings' revalue throttle
         self._offered_at_call = None        # the room ids on offer at the last oracle call (``reconsider``'s spacing)
         self._excluded = {}           # pid -> why the room was not offered at the last SELECT
@@ -764,8 +728,6 @@ class RoomSearchLoop:
         self._second_pass_logged = False   # the second_pass event is logged once per stretch of the verdict
         self._exhausted = False       # the floor has no unfinished room, no exit and no reachable frontier left
         self._covered = False         # ... no unfinished room and no exit (the second pass's gate; frontier may remain)
-        self._view_cache = None       # (step, UnknownView) -- the openings' and the explore goals' ray caster this action
-        self._visits_cache = None     # (step, visits) -- the trail's visitation count for the goal ranking this action
         self._value_factors = {}      # node id -> the factor the oracle's probability was scaled by at the last SELECT
         self._peek_missing = 0        # consecutive actions the peek in force's opening was absent from the inventory
         self._scan = None             # the visit in force under ``scan``: phase, room, approach actions, swept yaw
@@ -778,7 +740,6 @@ class RoomSearchLoop:
         self._exit_memory = {}        # exit node id -> the oracle's last number for it, across calls (see _exit_prob)
         self._exits_at_call = {}      # pid -> exits on the room's line at the last oracle call (room-level GAPs)
         self._provisional = set()     # exit node ids read at ``openings.unvalued_prob`` (logged once each)
-        self._way_back_held_logged = None    # (rooms left, openings left) the last way_back_held event was logged for
         self._room_missing, self._room_missing_pid = 0, None   # actions the room in transit has been gone from the registry
         self._committed_room = None   # (pid, TrackedRoom) -- the room in force as the registry last showed it
         self._entry_failures = []     # [(xy, count, step)] -- places a transit failed to reach, for the exclusions
@@ -789,13 +750,10 @@ class RoomSearchLoop:
         self.stats = {"loop_points": 0, "llm_reasonings": 0, "rooms_released": 0,
                       "budget_releases": 0, "exhausted_releases": 0, "reclassified_releases": 0,
                       "reclassified_in_transit": 0, "relabels": 0, "relabels_kept_visit": 0,
-                      "stairs_offered": 0, "stairs_chosen": 0, "stairs_taken": 0, "stairs_refused": 0,
                       "openings_offered": 0, "openings_chosen": 0, "peeks_completed": 0, "peeks_abandoned": 0,
                       "peeks_resolved_en_route": 0, "peeks_stepped_through": 0,
                       "peek_approach_extended": 0,
                       "landmarks_offered": 0, "landmarks_chosen": 0, "landmarks_inspected": 0,
-                      "weak_type_kept": 0, "home_object_kept": 0,
-                      "way_back_held_for_rooms": 0,
                       "skipped_in_transit": 0,
                       "arrivals": 0, "entry_frontier": 0, "entry_centroid": 0, "entry_vantage": 0, "entry_doorstep": 0,
                       "entry_peek": 0,
@@ -804,7 +762,7 @@ class RoomSearchLoop:
                       "rooms_rebound": 0, "relabels_deferred": 0,
                       "entry_failures": 0, "excluded_unreachable": 0,
                       "scans_completed": 0, "scans_in_place": 0, "scan_approach_actions": 0,
-                      "scan_unreachable": 0, "excluded_scanned": 0, "excluded_type": 0, "finished_in_transit": 0,
+                      "scan_unreachable": 0, "excluded_scanned": 0, "finished_in_transit": 0,
                       "finished_by_rotation": 0, "explore_goals": 0, "explore_visits": 0, "explore_exhausted": 0,
                       "openings_folded": 0, "openings_provisional": 0, "rooms_reopened": 0,
                       "second_pass_rounds": 0, "second_pass_forced": 0, "revisits_offered": 0, "revisits_chosen": 0,
@@ -816,7 +774,7 @@ class RoomSearchLoop:
 
     @property
     def excluded(self):
-        """``{pid: why}`` -- the rooms withheld from the nodes at the last SELECT (``scanned:...`` / ``type:...``)."""
+        """``{pid: why}`` -- the rooms withheld from the nodes at the last SELECT (``scanned:...`` / ``unreachable:...``)."""
         return dict(self._excluded)
 
     def visit_budget(self):
@@ -856,8 +814,7 @@ class RoomSearchLoop:
         undid itself; the new room was a sliver), or when that call was
         under ``reconsider_min_actions`` ago: the watershed renumbering at a
         boundary splits and merges rooms on consecutive actions (since
-        2026-11-09). A room's type or a home object of the target is asked
-        about at once.
+        2026-11-09). A room's type changing is asked about at once.
 
         Under ``scan`` a visit in force is finished first: a room half
         turned-through is not left for another on a clue -- the Ranchester
@@ -872,7 +829,7 @@ class RoomSearchLoop:
             self._log(obs, "reconsider_deferred", room=p.supervisor.room_id, state=p.supervisor.state)
             return
         cost = p.navigation_cost(world)
-        stairs, openings = self._collect_nodes(obs, world, cost)
+        openings = self._collect_nodes(obs, world, cost)
         offered = tuple(pid for pid in sorted(p.graph.registry.rooms) if pid not in self._excluded)
         since = int(obs.step) - self._last_reason_step
         if not semantic and self._offered_at_call is not None and (
@@ -888,7 +845,7 @@ class RoomSearchLoop:
             self._log(obs, "reconsider_spaced", since=since, same_offer=offered == self._offered_at_call,
                       offered=[int(pid) for pid in offered])
             return
-        if not self._worth_asking(stairs, openings):
+        if not self._worth_asking(openings):
             # Nothing the answer could send the search to (the spawn room finished, no
             # doorway seen yet): the clue is kept for the loop point a node appears at.
             self._needs_reason = True
@@ -896,11 +853,11 @@ class RoomSearchLoop:
             self._log(obs, "oracle_skipped", where="reconsider", rooms=len(p.graph.registry.rooms),
                       finished=sorted(int(pid) for pid in self._finished), frontier_left=self._frontier_left())
             return
-        self._reason(obs, world, stairs, openings)
-        options = self._options(obs, world, cost, stairs, openings)
+        self._reason(obs, world, openings)
+        options = self._options(obs, world, cost, openings)
         instance = None
         if options:
-            instance, dropped = self._instance(obs, world, cost, options, stairs, openings)
+            instance, dropped = self._instance(obs, world, cost, options, openings)
             self._record(instance, dropped, options)
             options = [o for o in options if o.room_id in instance.index_to_pid]
         calls = p.solver.calls
@@ -987,7 +944,7 @@ class RoomSearchLoop:
                 opening = opening or (option.opening if option is not None else None)
                 if opening is not None and not self._retired(opening):     # the transit may have retired it already
                     self._retire_peek(obs, opening, "released %s" % verdict)
-            elif verdict in (BLOCKED, UNREACHABLE, TRANSIT_TIMEOUT) and not is_stair_node(room_id):
+            elif verdict in (BLOCKED, UNREACHABLE, TRANSIT_TIMEOUT):
                 self._note_entry_failure(obs, room_id, verdict)
             p._route = p._goal = None
             p.route_memory.clear("room_completed")
@@ -1023,10 +980,7 @@ class RoomSearchLoop:
             state = self._update(obs, world, cost)
         if state.changed and state.state == TRANSIT:
             self._entry = self._entries.get(state.room_id, (state.goal_xy, False))
-            if is_stair_node(state.room_id):
-                entry = "stairs"
-                self.stats["stairs_chosen"] += 1
-            elif is_opening_node(state.room_id):
+            if is_opening_node(state.room_id):
                 # The peek begins with the walk: the opening as it was offered is
                 # carried along, because the inventory it came from is re-read
                 # only at the next SELECT and the look needs its heading. The
@@ -1065,8 +1019,7 @@ class RoomSearchLoop:
             # (``RPTSettings.transit_graph_period_steps``). The rebuild may renumber the room the agent now
             # stands in; the turn follows it.
             self._fresh_geometry(obs, world)
-            if (not is_opening_node(state.room_id) and not is_stair_node(state.room_id)
-                    and p.graph.registry.rooms.get(state.room_id) is None):
+            if not is_opening_node(state.room_id) and p.graph.registry.rooms.get(state.room_id) is None:
                 rebound = self._rebind_room(obs, world, state, places=[(float(obs.pose.x), float(obs.pose.y))])
                 if rebound is not None:
                     state = rebound
@@ -1092,15 +1045,15 @@ class RoomSearchLoop:
             # the estimate has never seen appears while nothing is in force --
             # a node without a probability can never be chosen, and no release
             # is coming to give it one. Finished and ruled-out rooms are not
-            # nodes: they are neither valued nor missed. The staircases are
-            # nodes beside the rooms; a NEW opening -- a node of its own under
-            # ``exits_as_nodes``, a new exit on an offered room's line under the
-            # room-level design -- buys a call at most every ``revalue_actions``
-            # (they appear and re-snap with every step the fallback takes).
-            stairs, openings = self._collect_nodes(obs, world, cost)
+            # nodes: they are neither valued nor missed. A NEW opening -- a node
+            # of its own under ``exits_as_nodes``, a new exit on an offered
+            # room's line under the room-level design -- buys a call at most
+            # every ``revalue_actions`` (they appear and re-snap with every step
+            # the fallback takes).
+            openings = self._collect_nodes(obs, world, cost)
             offered = [pid for pid in rooms if pid not in self._excluded]
             unvalued_rooms = [pid for pid in offered if pid not in p.graph.probs]
-            unvalued = bool(unvalued_rooms) or any(o.node_id not in p.graph.stair_probs for o in stairs)
+            unvalued = bool(unvalued_rooms)
             if (unvalued_rooms and self.settings.reconsider_min_actions > 0
                     and 0 <= obs.step - self._last_reason_step < self.settings.reconsider_min_actions
                     and any(pid in p.graph.probs for pid in offered)):
@@ -1108,12 +1061,12 @@ class RoomSearchLoop:
                 # id, which on consecutive actions bought a call each (EU6Fwq7SyZv/000118 re-run, 2026-11-09:
                 # calls at 39, 41, 43). The valued rooms carry this selection; it is valued at the next call
                 # (``reconsider_min_actions``). A floor with no valued room is asked at once.
-                unvalued = any(o.node_id not in p.graph.stair_probs for o in stairs)
+                unvalued = False
                 if not self._needs_reason:
                     self.stats["unvalued_waits"] += 1
                     self._log(obs, "unvalued_wait", rooms=[int(pid) for pid in unvalued_rooms],
                               since=int(obs.step - self._last_reason_step))
-            new_openings = any(o.node_id not in p.graph.stair_probs for o in openings if o.opening.kind != LANDMARK)
+            new_openings = any(o.node_id not in p.graph.extra_probs for o in openings if o.opening.kind != LANDMARK)
             if self.settings.room_level_gaps:
                 exits_now = self._exits_by_room(self._openings_unfolded)
                 new_openings = any(exits_now.get(pid, 0) > self._exits_at_call.get(pid, 0)
@@ -1125,8 +1078,8 @@ class RoomSearchLoop:
                 # The budget line moved: the model re-weighs the scanned rooms against the time left.
                 unvalued = True
             if self._needs_reason or unvalued:
-                if self._worth_asking(stairs, openings):
-                    self._reason(obs, world, stairs, openings)
+                if self._worth_asking(openings):
+                    self._reason(obs, world, openings)
                     # The fold was read against the probabilities BEFORE this call; a room the
                     # model has just raised over the floor is a node now and its openings are its
                     # walk's, a room it has just dropped under it is not and they are nodes again
@@ -1141,10 +1094,10 @@ class RoomSearchLoop:
             # An exit unfolded by the reply was not shown to the model and has no number; it is
             # read at the model's last number for it or the unseen doorway's prior, not 0.0.
             self._provision_exits(obs, openings)
-            options = self._options(obs, world, cost, stairs, openings)      # step 6's entry point per node
+            options = self._options(obs, world, cost, openings)              # step 6's entry point per node
             if options:
                 started = time.monotonic()
-                instance, dropped = self._instance(obs, world, cost, options, stairs, openings)
+                instance, dropped = self._instance(obs, world, cost, options, openings)
                 self._record(instance, dropped, options)
                 options = [o for o in options if o.room_id in instance.index_to_pid]
                 p.telemetry.latencies["room_selection"].append((time.monotonic() - started) * 1000)
@@ -1163,11 +1116,10 @@ class RoomSearchLoop:
         return state
 
     def _collect_nodes(self, obs, world, cost):
-        """Everything beside the rooms this action: ``(stairs, openings)`` -- and the rooms withheld.
+        """The nodes beside the rooms this action -- the openings on offer -- and the rooms withheld.
 
-        The openings are read first because the exclusions need them: a
-        weak type label rules a room out only if the room has few openings,
-        the floor is exhausted only when no exit is left, and a finished
+        The openings are read first because the exclusions need them: the
+        floor is exhausted only when no exit is left, and a finished
         room is re-offered for the GAPs left in it. Under ``explore`` the
         exits are then FOLDED into their rooms (:meth:`_fold_openings`):
         every one under the room-level design, those of an offered node
@@ -1177,9 +1129,7 @@ class RoomSearchLoop:
         openings = self._opening_options(obs, world, cost)
         self._exclusions(obs, world, openings)
         self._openings_unfolded = list(openings)
-        openings = self._fold_openings(obs, openings)
-        stairs = self._stair_options(obs, world, cost)
-        return stairs, openings
+        return self._fold_openings(obs, openings)
 
     def _fold_openings(self, obs, openings, log=True):
         """Under ``explore``, drop the exits that are a room's own: every one (room-level GAPs), or -- under ``exits_as_nodes`` -- those whose room is an offered node.
@@ -1191,7 +1141,7 @@ class RoomSearchLoop:
         a room and the gap at its far end -- and a peek of it is a visit
         the room's own visit makes anyway. Since 2026-10-21 (room-level
         GAPs) EVERY exit is folded: an exit is the attribute of its room
-        (``exits=`` on the room's node line), never a node with a number
+        (counted on the room's node), never a node with a number
         of its own, and an exit off a finished room is what re-offers the
         room for the GAPs left in it (:meth:`_exclusions`); an exit off no
         room is the exploration fallback's. Under the deprecated
@@ -1241,10 +1191,10 @@ class RoomSearchLoop:
         call and unfolded by the reply loses the number it had); else
         :attr:`OpeningSettings.unvalued_prob` (``"provisional"``: the model
         has never seen it). The node without a number still buys the next
-        call (:meth:`_update` tests ``stair_probs`` membership), so the
+        call (:meth:`_update` tests ``extra_probs`` membership), so the
         provisional value lasts one SELECT at most.
         """
-        probs = self.policy.graph.stair_probs
+        probs = self.policy.graph.extra_probs
         if node_id in probs:
             return float(probs[node_id]), "oracle"
         if node_id in self._exit_memory:
@@ -1261,7 +1211,7 @@ class RoomSearchLoop:
         :attr:`OpeningSettings.unvalued_prob`.
         """
         p = self.policy
-        self._exit_memory.update({nid: float(v) for nid, v in p.graph.stair_probs.items()})
+        self._exit_memory.update({nid: float(v) for nid, v in p.graph.extra_probs.items()})
         live = {o.node_id for o in openings}
         self._provisional &= live
         if self.settings.openings.unvalued_prob <= 0.0:
@@ -1278,8 +1228,8 @@ class RoomSearchLoop:
             self._log(obs, "opening_provisional", node=nid, room=option.opening.room_pid, prob=round(prob, 3),
                       gain_m2=round(float(option.opening.gain_m2), 2))
 
-    def _instance(self, obs, world, cost, options, stairs, openings):
-        """Step 3's RPT* instance: every node's probability, the climb on the stairs, a peek's price on an opening.
+    def _instance(self, obs, world, cost, options, openings):
+        """Step 3's RPT* instance: every node's probability, a room's service time, a peek's price on an opening.
 
         Under ``explore`` a room's service time is its own
         (:meth:`_service_steps_for`): a few actions per live frontier, so a
@@ -1301,7 +1251,6 @@ class RoomSearchLoop:
             depot_xy=(obs.pose.x, obs.pose.y),
             cruise_speed_mps=p.episode.action_spec.forward_step_m / s.action_time_s,
             search_time_s=self.settings.service_steps() * s.action_time_s,
-            leaves={o.node_id: o.leaf_m for o in stairs},          # the climb, on every arc touching the stairs
             service_s=service,
             preferred_cost=p.preferred_cost(world) if hasattr(p, "preferred_cost") else None)
 
@@ -1316,9 +1265,16 @@ class RoomSearchLoop:
         most of, and the unexplored room of the same type comes first --
         and :attr:`LoopSettings.lingered_discount` instead when the agent
         searched it for :attr:`LoopSettings.lingered_steps` or more with at
-        most one significant frontier left in it (as good as scanned). The
-        model is told the rules in its prompt; this is where they hold
-        whatever it wrote. The supervisor filters on the scaled number and
+        most one significant frontier left in it (as good as scanned). These
+        are the code's rules, applied to whatever the model wrote: the
+        hand-set adjustment between the model's probability (after the
+        oracle's own check of format, scale and meaning,
+        ``SearchNodeOracle.score``) and RPT*. Since 2026-11-17 the prompt
+        tells the model what they act on -- that floor mapped and actions
+        spent in a room without the target found count against it -- so a
+        searched room may now be lowered twice, once by the model and once
+        here (:attr:`LoopSettings.entered_discount`); neither was changed
+        for it. The supervisor filters on the scaled number and
         RPT* is handed it, so a node scaled under ``min_prob`` is no node,
         as the model's own low number would make it. ``here`` is the pid of
         the room the agent stands in, which is not discounted.
@@ -1439,59 +1395,15 @@ class RoomSearchLoop:
         self._opening_cache = (int(obs.step), list(options))
         return options
 
-    def _stair_options(self, obs, world, cost):
-        """The floor's staircases as nodes: eligible, and entered from a point the map has reached.
-
-        Nothing here is a clock. A staircase whose foot the observed map has
-        not reached is not a node THIS action and comes back when the map
-        grows to it; one cooling after a failed approach comes back when the
-        cooling ends. The stairs the aircraft just came down are offered like
-        any other -- the oracle is told so, and values the way back -- EXCEPT,
-        under ``scan``, while this storey still has a room that is neither
-        finished nor ruled out (:meth:`_exclusions` runs first) or an
-        opening not yet looked into: the storey is looked at before the way
-        back is a choice. Under ``sweep`` rooms are never finished, so the
-        arrival grace is the only hold there. Any other staircase is offered
-        at once.
-        """
-        p = self.policy
-        building = getattr(p, "building", None)
-        if (not self.settings.stairs_as_nodes or not p.settings.allow_stair_traversal or building is None
-                or building.ground_truth is None or building.committed):
-            self._stairs = {}
-            return []
-        rooms_left = self.settings.finishing and (any(pid not in self._excluded
-                                                      and (pid not in self._finished or pid in self._reopened)
-                                                      for pid in p.graph.registry.rooms)
-                                                  or bool(self._openings))
-        options = stair_options(building, obs, world, cost, p.floors.save(), p.settings.action_time_s,
-                                rooms_left=rooms_left)
-        offered = {o.node_id: o for o in options}
-        if set(offered) != set(self._stairs):
-            self.stats["stairs_offered"] += len(set(offered) - set(self._stairs))
-        arrived_by = getattr(building, "arrived_by", None)
-        if rooms_left and arrived_by is not None and not any(
-                o.portal.get("connector_id") == arrived_by for o in options) and any(
-                q.get("connector_id") == arrived_by and q["floor_id"] == building.floor_id for q in building.portals):
-            left = sorted(pid for pid in p.graph.registry.rooms if pid not in self._excluded)
-            held = (tuple(left), tuple(sorted(self._openings)))
-            if self._way_back_held_logged != held:              # once per change of what holds it, not per action
-                self.stats["way_back_held_for_rooms"] += 1
-                self._log(obs, "way_back_held", connector=arrived_by, rooms_left=left,
-                          openings_left=len(self._openings))
-                self._way_back_held_logged = held
-        self._stairs = offered
-        return options
-
-    def _reason(self, obs, world, stairs=(), openings=()):
+    def _reason(self, obs, world, openings=()):
         """Steps 2 and 3: every room re-labelled from every object so far, then P(find) per node.
 
         Over geometry refreshed on THIS action: the background refresh runs
         every ``graph_period_steps`` actions, and a loop point that fell
         between two of them would otherwise estimate rooms whose frontier
-        counts and areas are up to a period old. The staircases and the
-        openings the loop offers are valued in the same call, beside the
-        rooms.
+        counts and areas are up to a period old. The openings the loop
+        offers as nodes (the deprecated ``exits_as_nodes``) are valued in the
+        same call, beside the rooms.
 
         A model that fails -- timeout, malformed answer, a refused uniform
         prior -- does not end the episode and does not get asked again on the
@@ -1513,16 +1425,10 @@ class RoomSearchLoop:
                            exclude=p.room_exclusion(world) if hasattr(p, "room_exclusion") else None)
             p.telemetry.latencies["scene_graph"].append((time.monotonic() - started) * 1000)
             p._last_graph_step, p._last_door_revision = obs.step, p.doors.revision
-        # The labels are read from the evidence BEFORE the nodes are chosen, so a
-        # room that became a strong bedroom on this action is excluded on this
-        # action, not shown to the oracle and kept in the order for one more
-        # loop point (Hanson 2026-10-05, action 150). The exclusions read every
-        # exit of the storey, folded or not: a room's GAPs are counted on the room.
-        # Since 2026-11-09 the refresh runs whatever ``type_prior`` says: the HOUSE
-        # line below reads the labels, and the graph's own update inside ``reason``
-        # came after it, so the line said "rooms found: none yet" over a node list
-        # that read ``type=bathroom`` (QUCTc6BB5sX/000069 re-run, action 17). The
-        # classifier spends the same calls either way; only their place moves.
+        # The labels are read from the evidence BEFORE the HOUSE line is written: the graph's
+        # own update inside ``reason`` came after it, so the line said "rooms found: none yet"
+        # over a node list that read ``type=bathroom`` (QUCTc6BB5sX/000069 re-run, action 17,
+        # 2026-11-09). The classifier spends the same calls either way; only their place moves.
         if callable(getattr(p.graph, "refresh_labels", None)):
             try:
                 p.graph.refresh_labels(obs.step)
@@ -1531,8 +1437,6 @@ class RoomSearchLoop:
                 self._log(obs, "llm_failure", error="%s: %s" % (type(exc).__name__, exc), retry_step=retry,
                           where="refresh_labels")
                 raise RoomReasoningUnavailable(str(exc)) from exc
-            if self.settings.type_prior:
-                self._exclusions(obs, world, self._openings_unfolded)
         started = time.monotonic()
         shown = [o for o in openings if o.opening.kind != LANDMARK]        # a target landmark's probability is fixed
         # Every exit that is not a node of its own is its room's attribute: all of them under the
@@ -1550,12 +1454,12 @@ class RoomSearchLoop:
         hidden = () if self.settings.scanned_to_oracle else tuple(
             pid for pid, why in self._excluded.items() if str(why).startswith("scanned") and pid != self.room_id)
         try:
-            # Every unfinished room is shown, ruled-out ones included, with its status: the
-            # model values the home (LLM-first, 2026-10-07).
+            # Every unfinished room is shown with its status: the model values the home
+            # (LLM-first, 2026-10-07), from its own knowledge of where the target is found.
+            # The context carries the action time, so the line's durations are in actions.
             p.graph.reason(world, p.target, obs.step,
-                           extra_nodes=[o.node for o in stairs] + [o.node for o in shown],
-                           context=search_context(getattr(p, "building", None), p, p.floors.save(), house=house,
-                                                  target_home=target_home_line(p.target)),
+                           extra_nodes=[o.node for o in shown],
+                           context=SearchContext(house=house, action_time_s=p.settings.action_time_s),
                            here_xy=(obs.pose.x, obs.pose.y), action_time_s=p.settings.action_time_s,
                            exclude=hidden, scanned=scanned, exits=exits)
         except Exception as exc:  # the room LLM: timeout, bad JSON, refused uniform prior
@@ -1578,7 +1482,7 @@ class RoomSearchLoop:
         # one entry per reasoning round, with what the oracle was shown and said.
         self.estimate_events.append(dict(
             step=int(obs.step), floor_id=p.mapping.floor_id, nodes=len(oracle.get("probs", {})),
-            stairs=[o.node_id for o in stairs], openings=[o.node_id for o in shown],
+            openings=[o.node_id for o in shown],
             landmarks=[o.node_id for o in openings if o.opening.kind == LANDMARK],
             exits={str(pid): {"count": gaps.count, "doorways": gaps.doorways, "glimpsed": list(gaps.glimpsed)}
                    for pid, gaps in sorted(exits.items())},
@@ -1586,8 +1490,7 @@ class RoomSearchLoop:
             p_present=round(float(oracle.get("p_present", 0.0)), 3),
             elsewhere=round(float(oracle.get("elsewhere", 0.0)), 3), reused=bool(oracle.get("reused")),
             omitted=list(oracle.get("omitted", ())), reading=dict(oracle.get("reading", {})),
-            home_here=oracle.get("home_here"), pass_verdict=oracle.get("pass_verdict"),
-            floored=list(oracle.get("floored", ())), capped=list(oracle.get("capped", ())),
+            pass_verdict=oracle.get("pass_verdict"), floored=list(oracle.get("floored", ())),
             house=house, scanned=sorted(int(pid) for pid in scanned),
             excluded={str(pid): why for pid, why in sorted(self._excluded.items())}))
 
@@ -1627,13 +1530,16 @@ class RoomSearchLoop:
         oracle = self.policy.graph.last_reasoning.get("oracle", {}) if getattr(self.policy, "graph", None) else {}
         return oracle.get("pass_verdict")
 
-    # -- what is not a node: finished rooms and rooms the target cannot be in ----
+    # -- what is not a node: finished rooms ---------------------------------
     def _exclusions(self, obs, world, openings=(), after_reasoning=False):
         """Rooms withheld from the solver and the transit this action, with why.
 
         Since 2026-10-07 (LLM-first) every room is SHOWN to the oracle with
-        its status; this decides only which rooms are OFFERED as nodes. Two
-        tests, both read off the live map:
+        its status; this decides only which rooms are OFFERED as nodes. One
+        test, read off the live map (until 2026-11-15 a second one, ``type:``,
+        could withhold a room whose label a hand-written table called
+        implausible for the target; it went with ``room_priors.py``, and a
+        room's type is now the oracle's to weigh, never a reason to skip it):
 
         * ``scanned:<how>`` -- the :class:`~room_scans.RoomScanLedger` says a
           completed look-around stood in the room or saw most of it
@@ -1648,20 +1554,9 @@ class RoomSearchLoop:
           (:attr:`LoopSettings.second_pass`) finished rooms are offered at
           the oracle's probability -- the model has said the home is covered
           and the detector may have missed the target -- and recorded in
-          :attr:`_finished` either way for the prompt's ``status=``. Under
+          :attr:`_finished` either way for the HOUSE line's status. Under
           ``sweep`` this test stands down: the sweep's own termination rule
           decides when a room is done.
-        * ``type:<label>`` -- with :attr:`LoopSettings.type_prior` on, the
-          room's identified type cannot hold the target
-          (:func:`room_priors.ruled_out`): the label is STRONG, and
-          neither an object of the target's own class nor a home object of
-          the target (a sink, for a toilet) has been confirmed inside it. A
-          WEAK label (one kind of object) never rules a room out: the one
-          object may belong to a room behind one of its openings, or to a
-          room the partition merged into it (``weak_type_kept`` events,
-          logged once per room); a home object in a room of another type
-          is the partition's merge showing (``home_object_kept``). Off by
-          default: the oracle sees the type and values the room.
 
         **Reopened for its GAPs** (room-level GAPs, since 2026-10-21): a
         finished room with GAPs still left to walk (:meth:`_gaps_left`:
@@ -1671,8 +1566,8 @@ class RoomSearchLoop:
         through; a room finished long ago whose edge the map has since
         opened. Its exits are its own attributes now, not nodes that could
         carry the search on for it, so the room itself is offered again for
-        what lies behind them: shown to the oracle as ``status=scanned(...)``
-        with its ``exits=``, entered at its best frontier, priced by its
+        what lies behind them: shown to the oracle like any other room (its
+        frontier count says what is left), entered at its best frontier, priced by its
         frontiers and walked like any other room (:attr:`_reopened`; never
         a second-pass revisit, which is a scan). Only ``scan_point_inside``
         can finish a room with frontier left (the other verdicts need
@@ -1701,24 +1596,6 @@ class RoomSearchLoop:
                 continue
             frontier = self._live_frontier(pid, obs, world)
             how = ledger.status(world, pid, room, frontier=frontier, doored=pid in doored, step=int(obs.step))
-            tiny = (self.settings.tiny_room_m2 > 0
-                    and room.n_cells * world.resolution ** 2 < self.settings.tiny_room_m2)
-            if (how is not None and how != SCAN_POINT_INSIDE and self._home_objects(pid)
-                    and not (how == FRAGMENT and tiny)):
-                # Finished by sight from OUTSIDE -- half its floor seen from the
-                # door -- with a home object of the target standing in it: the
-                # toilet is behind the jamb the sightline never passed. A room
-                # the agent stood in and turned a circle in is finished as before;
-                # so is a fragment under ``tiny_room_m2`` with no frontier left,
-                # which has no jamb to hide anything behind -- the table credited
-                # to a 0.66 m2 sliver stands in the dining room beside it, which
-                # is a node of its own (EU6Fwq7SyZv/000118 re-run, 2026-11-09:
-                # the sliver was offered in 19 of 37 calls).
-                if pid not in self._home_kept_scans:
-                    self._home_kept_scans.add(pid)
-                    self.stats["home_object_kept"] += 1
-                    self._log(obs, "home_object_kept", room=pid, scanned=how, home_objects=self._home_objects(pid))
-                how = None
             if how is not None:
                 verdicts[pid] = how
                 finished[pid] = (how, ledger.finished_step(pid))
@@ -1729,10 +1606,10 @@ class RoomSearchLoop:
         # (exhausted: no reachable frontier anywhere either, the forced form).
         unfinished = [pid for pid in p.graph.registry.rooms if pid != in_force and pid not in verdicts]
         has_exit = any(o.opening.kind != LANDMARK for o in openings)
-        # With a storey change allowed the stairs are a move too: there the second
-        # pass is the model's verdict alone (the development protocol).
+        # With a storey change allowed the building coordinator's floor change is a move
+        # too: the geometry does not open the second pass there (the development protocol).
         covered = (self.settings.finishing and bool(verdicts) and not unfinished and not has_exit
-                   and not (p.settings.allow_stair_traversal and self.settings.stairs_as_nodes)
+                   and not p.settings.allow_stair_traversal
                    and not self._significant_frontier_left(obs, world))
         exhausted = covered and not self._frontier_left()
         revisiting = self.second_pass(exhausted=exhausted, covered=covered) and bool(verdicts)
@@ -1751,11 +1628,6 @@ class RoomSearchLoop:
                 if unentered and pid in unentered:
                     continue
                 excluded[pid] = "scanned:%s" % how
-                continue
-            if self.settings.type_prior:
-                why = self._ruled_out(obs, pid, exits.get(pid, 0))
-                if why is not None:
-                    excluded[pid] = why
         self._exhausted, self._covered = exhausted, covered
         for pid in sorted(reopened - self._reopened):
             self.stats["rooms_reopened"] += 1
@@ -1785,7 +1657,6 @@ class RoomSearchLoop:
         if set(excluded) != set(self._excluded):
             newly = sorted(set(excluded) - set(self._excluded))
             self.stats["excluded_scanned"] += sum(1 for pid in newly if excluded[pid].startswith("scanned"))
-            self.stats["excluded_type"] += sum(1 for pid in newly if excluded[pid].startswith("type"))
             if newly:
                 self._log(obs, "excluded", rooms={str(pid): excluded[pid] for pid in newly})
         self._excluded = excluded
@@ -1843,10 +1714,10 @@ class RoomSearchLoop:
                                  self.policy.sweep.settings.ranking, min_gain_cells=min_gain)
         return bool(kept)
 
-    def _worth_asking(self, stairs, openings):
+    def _worth_asking(self, openings):
         """Whether this loop point has a node the oracle's answer could send the search to.
 
-        An unfinished room, a staircase or an exit to look into is one. With
+        An unfinished room or an exit to look into is one. With
         nothing of the kind -- the spawn room finished by the warm-up and no
         doorway seen yet -- the reasoning model is not spent on a reply that
         cannot change the action: the exploration fallback carries the search
@@ -1854,7 +1725,7 @@ class RoomSearchLoop:
         The finished rooms count once the second pass has them offered.
         """
         p = self.policy
-        if stairs or any(o.opening.kind != LANDMARK for o in openings):
+        if any(o.opening.kind != LANDMARK for o in openings):
             return True
         return any(pid not in self._excluded for pid in p.graph.registry.rooms)
 
@@ -1923,38 +1794,6 @@ class RoomSearchLoop:
                 return len(p.sweep.admissible(obs, world, list(goals)))
         return int(fact.frontier_clusters)
 
-    def _home_objects(self, pid):
-        """The confirmed home objects of the target in room ``pid`` (``room_priors.HOME_OBJECTS``), sorted."""
-        p = self.policy
-        return sorted({c for c in p.graph.objects_in(pid) if home_object(p.target, c)})
-
-    def _ruled_out(self, obs, pid, exits=0):
-        """``type:<label>`` when the type prior rules room ``pid`` out, else None -- logging what kept it a node.
-
-        A weak label that would have ruled the room out is kept
-        (``weak_type_kept``, once per room); so is a home object of the
-        target in a room of another type (``home_object_kept``).
-        """
-        p = self.policy
-        info = p.graph.label_info(pid) or {}
-        label = info.get("label")
-        objects = p.graph.objects_in(pid)
-        if not implausible_room(p.target, label) or any(p.target.accepts(c) for c in objects):
-            return None
-        why = ruled_out(p.target, label, info.get("strength"), objects)
-        if why is not None:
-            return why
-        if pid not in self._weak_kept:
-            self._weak_kept.add(pid)
-            homes = sorted({c for c in objects if home_object(p.target, c)})
-            if homes:
-                self.stats["home_object_kept"] += 1
-                self._log(obs, "home_object_kept", room=pid, label=label, objects=objects, home_objects=homes)
-            else:
-                self.stats["weak_type_kept"] += 1
-                self._log(obs, "weak_type_kept", room=pid, label=label, openings=exits, objects=objects)
-        return None
-
     # -- the clue rule: a new kind of object names the room; the oracle says what that is worth ----
     def _reclassify(self, obs, pid, where):
         """Re-ask the classifier for room ``pid`` if a new kind of object appeared in it; True when its name changed.
@@ -1967,7 +1806,7 @@ class RoomSearchLoop:
         it matters to; a set of kinds already judged is not bought again.
         """
         p = self.policy
-        if (is_stair_node(pid) or is_opening_node(pid) or not p.graph.label_tracker.pending(pid)
+        if (is_opening_node(pid) or not p.graph.label_tracker.pending(pid)
                 or p.fallback.service_unavailable(ROOM_LLM, obs.step)):
             return False
         started = time.monotonic()
@@ -1993,33 +1832,31 @@ class RoomSearchLoop:
         """Whether a room's new name ends its turn now, or waits for the loop point.
 
         Under ``sweep`` every changed name ends the turn (the historical
-        rule). Under ``scan`` a visit is a few actions of rotation that
+        rule). Under ``scan`` and ``explore`` a visit is a few actions that
         finish the room for good, and a name that merely changes what the
         oracle will think -- a potted plant making a bedroom a "living room"
         -- is not worth abandoning them for: the Ranchester upstairs scan was
-        cut at 180 degrees by exactly that, and the half-turn was wasted. The
-        one name that ends the turn at once is one that rules the room out
-        for the target (:mod:`room_priors`): a toilet in the room being
-        scanned for a sofa means leave now, not after five more turns. The
-        new name is valued at the loop point either way (``_needs_reason``).
+        cut at 180 degrees by exactly that, and the half-turn was wasted. No
+        name ends the turn there (until 2026-11-15 one that a hand-written
+        table ruled out for the target did, under the removed ``type_prior``);
+        the new name is valued at the loop point (``_needs_reason``).
         """
         p = self.policy
         where = "transit" if p.supervisor.state == TRANSIT else "search"
         if self.settings.finishing:
+            # LLM-first: no name ends a scan or a frontier walk; the model values the new
+            # fact at the loop point.
             label = (p.graph.label_info(pid) or {}).get("label")
-            if not self.settings.type_prior or self._ruled_out(obs, pid) is None:
-                # LLM-first: no name ends a scan or a frontier walk; the model values the new
-                # fact at the loop point. With the type prior on, only a ruling-out name does.
-                self.stats["relabels_kept_visit"] += 1
-                self._log(obs, "relabel_kept_visit", room=pid, label=label, where=where)
-                return False
+            self.stats["relabels_kept_visit"] += 1
+            self._log(obs, "relabel_kept_visit", room=pid, label=label, where=where)
+            return False
         self.stats["reclassified_releases"] += 1
         if where == "transit":
             self.stats["reclassified_in_transit"] += 1
         return True
 
-    def _options(self, obs, world, cost, stairs=(), openings=()):
-        """Every node with its entry point; a staircase's is the foot of the flight, an opening's its threshold.
+    def _options(self, obs, world, cost, openings=()):
+        """Every node with its entry point; an opening's is its threshold.
 
         A room's entry is its vantage point under ``scan`` -- the interior
         cell of greatest clearance the map can reach, else the centroid;
@@ -2085,9 +1922,6 @@ class RoomSearchLoop:
         self._withheld_logged = dict(withheld)
         self.stats["revisits_offered"] += len(revisits - self._revisits)
         self._revisits = revisits
-        for stair in stairs:
-            self._entries[stair.node_id] = (stair.approach.xy, False)
-            options.append(stair.option(p.graph.stair_probs.get(stair.node_id, 0.0)))
         for opening in openings:
             self._entries[opening.node_id] = (opening.opening.xy, False)
             prob = (self.settings.openings.landmark_prob if opening.opening.kind == LANDMARK
@@ -2153,41 +1987,6 @@ class RoomSearchLoop:
         return rank_by_view_gain(goals, view, p.sweep.settings.ranking, min_gain_cells=min_gain,
                                  visits=self._visits(obs))
 
-    def _visits(self, obs):
-        """``xy -> actions spent nearby`` over the storey's trail (:func:`~frontier_ranking.trail_visits`), built once per action.
-
-        The ranking's visitation discount (``FrontierRankingParams.visit_weight``):
-        a frontier beside ground the agent has crossed many times ranks under
-        one in ground it has barely been near. None when the sight ledger is
-        not there or the weight is off.
-        """
-        p = self.policy
-        ranking = p.sweep.settings.ranking
-        sight = getattr(p, "sight", None)
-        if sight is None or getattr(ranking, "visit_weight", 0.0) <= 0.0:
-            return None
-        cached = self._visits_cache
-        if cached is not None and cached[0] == int(obs.step):
-            return cached[1]
-        visits = trail_visits([(x, y) for _, x, y, _, _ in sight.poses()], ranking.visit_radius_m)
-        self._visits_cache = (int(obs.step), visits)
-        return visits
-
-    def _unknown_view(self, obs, world):
-        """The ray caster over this action's map, built once per action for every goal and opening read on it."""
-        cached = self._view_cache
-        if cached is not None and cached[0] == int(obs.step) and cached[1] is world:
-            return cached[2]
-        p = self.policy
-        camera = p.episode.camera
-        k = camera.intrinsics
-        sight = getattr(p, "sight", None)
-        view = UnknownView(world, cone_from_camera(k.width, k.fx, float(camera.max_depth_m), p.glance_settings.blind_m
-                                                   if hasattr(p, "glance_settings") else 0.0),
-                           resolved=sight.resolved(world) if sight is not None else None)
-        self._view_cache = (int(obs.step), world, view)
-        return view
-
     def _explore_entry(self, obs, world, cost, room, revisit=False):
         """Where a room is entered under ``explore``: ``((x, y), from_frontier)``.
 
@@ -2245,7 +2044,7 @@ class RoomSearchLoop:
         return (float(points[i, 0]), float(points[i, 1]))
 
     def _record(self, instance, dropped, options):
-        """Step 3's record, with the distance step 4 charges each node -- a staircase's includes the climb.
+        """Step 3's record, with the distance step 4 charges each node.
 
         Rooms withheld as finished or ruled out by type are recorded too,
         with ``entry="excluded"`` and the reason, so the HUD and the
@@ -2281,14 +2080,6 @@ class RoomSearchLoop:
         p = self.policy
         reasons = p.graph.last_reasoning.get("oracle", {}).get("reasons", {})
         why = reasons.get(pid, reasons.get(str(pid), ""))
-        stair = self._stairs.get(pid)
-        if stair is not None:
-            return {"kind": "stairs", "label": stair.node.label, "direction": stair.node.direction,
-                    "prob": float(p.graph.stair_probs.get(pid, 0.0)), "why": why,
-                    "destination_visited": stair.node.destination_visited, "destination": stair.node.destination,
-                    "arrived_by": stair.node.arrived_by, "leaf_m": round(stair.leaf_m, 2),
-                    "approach_m": round(stair.approach.distance_m, 2), "portal_id": stair.portal["id"],
-                    "distance_m": distance_m, "entry": "unreachable" if distance_m is None else "stairs"}
         opening = self._openings.get(pid)
         if opening is not None:
             o = opening.opening
@@ -2354,13 +2145,9 @@ class RoomSearchLoop:
         renumbered on the way keeps its turn (:meth:`_rebind_room`), and
         the ledger's finishing verdict does not end the walk either.
 
-        A STAIRCASE is handed to the building coordinator, which approaches
-        the foot of the flight and climbs; see :meth:`_transit_stairs`. An
-        OPENING is walked to its threshold; see :meth:`_transit_opening`.
+        An OPENING is walked to its threshold; see :meth:`_transit_opening`.
         """
         p = self.policy
-        if is_stair_node(state.room_id):
-            return self._transit_stairs(obs, world, state)
         if is_opening_node(state.room_id):
             return self._transit_opening(obs, world, state)
         room = p.graph.registry.rooms.get(state.room_id)
@@ -2777,61 +2564,6 @@ class RoomSearchLoop:
         self._entry = (tuple(float(v) for v in nearest.xy), True)
         self.stats["entry_reaimed"] += 1
         return self._entry[0]
-
-    # -- step 6 for a staircase: the building coordinator takes it from here ------
-    def _transit_stairs(self, obs, world, state):
-        """The order put a staircase first: commit it to the building coordinator and let it climb.
-
-        The coordinator plans the approach to the foot of the flight and,
-        on reaching it, starts the traversal -- at which point it calls
-        :meth:`stairs_taken` and this node's turn ends. Until then every
-        action is the coordinator's (``building.committed``), and the loop is
-        not ticked. A staircase the coordinator has since deferred (a failed
-        approach), or that the map no longer reaches, is released as
-        unreachable and the order re-solved without it.
-        """
-        p = self.policy
-        building = getattr(p, "building", None)
-        portal = building.portal_by_id(portal_id_of(state.room_id)) if building is not None else None
-        if portal is None or obs.step < portal.get("cooldown_until", 0):
-            self.stats["stairs_refused"] += 1
-            return None, {"route_failed": True}
-        entry = self._entry if self._entry is not None else (state.goal_xy, False)
-        if not building.commit(obs, portal, entry[0]):
-            self.stats["stairs_refused"] += 1
-            return None, {"route_failed": True}
-        command = building.plan(obs, world)
-        if command is not None:
-            return command, {}
-        self.stats["stairs_refused"] += 1
-        return None, {"route_failed": True}
-
-    def stairs_taken(self, obs, portal):
-        """The climb of a staircase the order chose has begun: the node's turn on this floor is over.
-
-        Called by the building coordinator the action the traversal starts.
-        The supervisor's turn ends ``traversed`` -- productive, not cooled --
-        and the floor's loop is left in SELECT with a reasoning round due, so
-        that when the aircraft comes back down the search here resumes from a
-        fresh estimate, in which the way back up is a node like any other.
-        """
-        p = self.policy
-        state = p.supervisor.finish(TRAVERSED, "stairs %d taken -- the search continues on the other storey"
-                                    % portal["id"], p._floor_time)
-        p._route = p._goal = None
-        p.route_memory.clear("stairs_taken")
-        self._entry = None
-        self._peek = None
-        self.room_id = None
-        self.next_room = None
-        self._needs_reason = True
-        self.stats["stairs_taken"] += 1
-        if state.completed is not None:
-            self.stats["rooms_released"] += 1
-            self.stats["loop_points"] += 1
-        self._log(obs, "stairs_taken", node=stair_node_id(portal["id"]), portal=portal["id"],
-                  direction="up" if portal["direction"] > 0 else "down",
-                  released=state.completed is not None)
 
     # -- step 6 for an opening: the walk to the threshold ---------------------------
     def _transit_opening(self, obs, world, state):
@@ -3416,7 +3148,7 @@ class RoomSearchLoop:
     # -- nothing to work in -------------------------------------------------
     def _fallback(self, obs, world, cost, reason="no room in force"):
         """No room in force: the policy's exploration fallback -- nearest floor-wide frontier,
-        the stairs, a retired frontier, a relocation -- never an idle hold while a move exists."""
+        a retired frontier, a relocation -- never an idle hold while a move exists."""
         return self.policy.fallback.plan(obs, world, cost, reason=reason)
 
     # -- helpers ------------------------------------------------------------
@@ -3471,9 +3203,8 @@ class RoomSearchLoop:
                 "committed_room": None if self._committed_room is None else int(self._committed_room[0]),
                 "entry_failures": [{"place": [round(v, 2) for v in place], "failures": count, "step": step}
                                    for place, count, step in self._entry_failures],
-                "stairs_offered": sorted(self._stairs), "openings_offered": sorted(self._openings),
+                "openings_offered": sorted(self._openings),
                 "openings_folded": sorted(self._folded_now),
                 "events": list(self.events), "estimate_events": list(self.estimate_events)}
-
 
 

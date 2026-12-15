@@ -38,6 +38,25 @@ constructing a detector, and staging prompts need no Torch or simulator.
   default; selective verification is explicit. No VLM-generated boxes or floor
   connections are invented. Raw per-frame evidence remains available separately.
 
+- **`DFineDetector` / `DFineConfig`** — closed-set COCO-80 D-FINE detector via
+  local Transformers safetensors. Maps ObjectNav COCO aliases (`couch`, `tv`,
+  `potted plant`, `table`, etc.) back to the caller's exact prompt strings and
+  skips inference when no active prompt is COCO-covered.
+- **`ClosedOpenDetector` / `ClosedOpenConfig`** — `closed_open` router (VLFM /
+  ASCENT pattern) sending COCO prompts exclusively to `DFineDetector` and
+  non-COCO prompts exclusively to the selected open-vocabulary backend
+  (`grounding_dino`, `llmdet`, or `yolo_world`).
+- **`AscentDetector`** — `ascent` loads `dfine_x_obj2coco.pth` and `groundingdino_swint_ogc.pth`
+  with ASCENT's pinned native D-FINE-X and Swin-T OGC code, not the standalone Transformers
+  loaders. Both original GitHub release hashes and source records are required. The open branch
+  runs on the complete fixed MP3D caption. Swin-T sees the native RGB dimensions
+  and returns exact token-decoded phrases, not the standalone Base detector's
+  category means. Episode scope filters results *after* main inference. For pictures only, the
+  exact phrase `photograph` maps to the caption label `framed photograph`; a local cue on a miss
+  can trigger one `picture`-only retry at the original score gate, vetoed on a competing box.
+  Mixed phrases are not semantic aliases. The served detector never loads a visual verifier.
+  See the [benchmark preset](../../../tasks/planning/objnav_benchmark_runtime/presets/README.md#source-and-parity).
+
 See the [service runbook and measured evidence](../../../tasks/mapping/scene_graph/serve/README.md)
 for optional dependencies, local checkpoint provisioning and calibration.
 The HTTP service defaults to the same X-v2 filename and fails if its local
@@ -45,8 +64,8 @@ checkpoint is missing; `--backend llmdet` requires explicit checkpoint/config.
 
 ## Registry
 
-`default_detection_registry().names()` lists `yolo_world`, `llmdet`,
-`grounding_dino`, `grounded_vlm` and `hybrid` (sorted).
+`default_detection_registry().names()` lists `ascent`, `closed_open`, `dfine`,
+`grounded_vlm`, `grounding_dino`, `hybrid`, `llmdet`, `pigeon` and `yolo_world` (sorted).
 `registry.create("yolo_world")` constructs the lazy X-v2 default;
 `registry.create("llmdet")` constructs the alternate backend.
 `default_detection_registry(llmdet_config=..., yolo_world_config=...)` injects

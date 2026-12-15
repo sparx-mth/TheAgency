@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from dataclasses import asdict, dataclass, field
 import json
+import os
 from pathlib import Path
 from typing import Optional
 
@@ -13,6 +14,9 @@ from sparx_agency.tasks.planning.objnav_benchmark.kinematics import KinematicTol
 from sparx_agency.tasks.planning.objnav_benchmark.logger import MetricsLogger
 from sparx_agency.tasks.planning.objnav_benchmark.results_io import strict_json
 from sparx_agency.tasks.planning.objnav_benchmark.runner import run_benchmark
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.durable_episode import finish_recording
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.standard_inputs import (
+    StandardInputAgent, uses_standard_inputs)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import (
     check_frozen_configuration, select_episodes, source_fingerprint,
 )
@@ -92,12 +96,18 @@ def run_evaluation(env, policy, label_mapper, *, output, config, settings=None,
         if expected_episode_ids is not None and ids != select_episodes(expected_episode_ids):
             raise ValueError("Selection differs from the required published episode identities")
         prepared = evaluation_configuration(config, ids, options, policy=policy)
+        durable = os.environ.get('OBJNAV_DURABLE_RECORDINGS') == '1'
+        if durable:
+            if not record or record_video or save_frames or not hasattr(env, 'evaluation_diagnostics'):
+                raise ValueError('durable recordings require a log-only evaluation with diagnostics')
+            prepared['checkpoint_protocol'] = 'artifacts-before-score/v1'
         if frozen_lock is not None:
             check_frozen_configuration(prepared, frozen_lock,
                                        expected_episode_ids=expected_episode_ids)
         converter = getattr(policy, "converter_params", ActionConverterParams())
         params = HeadlessAgentParams(converter=converter)
         output = Path(output).expanduser()
+        strict_inputs = uses_standard_inputs(prepared, policy, record=record)
         # MetricsLogger claims the output/resume lock before any video is written.
         with MetricsLogger(output, prepared, resume=resume, accept_changes=tuple(accept_changes)) as logger:
             if wrap_env is not None:
@@ -111,13 +121,16 @@ def run_evaluation(env, policy, label_mapper, *, output, config, settings=None,
                     write_live_page(output)
                 recorder = EpisodeRecorder(output, policy, fps=video_fps,
                                            writer_factory=writer_factory or VideoSink,
-                                           save_frames=save_frames, video=record_video)
+                                           save_frames=save_frames, video=record_video,
+                                           frontier_clusters=(prepared.get("recording") or {}).get("frontier_clusters", False))
                 probe = PolicyProbe(policy)
                 agent = RecordingAgent(agent_class(probe, label_mapper, params, name=policy.name),
                                        probe, recorder)
                 active_env = RecordingEnv(active_env, recorder)
             else:
                 agent = agent_class(policy, label_mapper, params, name=policy.name)
+                if strict_inputs:
+                    agent = StandardInputAgent(agent)
 
             def on_episode(index, total, row):
                 """The recorder's own hook, and the caller's, in that order.
@@ -127,13 +140,14 @@ def run_evaluation(env, policy, label_mapper, *, output, config, settings=None,
                 but it never displaces the recorder's, which finishes writing
                 the episode's artifacts.
                 """
-                if recorder is not None:
+                if recorder is not None and not durable:
                     recorder.complete(row)
                 if progress is not None:
                     progress(index, total, row)
 
             summary = run_benchmark(
                 active_env, agent, logger=logger, episode_ids=ids, progress=on_episode,
+                before_commit=(lambda row: finish_recording(recorder, env, row)) if durable else None,
                 require_stop_for_success=options.require_stop_for_success,
                 path_length_dimension=options.path_length_dimension,
                 path_length_epsilon_m=options.path_length_epsilon_m,
@@ -149,4 +163,3 @@ def run_evaluation(env, policy, label_mapper, *, output, config, settings=None,
                 recorder.close()
         finally:
             active_env.close()
-
