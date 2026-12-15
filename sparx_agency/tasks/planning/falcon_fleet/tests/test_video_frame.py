@@ -3,8 +3,8 @@ import math
 import numpy as np
 
 from sparx_agency.tasks.planning.falcon_fleet.video_frame import (
-    DRONE_COLORS_BGR, FRAME_H, HEADER_H, MAP_H, OCCUPIED_BGR, TILE_W, WIDTH, DroneView, MapFrame, MapPainter,
-    compose_frame)
+    DRONE_COLORS_BGR, FRAME_H, HEADER_H, OCCUPIED_BGR, TILE_H, TILE_W, WIDTH, DroneView, MapFrame, MapPainter,
+    compose_frame, compose_views_frame, views_frame_height)
 
 
 def room():
@@ -40,10 +40,23 @@ def test_the_wall_is_drawn_dark():
     assert tuple(painter.background()[py, px + 1]) == OCCUPIED_BGR
 
 
-def test_camera_tiles_are_placed_per_drone_and_missing_images_do_not_fail():
+def test_every_drone_gets_a_camera_row_and_missing_images_do_not_fail():
     red = np.zeros((360, 640, 3), np.uint8)
     red[:] = (0, 0, 255)
-    frame = compose_frame(None, [DroneView("d1", front=red), DroneView("d2")], 0.0, "")
-    tile_row = HEADER_H + MAP_H + 120
-    assert tuple(frame[tile_row, TILE_W // 2]) == (0, 0, 255)
-    assert tuple(frame[tile_row, 3 * TILE_W + TILE_W // 2]) != (0, 0, 255)
+    drones = [DroneView("d1"), DroneView("d2"), DroneView("d3", side=red)]
+    frame = compose_views_frame(drones, 0.0, "")
+    assert frame.shape == (views_frame_height(3), WIDTH, 3) and frame.shape[0] % 2 == 0
+    third_row = HEADER_H + 2 * TILE_H + TILE_H // 2
+    assert tuple(frame[third_row, TILE_W + TILE_W // 2]) == (0, 0, 255)
+    assert tuple(frame[third_row, TILE_W // 2]) != (0, 0, 255)
+
+
+def test_the_trail_and_the_planned_path_are_drawn_over_the_map():
+    drone = DroneView("d1", pose=(0.0, 0.0, math.pi / 2), trail=[(-4.0, -3.0), (-4.0, 3.0)],
+                      path=((3.0, 0.0), (3.0, 3.0)))
+    frame = compose_frame(room(), [drone], 0.0, "")
+    painter = MapPainter(room(), [drone])
+    tx, ty = painter.pixel(-4.0, 0.0)
+    px, py = painter.pixel(3.0, 1.5)
+    assert tuple(frame[HEADER_H + ty, tx]) != tuple(painter.background()[ty, tx])
+    assert tuple(frame[HEADER_H + py, px]) != tuple(painter.background()[py, px])

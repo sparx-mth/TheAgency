@@ -120,6 +120,7 @@ class FleetFalconStep:
         clearly closer to is left to it when relocating. flown: cells our centre has passed
         through, kept passable at FLOWN_COST however the map's margins have grown since."""
         claimed = tuple(claimed) + tuple(self.blocked_regions)
+        world = self._without_specks(world)
         map_cost = self.map_cost(world)
         cost = self.safe_cost(world, (pose.x, pose.y), avoid, map_cost, flown)
         if prefer_global:
@@ -202,6 +203,22 @@ class FleetFalconStep:
         last = path[-2] if len(path) > 1 else start
         yaw = math.atan2(goal[1] - last[1], goal[0] - last[0])
         return Target(goal, yaw, path or (goal,), None, "frontier")
+
+    def _without_specks(self, world: OccupancyGrid2D) -> OccupancyGrid2D:
+        """Unknown blobs under min_frontier_cells, walled in by known cells, planned as free. One in a
+        doorway sealed it as a wall and drew in-place views at it (run 20261215_161401, d2 for 5 min)."""
+        unknown = world.grid == world.values.unknown
+        labels, count = label(unknown, structure=np.ones((3, 3), bool))
+        if count == 0:
+            return world
+        sizes = np.bincount(labels.ravel())
+        speck = sizes < self.min_frontier_cells
+        speck[0] = False
+        if not speck.any():
+            return world
+        grid = np.array(world.grid, copy=True)
+        grid[speck[labels]] = world.values.free
+        return OccupancyGrid2D(grid, world.params, values=world.values)
 
     def _frontier_edges(self, world) -> np.ndarray:
         """Free cells touching unknown, in connected runs of at least min_frontier_cells."""

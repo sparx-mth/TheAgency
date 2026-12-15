@@ -11,8 +11,8 @@ import os
 
 import numpy as np
 import rclpy
-from geometry_msgs.msg import PointStamped, Twist
-from nav_msgs.msg import OccupancyGrid, Odometry
+from geometry_msgs.msg import PointStamped, PoseStamped, Twist
+from nav_msgs.msg import OccupancyGrid, Odometry, Path
 from rclpy.node import Node
 from rclpy.qos import qos_profile_sensor_data
 from sensor_msgs.msg import CameraInfo, Image
@@ -72,6 +72,7 @@ class FalconFleetNode(Node):
         self.fleet_pub = self.create_publisher(String, "/fleet/out/" + drone_id, 100)
         self.map_pub = self.create_publisher(OccupancyGrid, t.namespace + "/fleet_map", 1)
         self.target_pub = self.create_publisher(PointStamped, t.namespace + "/fleet_target", 1)
+        self.path_pub = self.create_publisher(Path, t.namespace + "/fleet_path", 1)
         self.create_timer(1.0 / CONTROL_HZ, self._tick)
 
     def _now(self) -> float:
@@ -159,7 +160,7 @@ class FalconFleetNode(Node):
                             grid=np.asarray(world.grid, dtype=np.int8))
 
     def _publish_map(self) -> None:
-        """The merged map and current target, for RViz and the video recorder."""
+        """The merged map, current target and its planned path, for RViz and the video recorder."""
         grid = OccupancyGrid()
         grid.header.stamp = self.get_clock().now().to_msg()
         conv.fill_occupancy_grid(grid, self.explorer.state.grid.merged())
@@ -170,6 +171,14 @@ class FalconFleetNode(Node):
             point.header = grid.header
             point.point.x, point.point.y = float(target.xy[0]), float(target.xy[1])
             self.target_pub.publish(point)
+        path = Path()
+        path.header = grid.header
+        for x, y in (() if target is None else target.path):
+            waypoint = PoseStamped()
+            waypoint.header = grid.header
+            waypoint.pose.position.x, waypoint.pose.position.y = float(x), float(y)
+            path.poses.append(waypoint)
+        self.path_pub.publish(path)
 
     def _record(self, now: float) -> None:
         e = self.explorer

@@ -4,7 +4,7 @@
 #
 #   run_fleet_sjtu.sh [--config FILE] [--sharing on|off] [--duration S] [--gui] [--skip-build] [--record]
 #
-# --record adds a side camera to each drone and writes fleet.mp4 into the run
+# --record adds a side camera to each drone and writes fleet.mp4 (map) and views.mp4 (cameras) into the run
 # directory. The extra camera costs render time, so recorded runs are not comparable.
 #
 # Needs: SJTU_PROJECT_DIR (see robots/SJTU/setup/env.sh), an X display, and the
@@ -131,7 +131,7 @@ if [[ "${RECORD}" -eq 1 ]]; then
   ros_run "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_recorder_node --ros-args \
     -r __node:=fleet_recorder -p "title:=sharing ${SHARING}" "${NODE_ARGS[@]}" > "${RUN_DIR}/recorder.log" 2>&1 &
   PIDS+=($!)
-  echo "[fleet] recording ${RUN_DIR}/fleet.mp4"
+  echo "[fleet] recording ${RUN_DIR}/fleet.mp4 and views.mp4"
 fi
 
 echo "[fleet] flying for ${DURATION_S}s (Ctrl-C ends early and still summarizes)"

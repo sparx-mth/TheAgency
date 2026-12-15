@@ -188,3 +188,17 @@ def test_thinning_an_open_straight_run_keeps_one_point_per_spacing():
     from sparx_agency.core.planning.exploration.fleet.falcon_step import _thin
     run = [(0, c) for c in range(25)]
     assert _thin(run, np.ones((3, 30)), spacing_cells=10) == [(0, 10), (0, 20), (0, 24)]
+
+
+def test_an_unknown_speck_in_a_doorway_does_not_seal_it():
+    """Run 20261215_161401: one unknown cell in a 0.9 m door closed the room d2 was in for 5 minutes."""
+    grid = np.zeros((60, 60), np.int8)
+    grid[29:31, :] = 100
+    grid[29:31, 26:35] = 0                       # a 0.9 m doorway in a wall across the room
+    grid[30, 30] = -1                            # the speck the camera never filled, mid-door
+    grid[59, :] = -1                             # the only frontier, beyond the door
+    world = OccupancyGrid2D(grid, OccupancyGrid2DParams(0.1, 0.0, 0.0, "world"), values=TERNARY)
+    step = FleetFalconStep(FalconParams(planning_deadline_s=5, cell_size_m=2.0, scope_radius_m=1.0),
+                           WeightedAStarParams(inflate_radius_m=0.2, inflate_floor_m=0.2), body_radius_m=0.26)
+    result = step.plan(world, AgentPose(3.0, 1.0, 0, 0), CAMERA, 1.6, [], [], 0, prefer_global=True)
+    assert result.status == "relocating" and result.target.xy[1] > 4.0

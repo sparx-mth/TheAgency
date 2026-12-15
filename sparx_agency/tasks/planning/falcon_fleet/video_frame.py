@@ -1,10 +1,10 @@
-"""One video frame: the fleet map with drones and targets on top, each drone's front and side views below.
+"""Video frames: the fleet map with each drone's trail, planned path and target; and, apart, every camera.
 
 Pure numpy + OpenCV, no ROS, so the layout is tested without a simulator.
 """
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import math
 from typing import List, Optional, Sequence, Tuple
 
@@ -13,9 +13,9 @@ import numpy as np
 
 WIDTH = 1280
 HEADER_H = 40
-MAP_H = 520
-TILE_W, TILE_H = 320, 240
-FRAME_H = HEADER_H + MAP_H + TILE_H
+MAP_H = 680
+FRAME_H = HEADER_H + MAP_H
+TILE_W, TILE_H = WIDTH // 2, 360   # one row per drone in the camera video: front, side
 
 UNKNOWN_BGR, FREE_BGR, OCCUPIED_BGR = (128, 128, 128), (245, 245, 245), (25, 25, 25)
 DRONE_COLORS_BGR = ((40, 90, 230), (210, 120, 30), (60, 170, 60), (170, 60, 170))
@@ -29,6 +29,8 @@ class DroneView:
     target: Optional[Tuple[float, float]] = None
     front: Optional[np.ndarray] = None                     # BGR
     side: Optional[np.ndarray] = None
+    trail: List[Tuple[float, float]] = field(default_factory=list)
+    path: Tuple[Tuple[float, float], ...] = ()             # planned waypoints to the target
 
 
 @dataclass(frozen=True)
@@ -84,17 +86,31 @@ class MapPainter:
         return canvas
 
 
+def views_frame_height(drone_count: int) -> int:
+    return HEADER_H + drone_count * TILE_H
+
+
 def compose_frame(map_frame: Optional[MapFrame], drones: List[DroneView], t_s: float, title: str) -> np.ndarray:
     frame = np.zeros((FRAME_H, WIDTH, 3), np.uint8)
+    _header(frame, title, t_s)
+    frame[HEADER_H:] = _map_panel(map_frame, drones)
+    return frame
+
+
+def compose_views_frame(drones: List[DroneView], t_s: float, title: str) -> np.ndarray:
+    frame = np.zeros((views_frame_height(len(drones)), WIDTH, 3), np.uint8)
+    _header(frame, title, t_s)
+    for index, drone in enumerate(drones):
+        colour = DRONE_COLORS_BGR[index % len(DRONE_COLORS_BGR)]
+        y0 = HEADER_H + index * TILE_H
+        for slot, (image, label) in enumerate(((drone.front, "front"), (drone.side, "side"))):
+            frame[y0:y0 + TILE_H, slot * TILE_W:(slot + 1) * TILE_W] = _tile(image, "%s %s" % (drone.name, label), colour)
+    return frame
+
+
+def _header(frame: np.ndarray, title: str, t_s: float) -> None:
     cv2.putText(frame, "%s   t = %5.1f s" % (title, t_s), (12, 28), cv2.FONT_HERSHEY_SIMPLEX, 0.8,
                 (255, 255, 255), 2, cv2.LINE_AA)
-    frame[HEADER_H:HEADER_H + MAP_H] = _map_panel(map_frame, drones)
-    for index, drone in enumerate(drones[:2]):
-        colour = DRONE_COLORS_BGR[index % len(DRONE_COLORS_BGR)]
-        for slot, (image, label) in enumerate(((drone.front, "front"), (drone.side, "side"))):
-            x0 = (2 * index + slot) * TILE_W
-            frame[HEADER_H + MAP_H:, x0:x0 + TILE_W] = _tile(image, "%s %s" % (drone.name, label), colour)
-    return frame
 
 
 def _map_panel(map_frame: Optional[MapFrame], drones: List[DroneView]) -> np.ndarray:
@@ -107,6 +123,12 @@ def _map_panel(map_frame: Optional[MapFrame], drones: List[DroneView]) -> np.nda
     panel = painter.background()
     for index, drone in enumerate(drones):
         colour = DRONE_COLORS_BGR[index % len(DRONE_COLORS_BGR)]
+        if len(drone.trail) > 1:
+            trail = np.array([painter.pixel(x, y) for x, y in drone.trail], np.int32)
+            cv2.polylines(panel, [trail], False, _faded(colour), 2, cv2.LINE_AA)
+        if drone.pose is not None and drone.path:
+            route = np.array([painter.pixel(*drone.pose[:2])] + [painter.pixel(x, y) for x, y in drone.path], np.int32)
+            cv2.polylines(panel, [route], False, colour, 1, cv2.LINE_AA)
         if drone.target is not None:
             tx, ty = painter.pixel(*drone.target)
             cv2.drawMarker(panel, (tx, ty), colour, cv2.MARKER_TILTED_CROSS, 18, 3)
@@ -119,6 +141,11 @@ def _map_panel(map_frame: Optional[MapFrame], drones: List[DroneView]) -> np.nda
             cv2.putText(panel, drone.name, (px + 10, py - 10), cv2.FONT_HERSHEY_SIMPLEX, 0.6, colour, 2,
                         cv2.LINE_AA)
     return panel
+
+
+def _faded(colour) -> Tuple[int, int, int]:
+    """Halfway to white: the trail sits under the live path and marker without hiding them."""
+    return tuple(int((c + 255) / 2) for c in colour)
 
 
 def _tile(image: Optional[np.ndarray], label: str, colour) -> np.ndarray:
