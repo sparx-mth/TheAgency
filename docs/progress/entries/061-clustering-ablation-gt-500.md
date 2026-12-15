@@ -1,8 +1,8 @@
 # 061 - Ground-truth 500-episode frontier clustering ablation
 
 **Branch:** `exp/clustering-ablation-gt-500`
-**Status:** in-progress
-**Roadmap item:** [GT clustering ablation](../ROADMAP.md#now)
+**Status:** done
+**Roadmap item:** [GT clustering ablation](../ROADMAP.md#done)
 
 ## Goal
 Run baseline and all seven frontier clustering blocks with ground-truth perception
@@ -21,12 +21,12 @@ simulator perception while retaining the same frontier VLM and episode selection
 - [x] Verify actual GT worker metadata, matching shared configuration, and saved real episodes.
 - [x] Test and attach GT-aware persistent monitoring and checkpoint recovery.
 - [x] Finish calibration and verify sustained parallel-worker progress.
-- [ ] Complete 500 unique real episodes for each of the eight variants.
-- [ ] Validate and reproduce the final report from the complete checkpoints.
-- [ ] Archive the outcome and update the changelog/roadmap.
+- [x] Complete 500 unique real episodes for each of the eight variants.
+- [x] Validate and reproduce the final report from the complete checkpoints.
+- [x] Archive the outcome and update the changelog/roadmap.
 
 ## Open questions
-- Full campaign duration remains to be measured; calibration selected four workers.
+- None for execution. Candidate gains remain statistically inconclusive on this 500-episode sample.
 
 ## Notes
 - 2026-12-13: Started the existing shell launcher with `--perception ground-truth`,
@@ -66,7 +66,29 @@ simulator perception while retaining the same frontier VLM and episode selection
   episode/configuration locks. All seven candidates remain queued after baseline.
   The tracked detector artifacts have no modifications; the GT final report does
   not yet exist.
+- 2026-12-14 18:15 UTC: The supervisor recorded `complete_verified` with all
+  4,000 episodes saved, no episode-level agent errors, and a generated final
+  report. The campaign finished approximately 28.5 hours after launch.
+- 2026-12-15: Independently verified exactly 500 unique real records for every
+  variant against the detector campaign's unchanged manifest. All shared locks
+  differ from the detector run only in perception. All 265 worker manifests
+  confirm GT detections, semantic inputs, instance masks, and `publishable: false`.
+  Recomputed statistics and Markdown exactly match the saved artifacts. No worker
+  processes remain active, and the original detector artifacts are unchanged.
 
 ## Result
-Pending. This is a real GT run, not a dry run; completion and a final report are
-not claimed until all 4,000 records have been verified.
+Completed the real 8 × 500 MP3D GT campaign, not a dry run. The
+[final report](../../../runs/clustering_ablation_7blocks_gt/FINAL_COMPARISON_REPORT.md),
+machine-readable statistics, all eight episode checkpoints/configuration locks,
+locked manifest, launch configuration, runtime calibration, and verified
+completion status are archived in Git. Worker/service logs and local supervision
+scripts remain local run artifacts.
+
+GT baseline SR/SPL: 54.00% / 24.21%. `cognav_cc` has the highest SR (55.80%),
+while `opening_visit` has the highest SPL (24.57%). No candidate improvement over
+baseline is statistically significant at α=0.05; keep the baseline default.
+These are ideal-perception results, not publishable standard-input detector
+scores. Zero episode-level agent errors does not imply zero handled VLM-output
+failures; the existing fallback policy was not changed.
+
+See the 2026-12-15 completion entry in [CHANGELOG.md](../../../CHANGELOG.md).

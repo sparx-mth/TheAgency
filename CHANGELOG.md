@@ -5,6 +5,9 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+### Added (2026-12-15, completed GT frontier clustering benchmark)
+- Archived the [real GT MP3D clustering comparison](runs/clustering_ablation_7blocks_gt/FINAL_COMPARISON_REPORT.md): all eight variants completed the same 500 episodes as the detector campaign (4,000 total), with verified GT provenance and zero episode-level agent errors. Checkpoints reproduce the saved report exactly; GT baseline SR/SPL is 54.00% / 24.21%, with highest SR 55.80% (`cognav_cc`) and highest SPL 24.57% (`opening_visit`), but no statistically significant candidate improvement. These are ideal-perception, not standard-input detector results. [Completed entry 061](docs/progress/entries/061-clustering-ablation-gt-500.md).
+
 ### Added (2026-12-13, completed frontier clustering benchmark)
 - Archived the [real MP3D clustering comparison](runs/clustering_ablation_7blocks/FINAL_COMPARISON_REPORT.md): baseline and all seven candidates completed the same 500 episodes (4,000 total), with no episode-level agent errors and verified manifest/configuration locks. Episode checkpoints reproduce the saved report exactly; `opening_view` reached 25.00% SR versus baseline 22.40%, but no candidate improvement was statistically significant. [Completed entry 060](docs/progress/entries/060-clustering-ablation-500.md).
 
