@@ -9,6 +9,7 @@
 #
 # Needs: SJTU_PROJECT_DIR (see robots/SJTU/setup/env.sh), an X display, and the
 # fleet venv ($FLEET_PYTHON, default ~/venvs/falcon_fleet/bin/python; see README).
+# Without ROS 2 Humble on the host, the ROS nodes run in a container of $SJTU_IMAGE.
 # Runs land in $FLEET_RUN_ROOT (default ~/falcon_fleet_runs), outside the repo.
 
 set -euo pipefail
@@ -44,7 +45,6 @@ FLEET_PYTHON="${FLEET_PYTHON:-${HOME}/venvs/falcon_fleet/bin/python}"
 export SJTU_IMAGE
 # shellcheck source=../../../robots/SJTU/setup/env.sh
 source "${SJTU_SETUP}/env.sh" || exit 1
-set +u; source /opt/ros/humble/setup.bash; set -u
 export RMW_IMPLEMENTATION=rmw_fastrtps_cpp
 # Shared memory between the root container and this user sees topics but no data; UDP carries both.
 export FASTRTPS_DEFAULT_PROFILES_FILE="${SJTU_SETUP}/fastdds_udp_only.xml"
@@ -61,14 +61,42 @@ RUN_DIR="${FLEET_RUN_ROOT:-${HOME}/falcon_fleet_runs}/$(date +%Y%m%d_%H%M%S)_sha
 mkdir -p "${RUN_DIR}"
 cp "${CONFIG}" "${RUN_DIR}/config.yaml"
 CONTAINER="fleet_sjtu_${WORLD}"
+NODES_CONTAINER="fleet_nodes_${WORLD}"
 echo "[fleet] world ${WORLD}  drones ${DRONES[*]}  sharing ${SHARING}  ${DURATION_S}s  -> ${RUN_DIR}"
+
+# A host without ROS 2 Humble runs the ROS side in the sim's own image, so both ends share one distro.
+if [[ -f /opt/ros/humble/setup.bash ]]; then
+  NODES_IN_CONTAINER=0
+  set +u; source /opt/ros/humble/setup.bash; set -u
+  ros_run() { "$@"; }
+else
+  NODES_IN_CONTAINER=1
+  echo "[fleet] no ROS 2 Humble on this host; ROS nodes run in ${NODES_CONTAINER} (${SJTU_IMAGE})"
+  fleet_venv="$(cd "$(dirname "${FLEET_PYTHON}")/.." && pwd)"
+  config_dir="$(cd "$(dirname "${CONFIG}")" && pwd)"
+  docker rm -f "${NODES_CONTAINER}" >/dev/null 2>&1 || true
+  docker run -d --rm --name "${NODES_CONTAINER}" --net=host --user "$(id -u):$(id -g)" \
+    -e HOME=/tmp -e ROS_LOG_DIR="${RUN_DIR}/ros_log" -e ROS_DOMAIN_ID -e RMW_IMPLEMENTATION \
+    -e FASTRTPS_DEFAULT_PROFILES_FILE -e FASTDDS_DEFAULT_PROFILES_FILE -e PYTHONPATH \
+    -v "${REPO_ROOT}:${REPO_ROOT}:ro" -v "${fleet_venv}:${fleet_venv}:ro" -v "${config_dir}:${config_dir}:ro" \
+    -v "${RUN_DIR}:${RUN_DIR}" --entrypoint sleep "${SJTU_IMAGE}" infinity >/dev/null
+  ros_run() {
+    docker exec -w "${REPO_ROOT}" "${NODES_CONTAINER}" bash -c \
+      'source /opt/ros/humble/setup.bash && exec "$@"' ros_run "$@"
+  }
+fi
 
 PIDS=()
 cleanup() {
   echo "[fleet] stopping"
+  if [[ "${NODES_IN_CONTAINER}" -eq 1 ]]; then
+    # docker exec does not forward signals, and the nodes save their maps on SIGINT.
+    docker exec "${NODES_CONTAINER}" pkill -INT -f sparx_agency.tasks.planning.falcon_fleet 2>/dev/null || true
+  fi
   for pid in "${PIDS[@]}"; do kill -INT "${pid}" 2>/dev/null || true; done
   sleep 2
   docker stop "${CONTAINER}" >/dev/null 2>&1 || true
+  [[ "${NODES_IN_CONTAINER}" -eq 1 ]] && docker stop "${NODES_CONTAINER}" >/dev/null 2>&1 || true
   "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.metrics "${RUN_DIR}" | tee "${RUN_DIR}/summary.json"
 }
 trap cleanup EXIT
@@ -79,7 +107,7 @@ PIDS+=($!)
 
 echo "[fleet] waiting for every drone's odometry (a first build can take minutes; see sim.log)"
 for _ in $(seq 1 600); do
-  topics="$(ros2 topic list 2>/dev/null || true)"
+  topics="$(ros_run ros2 topic list 2>/dev/null || true)"
   missing=0
   for d in "${DRONES[@]}"; do grep -qx "/${d}/odom" <<< "${topics}" || missing=1; done
   [[ "${missing}" -eq 0 ]] && break
@@ -89,18 +117,18 @@ done
 [[ "${missing}" -eq 0 ]] || { echo "[fleet] drones never appeared; see ${RUN_DIR}/sim.log" >&2; exit 1; }
 
 NODE_ARGS=(-p "config:=${CONFIG}" -p "run_dir:=${RUN_DIR}" -p use_sim_time:=true)
-"${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_radio_node --ros-args \
+ros_run "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_radio_node --ros-args \
   -r __node:=fleet_radio "${NODE_ARGS[@]}" > "${RUN_DIR}/radio.log" 2>&1 &
 PIDS+=($!)
 for d in "${DRONES[@]}"; do
-  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.falcon_fleet_node --ros-args \
+  ros_run "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.falcon_fleet_node --ros-args \
     -r "__node:=falcon_fleet_${d}" -p "drone_id:=${d}" -p "sharing:=${SHARING_PARAM}" "${NODE_ARGS[@]}" \
     > "${RUN_DIR}/${d}.log" 2>&1 &
   PIDS+=($!)
 done
 
 if [[ "${RECORD}" -eq 1 ]]; then
-  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_recorder_node --ros-args \
+  ros_run "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_recorder_node --ros-args \
     -r __node:=fleet_recorder -p "title:=sharing ${SHARING}" "${NODE_ARGS[@]}" > "${RUN_DIR}/recorder.log" 2>&1 &
   PIDS+=($!)
   echo "[fleet] recording ${RUN_DIR}/fleet.mp4"

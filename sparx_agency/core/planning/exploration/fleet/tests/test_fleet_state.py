@@ -81,3 +81,22 @@ def test_capabilities_reject_impossible_values():
         Capabilities("E1", "evo", math.pi, 5.0, 1.2, 1.0, 0.25)
     with pytest.raises(ValueError, match="platform"):
         Capabilities("E1", "", 1.0, 5.0, 1.2, 1.0, 0.25)
+
+
+def wide_fleet():
+    grid = SharedGrid((60, 60), OccupancyGrid2DParams(0.1, 0.0, 0.0))
+    return FleetState("R1", grid, ClaimBoard("R1"), DetectionBoard(merge_radius_m=1.0))
+
+
+def test_our_flown_path_is_one_connected_line_of_cells():
+    state = wide_fleet()
+    for i in range(11):
+        state.mark_flown(1.05 + 0.4 * i, 1.05)   # 0.4 m steps, four cells apart
+    assert state.flown[10, 10:51].all() and state.flown.sum() == 41
+
+
+def test_a_jump_in_our_pose_is_not_drawn_as_flight():
+    state = wide_fleet()
+    state.mark_flown(1.05, 1.05)
+    state.mark_flown(4.05, 1.05)
+    assert state.flown.sum() == 2

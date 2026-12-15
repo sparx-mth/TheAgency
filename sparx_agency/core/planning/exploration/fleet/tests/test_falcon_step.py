@@ -98,6 +98,32 @@ def test_a_peer_right_beside_the_drone_does_not_trap_it():
     assert result.target is not None, result.status
 
 
+def wide_corridor(west_open):
+    """A 12 m x 3 m corridor open to unknown space at the east end, and at the west end if asked."""
+    grid = np.full((60, 160), UNKNOWN, np.int8)
+    grid[13:47, 10:130] = OCCUPIED
+    grid[15:45, 12:128] = FREE
+    grid[15:45, 128:130] = FREE
+    if west_open:
+        grid[15:45, 10:12] = FREE
+    return world_of(grid)
+
+
+def test_a_frontier_a_peer_is_clearly_closer_to_is_left_to_it():
+    """Run 20261215_113413: both drones relocated across each other's mapped ground at once."""
+    world = wide_corridor(west_open=True)
+    alone = stepper().plan(world, AgentPose(5.0, 3.0, 0, 0), CAMERA, 1.6, [], [], 0)
+    assert alone.status == "relocating" and alone.target.xy[0] < 3.0
+    with_peer = stepper().plan(world, AgentPose(5.0, 3.0, 0, 0), CAMERA, 1.6, [], [], 0, avoid=[(2.0, 2.1)])
+    assert with_peer.status == "relocating" and with_peer.target.xy[0] > 12.0
+
+
+def test_a_drone_still_relocates_when_a_peer_is_closer_to_every_frontier():
+    world = wide_corridor(west_open=False)
+    result = stepper().plan(world, AgentPose(2.0, 3.6, 0, 0), CAMERA, 1.6, [], [], 0, avoid=[(11.5, 2.1)])
+    assert result.status == "relocating" and result.target.xy[0] > 12.0
+
+
 def test_a_rejected_global_target_is_not_offered_again():
     step = stepper()
     world = corridor()
@@ -105,3 +131,60 @@ def test_a_rejected_global_target_is_not_offered_again():
     step.retire(first.target, rejected=True)
     second = step.plan(world, AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 1)
     assert second.target is None or math.dist(second.target.xy, first.target.xy) >= 0.3
+
+
+def room_with_a_sealed_way_in():
+    """A 4 m room whose 0.3 m gap to the open map is narrower than the margins allow."""
+    grid = np.full((80, 120), UNKNOWN, np.int8)
+    grid[10:50, 10:50] = OCCUPIED
+    grid[12:48, 12:48] = FREE
+    grid[10:50, 50:110] = FREE            # the open map beyond the room's east wall
+    grid[10:50, 108:110] = UNKNOWN
+    grid[29:32, 48:50] = FREE             # the gap: 0.3 m, under the 0.4 m the margins need
+    return world_of(grid)
+
+
+def test_our_own_flown_line_through_a_sealed_gap_is_a_way_out():
+    """Run 20261215_123710: furniture mapped after entry sealed the gap the drone had come in by."""
+    world = room_with_a_sealed_way_in()
+    inside = AgentPose(3.0, 3.05, 0, 0)
+    assert stepper().plan(world, inside, CAMERA, 1.6, [], [], 0, prefer_global=True).status == "exhausted"
+    flown = np.zeros(world.grid.shape, bool)
+    flown[30, 30:70] = True               # the line our centre flew in by, through the gap
+    result = stepper().plan(world, inside, CAMERA, 1.6, [], [], 0, prefer_global=True, flown=flown)
+    assert result.status == "relocating" and result.target.xy[0] > 5.0
+
+
+def test_a_flown_line_is_not_preferred_over_an_open_way():
+    world = corridor()
+    flown = np.zeros(world.grid.shape, bool)
+    flown[15, 12:128] = True              # hugging the south wall, inside the standoff
+    result = stepper().plan(world, AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 0, flown=flown)
+    assert result.status == "relocating"
+    assert all(abs(y - 2.0) < 0.25 for _, y in result.target.path[1:-1])
+
+
+def test_a_blocked_region_on_the_only_frontier_leaves_nothing_to_do():
+    step = stepper()
+    step.block_region((12.85, 2.0), 1.5)
+    result = step.plan(corridor(), AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 0)
+    assert result.status == "exhausted" and result.target is None
+
+
+def test_thinning_keeps_the_turn_where_a_straight_leg_would_clip_a_door_jamb():
+    """Run 20261215_145409: 1 m spacing joined both sides of a door by a leg 0.15 m off the jamb."""
+    from skimage.draw import line
+    from sparx_agency.core.planning.exploration.fleet.falcon_step import _thin
+    cost = np.ones((10, 10))
+    cost[0:5, 4] = np.inf                                            # the jamb, rows 0-4
+    over_the_jamb_and_back = [(3, 2), (4, 2), (5, 3), (6, 4), (5, 5), (4, 6), (3, 6)]
+    kept = _thin(over_the_jamb_and_back, cost, spacing_cells=10)
+    assert kept[-1] == (3, 6) and len(kept) > 1
+    legs = zip([(3, 2)] + kept, kept)
+    assert all(np.isfinite(cost[line(*a, *b)]).all() for a, b in legs)
+
+
+def test_thinning_an_open_straight_run_keeps_one_point_per_spacing():
+    from sparx_agency.core.planning.exploration.fleet.falcon_step import _thin
+    run = [(0, c) for c in range(25)]
+    assert _thin(run, np.ones((3, 30)), spacing_cells=10) == [(0, 10), (0, 20), (0, 24)]

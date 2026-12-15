@@ -155,3 +155,27 @@ def test_sharing_maps_the_same_building_for_less_flying(shared_run, solo_run):
     solo_travel = sum(solo_run[1]["travel"].values())
     assert union_known(shared_run[0]) >= 0.95 * union_known(solo_run[0])
     assert shared_travel < 0.8 * solo_travel, (shared_travel, solo_travel)
+
+
+def test_a_fresh_detour_around_a_wall_is_followed_from_its_start():
+    """Run 20261215_134047: re-anchoring by straight-line distance kept only the leg behind the wall."""
+    from sparx_agency.core.planning.exploration.fleet.falcon_step import StepResult, Target
+    brain = explorer("d1", sharing=False)
+    detour = ((2.0, 4.0), (2.0, 5.0), (0.5, 5.0), (0.5, 3.0), (0.5, 1.0))   # north, west, back south
+    brain.step.plan = lambda *args, **kwargs: StepResult("planned", Target((0.5, 1.0), 0.0, detour))
+    brain._plan(BodyPose(1.2, 2.5, 1.2, 0.0), now_s=0.0)   # 0.7 m from the last leg, through the wall
+    assert brain.follower.active_path == list(detour)
+
+
+def test_repeated_pushes_into_one_spot_block_the_way_ahead():
+    walls = sim2d.two_room_building()
+    brain = explorer("d1", sharing=False)
+    body = BodyPose(STARTS["d1"].x, STARTS["d1"].y, 1.2, 0.0)
+    brain.on_depth(sim2d.render_depth(walls, body), body, sim2d.INTRINSICS, 0.1, sim2d.MAX_DEPTH)
+    brain._push_heading = 0.0
+    for push in range(3):
+        brain.stuck_log.append({"x": body.x, "y": body.y})
+        brain._block_repeated_push(body)
+        assert len(brain.step.blocked_regions) == (1 if push == 2 else 0)
+    (cx, cy), radius = brain.step.blocked_regions[0]
+    assert (cx, cy) == pytest.approx((body.x + radius, body.y))

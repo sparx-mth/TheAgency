@@ -5,6 +5,7 @@ import math
 from typing import Dict, Set
 
 import numpy as np
+from skimage.draw import line
 
 from sparx_agency.core.planning.environment import OccupancyGrid2D
 
@@ -16,6 +17,8 @@ from sparx_agency.core.planning.exploration.fleet.messages import (
 
 # Inside a drone's own body (SJTU half width 0.26 m): anywhere a drone has flown, no wall can be.
 TRAIL_RADIUS_M = 0.3
+# Longer jumps between our own 10 Hz poses are resets or gaps, not flight.
+MAX_FLOWN_STEP_M = 1.0
 
 
 class FleetState:
@@ -32,6 +35,8 @@ class FleetState:
         self.statuses: Dict[str, Status] = {}
         self.regions_done: Dict[str, Set[str]] = {}
         self.trail = np.zeros(grid.shape, bool)   # cells some drone's body has swept
+        self.flown = np.zeros(grid.shape, bool)   # cells our own centre has passed through
+        self._last_flown = None
 
     def mark_trail(self, x: float, y: float) -> None:
         p = self.grid.params
@@ -43,6 +48,20 @@ class FleetState:
             return
         yy, xx = np.ogrid[y0:y1, x0:x1]
         self.trail[y0:y1, x0:x1] |= (xx + 0.5 - cx) ** 2 + (yy + 0.5 - cy) ** 2 <= r ** 2
+
+    def mark_flown(self, x: float, y: float) -> None:
+        """Our centre's path as a connected line of cells: a corridor this body has proven it fits."""
+        p = self.grid.params
+        cell = (int((y - p.origin_y) / p.resolution), int((x - p.origin_x) / p.resolution))
+        rows, cols = self.flown.shape
+        if not (0 <= cell[0] < rows and 0 <= cell[1] < cols):
+            self._last_flown = None
+            return
+        last = self._last_flown
+        if last is not None and math.hypot(cell[0] - last[0], cell[1] - last[1]) * p.resolution <= MAX_FLOWN_STEP_M:
+            self.flown[line(last[0], last[1], cell[0], cell[1])] = True
+        self.flown[cell] = True
+        self._last_flown = cell
 
     def erase_trail(self, grid: np.ndarray) -> None:
         """In place: occupied cells on any drone's trail are drones seen by a camera, not walls."""

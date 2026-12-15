@@ -2,7 +2,8 @@
 
 Local: a bounded FALCON transaction in a disc around the drone, with peers'
 claims and failures excluded. Global: when the disc holds nothing useful, the
-nearest reachable frontier anywhere on the merged map that no peer has claimed.
+nearest reachable frontier anywhere on the merged map that no peer has claimed
+and no peer is clearly closer to.
 """
 from __future__ import annotations
 
@@ -13,6 +14,7 @@ from typing import List, Optional, Sequence, Tuple
 
 import numpy as np
 from scipy.ndimage import binary_dilation, label
+from skimage.draw import line
 from skimage.graph import MCP_Geometric
 
 from sparx_agency.core.planning.environment import OccupancyGrid2D
@@ -25,7 +27,11 @@ from sparx_agency.core.planning.planners.astar.params import WeightedAStarParams
 
 Point = Tuple[float, float]
 ESCAPE_COST = 50.0   # per cell, against ~1 in the open: leave the standoff by the shortest way
+# Run 20261215_123710: mapping a room's furniture after entry sealed the gap the drone came in by.
+FLOWN_COST = ESCAPE_COST   # our own flown line inside the standoff: a last-resort way out, not a shortcut
 PEER_CLEARANCE_M = 0.8   # two 0.26 m half widths plus room for both to be off their paths
+# Run 20261215_113413: both drones relocated across each other's mapped ground at once.
+PEER_YIELD_RATIO = 0.75  # a frontier is the peer's when its path there is under 3/4 of ours
 LOCAL_DEAD_ENDS = ("frontiers_exhausted", "no_useful_reachable_frontiers", "guidance_unreachable",
                    "local_order_unreachable", "viewpoints_unreachable")
 
@@ -67,11 +73,24 @@ class FleetFalconStep:
         self.min_relocation_m = min_relocation_m
         # Unknown slivers a ray happens to miss beside a wall are not worth a flight.
         self.min_frontier_cells = min_frontier_cells
+        self.blocked_regions: List[Tuple[Point, float]] = []
 
-    def safe_cost(self, world: OccupancyGrid2D, start: Point, avoid: Sequence[Point] = ()) -> np.ndarray:
+    def block_region(self, xy: Point, radius_m: float) -> None:
+        """No target, local or global, inside this disc again: the drone kept pushing into it."""
+        self.blocked_regions.append((xy, radius_m))
+
+    def map_cost(self, world: OccupancyGrid2D) -> np.ndarray:
+        """Cost of flying each cell for any drone of this body: no peer disks, no own-cell exceptions."""
         fields = build_cost_fields(world, self.cost_params)
         cost = assemble_cost_grid(fields, self.cost_params, self.cost_params.inflate_floor_m)[0].copy()
         cost[fields.soft_clearance <= self.body_radius_m] = np.inf
+        return cost
+
+    def safe_cost(self, world: OccupancyGrid2D, start: Point, avoid: Sequence[Point] = (),
+                  map_cost: Optional[np.ndarray] = None, flown: Optional[np.ndarray] = None) -> np.ndarray:
+        cost = (self.map_cost(world) if map_cost is None else map_cost).copy()
+        if flown is not None:
+            cost[flown & np.isinf(cost) & (world.grid == world.values.free)] = FLOWN_COST
         yy, xx = np.ogrid[:world.grid.shape[0], :world.grid.shape[1]]
         for px, py in avoid:   # peers move: a disk at their current pose, never baked into the map
             cx, cy = world.world_to_grid(px, py)
@@ -94,16 +113,22 @@ class FleetFalconStep:
 
     def plan(self, world: OccupancyGrid2D, pose: AgentPose, camera: CameraSpec, band_top_m: float,
              claimed: Sequence[Tuple[Point, float]], peer_rejected: Sequence[Tuple[Point, float]],
-             step: int, prefer_global: bool = False, avoid: Sequence[Point] = ()) -> StepResult:
+             step: int, prefer_global: bool = False, avoid: Sequence[Point] = (),
+             flown: Optional[np.ndarray] = None) -> StepResult:
         """prefer_global skips the local disc: the caller's way out of a run of in-place viewpoints.
-        avoid: peers' current positions, kept PEER_CLEARANCE_M clear."""
-        cost = self.safe_cost(world, (pose.x, pose.y), avoid)
+        avoid: peers' current positions, kept PEER_CLEARANCE_M clear; a frontier a peer is
+        clearly closer to is left to it when relocating. flown: cells our centre has passed
+        through, kept passable at FLOWN_COST however the map's margins have grown since."""
+        claimed = tuple(claimed) + tuple(self.blocked_regions)
+        map_cost = self.map_cost(world)
+        cost = self.safe_cost(world, (pose.x, pose.y), avoid, map_cost, flown)
         if prefer_global:
             local = StepResult("in_place_limit", None, {})
         else:
             local = self._local(world, cost, pose, camera, band_top_m, claimed, peer_rejected, step)
         if local.status != "planned" and (prefer_global or local.status in LOCAL_DEAD_ENDS):
-            far = self._nearest_frontier(world, cost, (pose.x, pose.y), claimed, peer_rejected)
+            far = self._nearest_frontier(world, cost, (pose.x, pose.y), claimed, peer_rejected,
+                                         self._peer_distances(world, map_cost, avoid))
             if far is not None:
                 return StepResult("relocating", far, local.diagnostics)
             return StepResult("exhausted", None, local.diagnostics)
@@ -131,7 +156,23 @@ class FleetFalconStep:
         xy = world.grid_to_world(*view.cell)
         return StepResult("planned", Target(xy, view.yaw, path or (xy,), view, "falcon"), result.diagnostics)
 
-    def _nearest_frontier(self, world, cost, start, claimed, peer_rejected) -> Optional[Target]:
+    def _peer_distances(self, world, map_cost, peers: Sequence[Point]) -> Optional[np.ndarray]:
+        """Per cell, the shortest path cost from the nearest peer; None without peers."""
+        starts = []
+        for px, py in peers:
+            gx, gy = world.world_to_grid(px, py)
+            if world.in_bounds(gx, gy):
+                starts.append((gy, gx))
+        if not starts:
+            return None
+        cost = map_cost.copy()
+        for gy, gx in starts:
+            cost[gy, gx] = 1.0   # a peer pressed into a wall's standoff still reaches out from it
+        distances, _ = MCP_Geometric(np.where(np.isfinite(cost), cost, -1.0), fully_connected=True).find_costs(starts)
+        return np.where(np.isfinite(distances) & (distances >= 0), distances, np.inf)
+
+    def _nearest_frontier(self, world, cost, start, claimed, peer_rejected,
+                          peer_distances: Optional[np.ndarray] = None) -> Optional[Target]:
         edges = self._frontier_edges(world)
         # The safe cost keeps the body off unknown space, so the goal is the nearest
         # safe free cell within a body radius of a frontier, not the frontier cell.
@@ -149,9 +190,14 @@ class FleetFalconStep:
         reachable = frontier & far_enough & np.isfinite(distances) & (distances >= 0)
         if not reachable.any():
             return None
+        if peer_distances is not None:
+            ours = reachable & ~(peer_distances < PEER_YIELD_RATIO * distances)
+            if ours.any():   # with every frontier nearer a peer, still fly to one rather than hover idle
+                reachable = ours
         gy_goal, gx_goal = np.unravel_index(np.argmin(np.where(reachable, distances, np.inf)), distances.shape)
-        cells = mcp.traceback((int(gy_goal), int(gx_goal)))
-        path = _thin(tuple(world.grid_to_world(c[1], c[0]) for c in cells[1:]), spacing_m=1.0)
+        cells = [tuple(c) for c in mcp.traceback((int(gy_goal), int(gx_goal)))]
+        kept = _thin(cells, cost, spacing_cells=1.0 / world.resolution)
+        path = tuple(world.grid_to_world(c[1], c[0]) for c in kept)
         goal = world.grid_to_world(int(gx_goal), int(gy_goal))
         last = path[-2] if len(path) > 1 else start
         yaw = math.atan2(goal[1] - last[1], goal[0] - last[0])
@@ -180,14 +226,22 @@ class FleetFalconStep:
         return mask
 
 
-def _thin(points: Tuple[Point, ...], spacing_m: float) -> Tuple[Point, ...]:
-    """Keep a point every `spacing_m` along a cell-by-cell path, always the last."""
-    if not points:
-        return points
-    kept: List[Point] = [points[0]]
-    for point in points[1:-1]:
-        if math.dist(point, kept[-1]) >= spacing_m:
-            kept.append(point)
-    if points[-1] != kept[-1]:
-        kept.append(points[-1])
-    return tuple(kept)
+def _thin(cells: List[Tuple[int, int]], cost: np.ndarray, spacing_cells: float) -> List[Tuple[int, int]]:
+    """Cells to fly between, start excluded: one every `spacing_cells`, and sooner where the straight
+    leg would enter a wall's standoff the cell-by-cell path stays out of (run 20261215_145409)."""
+    if len(cells) < 2:
+        return cells[1:]
+    kept, anchor = [], 0
+    for i in range(1, len(cells) - 1):
+        too_far = math.dist(cells[anchor], cells[i + 1]) > spacing_cells
+        if too_far or not _leg_as_safe(cells, cost, anchor, i + 1):
+            kept.append(cells[i])
+            anchor = i
+    kept.append(cells[-1])
+    return kept
+
+
+def _leg_as_safe(cells: List[Tuple[int, int]], cost: np.ndarray, start: int, end: int) -> bool:
+    leg = cost[line(*cells[start], *cells[end])]
+    path = cost[tuple(np.array(cells[start:end + 1]).T)]
+    return bool(np.isfinite(leg).all()) and (leg.max() < ESCAPE_COST or leg.max() <= path.max())

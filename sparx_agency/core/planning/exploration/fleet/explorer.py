@@ -48,6 +48,11 @@ class ExplorerSettings:
     stuck_window_s: float = 8.0
     stuck_min_progress_m: float = 0.2
     blocked_ahead_m: float = 0.5
+    # This many stuck events within repeat_stuck_radius_m: stop aiming that way at all,
+    # not one rejected viewpoint at a time.
+    repeat_stuck_count: int = 3
+    repeat_stuck_radius_m: float = 0.5
+    blocked_region_radius_m: float = 1.0   # centred this far along the push, so it reaches 2 m ahead
     backoff_speed_mps: float = 0.2
     backoff_s: float = 2.0
     sharing: bool = True
@@ -119,6 +124,7 @@ class FleetExplorer:
     def tick(self, body: BodyPose, now_s: float, dt: float) -> Tuple[VelocityCommand, List[str]]:
         self._now = now_s
         self.state.mark_trail(body.x, body.y)
+        self.state.mark_flown(body.x, body.y)
         self._share(body, now_s)
         vz = self._hold_altitude(body.z)
         if self._camera is None or abs(body.z - self.settings.flight_altitude_m) > self.settings.altitude_tolerance_m:
@@ -149,7 +155,7 @@ class FleetExplorer:
         prefer_global = self._in_place >= self.settings.max_in_place_targets
         result = self.step.plan(self.state.planning_grid(), pose, self._camera, self.own_map.settings.band_top_m,
                                 claims.claimed(now_s), claims.peer_rejected(now_s), self._plans, prefer_global,
-                                avoid=self._peer_positions(now_s))
+                                avoid=self._peer_positions(now_s), flown=self.state.flown)
         if result.target is None:
             waiting = result.status == "exhausted" and claims.peer_intents(now_s)
             self._set_mode("waiting" if waiting else result.status, now_s)
@@ -157,7 +163,9 @@ class FleetExplorer:
         in_place = math.dist((body.x, body.y), result.target.xy) <= self.settings.arrival_m
         self._in_place = self._in_place + 1 if in_place else 0
         self.target, self._target_since = result.target, now_s
-        self.follower.set_path([Pose2D(x, y) for x, y in result.target.path], Pose2D(body.x, body.y, body.yaw))
+        # A fresh plan starts at the drone. Re-anchoring by straight-line distance cut detours around
+        # walls down to the leg behind the wall (run 20261215_134047: d1 pushed into one for 5 min).
+        self.follower.set_path([Pose2D(x, y) for x, y in result.target.path], None)
         self.intent = Intent(self.id, now_s, result.target.xy[0], result.target.xy[1], result.target.yaw,
                              tuple(result.target.path))
         self._send(self.intent)
@@ -171,6 +179,7 @@ class FleetExplorer:
             self.stuck_events += 1
             self.stuck_log.append(self._stuck_record(body, target, now_s))
             self.own_map.mark_blocked(body, self._push_heading, self.settings.blocked_ahead_m)
+            self._block_repeated_push(body)
             # Replanning while pressed against the block finds every way out through it.
             self._backoff_until = now_s + self.settings.backoff_s
             self.step.retire(target, rejected=True)
@@ -186,6 +195,14 @@ class FleetExplorer:
             self.step.retire(target, rejected=False)
             return True
         return False
+
+    def _block_repeated_push(self, body: BodyPose) -> None:
+        nearby = sum(math.dist((body.x, body.y), (r["x"], r["y"])) <= self.settings.repeat_stuck_radius_m
+                     for r in self.stuck_log)
+        if nearby >= self.settings.repeat_stuck_count:
+            reach = self.settings.blocked_region_radius_m
+            centre = (body.x + reach * math.cos(self._push_heading), body.y + reach * math.sin(self._push_heading))
+            self.step.block_region(centre, reach)
 
     def _stuck_record(self, body: BodyPose, target: Target, now_s: float) -> dict:
         """Where it stuck and what its map showed ahead, to tell an unseen side from a missed obstacle."""
