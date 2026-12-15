@@ -48,6 +48,8 @@ class FrontierSearch:
         self.inventory = None
         self.inventory_step = -1
         self.gaps = {}  # this extraction only; the geometric fallback may still try these last
+        self.cluster_counts = []
+        self.clustering_ms = []
 
     @property
     def current(self):
@@ -80,9 +82,15 @@ class FrontierSearch:
             return  # a frozen/other floor is not evidence that an edge disappeared
         if on_floor:
             p = self.policy
+            started = time.perf_counter()
             self.inventory = accessible_frontiers(
                 world, p.navigation_cost(world), None, (obs.pose.x, obs.pose.y), obs.pose.yaw,
-                p.sweep.settings.ranking, preferred_cost=p.preferred_cost(world), frontier_world=p.sight.overlay(world))
+                p.sweep.settings.ranking, preferred_cost=p.preferred_cost(world), frontier_world=p.sight.overlay(world),
+                partition=p.settings.frontier_lifecycle.partition)
+            elapsed_ms = (time.perf_counter() - started) * 1000.0
+            self.clustering_ms.append(elapsed_ms)
+            self.cluster_counts.append(len(self.inventory.clusters))
+            p.telemetry.latencies["frontier_clustering"].append(elapsed_ms)
             if p.frontier_gaps is not None:
                 self.gaps = p.frontier_gaps.probe(world, self.inventory.goals, p.sight)
         # Keep the complete inventory for fallback. Refuse gaps before they can
@@ -334,6 +342,12 @@ class FrontierSearch:
 
     def diagnostics(self):
         """No pixels in the recording: the exact input frames are named in the ledger."""
+        refreshes = len(self.cluster_counts)
         return {"calls": self.calls, "counts": self.ledger.counts(), "current": self.current,
                 "transit_challenges": dict(self.challenge_stats),
+                "cluster_refreshes": refreshes,
+                "cluster_count_mean": (sum(self.cluster_counts) / refreshes) if refreshes else 0.0,
+                "cluster_count_max": max(self.cluster_counts) if refreshes else 0,
+                "clustering_ms_mean": (sum(self.clustering_ms) / refreshes) if refreshes else 0.0,
+                "clustering_ms_total": float(sum(self.clustering_ms)),
                 "nodes": {i: dict(asdict(r), probability=self.scores.get(i)) for i, r in self.ledger.nodes.items()}}

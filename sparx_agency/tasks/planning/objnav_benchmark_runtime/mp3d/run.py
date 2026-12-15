@@ -19,6 +19,7 @@ import os
 from pathlib import Path
 import subprocess
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
     DEFAULT_DETECTOR_BACKEND, PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR, add_detector_options)
@@ -76,6 +77,8 @@ def parser():
     p.add_argument("--agent", choices=AGENT_CHOICES, default="rpt", help=AGENT_HELP)
     p.add_argument("--policy-config", type=Path,
                    help="JSON object of RPTSettings overrides (visual RPT service default: presets/ascent.json)")
+    p.add_argument("--clustering-block", choices=PARTITIONS, default=None,
+                   help="Frontier clustering block for --agent rpt (omitted: use policy config or baseline)")
     p.add_argument("--explorer", choices=("frontier", "falcon"), default=None,
                    help="rpt uses frontier; rpt_room_llm supports frontier or falcon; falcon-yolo uses falcon")
     # Resolve the preset after parsing so explicit detector and policy choices take precedence.

@@ -192,9 +192,14 @@ class AnchoredRegistry:
 
         out = []
         for owner, members in buckets.items():
-            groups = merge_near_seed(sorted(members, key=cluster_order), self.settings.merge_m,
-                                     xy=lambda c: world.grid_to_world(*c.cell))
-            groups = [g for g in groups if sum(c.size for c in g) >= self.settings.min_cells]
+            ordered = sorted(members, key=cluster_order)
+            if self.lifecycle.partition == 'baseline':
+                merged = merge_near_seed(ordered, self.settings.merge_m, xy=lambda c: world.grid_to_world(*c.cell))
+                groups = [g for g in merged if sum(c.size for c in g) >= self.settings.min_cells]
+            else:
+                # The paper has already defined membership and its noise floor.
+                # Share identity/discovery, not the baseline's second spatial partition.
+                groups = [[c] for c in ordered]
             if owner is not None:
                 t = floor.tracks[owner]
                 anchor_xy = t.birth.anchor_xy

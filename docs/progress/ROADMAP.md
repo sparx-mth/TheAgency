@@ -40,8 +40,13 @@ entry under `entries/` when work actually starts on it.
 
 ## Later / ideas
 - Long-tail migration of remaining DA3-consumer scripts/launch files to the model registry (explicitly deprioritized for now)
+- Visual ObjectNav: compare the eight frontier partitions (baseline, four published, three local) on paired starts, the reference `opening_visit` against the baseline first (not part of [058](entries/058-zson-frontier-partitions.md) or [059](entries/059-local-frontier-partitions.md)).
 
 ## Done
+- [x] Run baseline and all seven frontier clustering blocks with GT perception on the same locked 500 MP3D episodes as the detector campaign → [entry 061](entries/061-clustering-ablation-gt-500.md)
+- [x] Complete the locked 500-episode MP3D benchmark for baseline and all seven frontier clustering blocks, with checkpoint recovery and a verified final comparison → [entry 060](entries/060-clustering-ablation-500.md)
+- [x] Design local frontier partitions for the visual question, measure them on recorded maps and routes, and make them selectable beside the published ones → [entry 059](entries/059-local-frontier-partitions.md)
+- [x] Audit HM3D/MP3D frontier assignment and port reproducible paper kernels without changing the visual baseline → [entry 058](entries/058-zson-frontier-partitions.md)
 - [x] Audit PIGEON and ASCENT on MP3D; smoke both, preflight the frozen 50 starts, leave the office campaign unrun → [entry 056](entries/056-mp3d-preset-audit.md)
 - [x] Add an independently selectable ASCENT detector and closing to the MP3D comparison; validate one start only → [entry 055](entries/055-mp3d-ascent-closing.md)
 - [x] Full stable ZSON validation: four VLMs on MP3D and HM3D, all 16,780 episode scores verified → [entry 054](entries/054-zson-weekend-validation.md)

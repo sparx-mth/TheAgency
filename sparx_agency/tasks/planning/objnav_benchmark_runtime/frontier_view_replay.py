@@ -177,22 +177,55 @@ def grid_world(grid, maps: MapAtStep) -> OccupancyGrid2D:
                            values=VALUES)
 
 
-def inventory_at(maps: MapAtStep, planner: WeightedAStarPlanner2D, step: int, floor_id: int, pose: AgentPose):
-    """``(world, settled, inventory)`` of one recorded action: the frontier inventory rebuilt on the map of that action.
+@dataclass(frozen=True)
+class PlanningInputs:
+    """What the frontier inventory of one recorded action is built on, whichever rule partitions it.
 
-    As the policy builds it (``SceneGraph.refresh_accessibility``): reachable
-    at the planner's floor standoff, distances at the preferred standoff
-    where that reaches, the frontier read with the settled unknown closed.
+    Attributes:
+        world: The occupancy grid of the action.
+        settled: ``(H, W)`` bool, the unknown the search has settled.
+        labels: The room partition of the action.
+        overlay: ``world`` with the settled unknown written occupied: the
+            grid the frontier is read from (``SightLedger.overlay``).
+        cost: The planner's cost array at the floor standoff.
+        preferred: The cost array at the preferred standoff.
     """
+
+    world: OccupancyGrid2D
+    settled: object
+    labels: object
+    overlay: OccupancyGrid2D
+    cost: object
+    preferred: object
+
+
+def planning_inputs_at(maps: MapAtStep, planner: WeightedAStarPlanner2D, step: int, floor_id: int) -> PlanningInputs:
+    """The map of one recorded action and the cost grids the policy reads on it (``SceneGraph.refresh_accessibility``)."""
     grid, settled, labels = maps.at(step, floor_id)
     world = grid_world(grid, maps)
     overlay = grid.copy()
     overlay[settled & (grid == VALUES.unknown)] = VALUES.occupied
     params = planner.params
     cost = assemble_cost_grid(planner.fields_for(world), params, params.inflate_floor_m)[0]
-    inventory = accessible_frontiers(world, cost, labels, (pose.x, pose.y), pose.yaw, None,
-                                     preferred_cost=planner.cost_for(world)[0], frontier_world=grid_world(overlay, maps))
-    return world, settled, inventory
+    return PlanningInputs(world, settled, labels, grid_world(overlay, maps), cost, planner.cost_for(world)[0])
+
+
+def inventory_of(inputs: PlanningInputs, pose: AgentPose, *, partition='baseline') -> FrontierInventory:
+    """The frontier inventory the policy builds on ``inputs`` from ``pose``, under one partition."""
+    return accessible_frontiers(inputs.world, inputs.cost, inputs.labels, (pose.x, pose.y), pose.yaw, None,
+                                preferred_cost=inputs.preferred, frontier_world=inputs.overlay, partition=partition)
+
+
+def inventory_at(maps: MapAtStep, planner: WeightedAStarPlanner2D, step: int, floor_id: int, pose: AgentPose,
+                 *, partition='baseline'):
+    """``(world, settled, inventory)`` of one recorded action: the frontier inventory rebuilt on the map of that action.
+
+    As the policy builds it (``SceneGraph.refresh_accessibility``): reachable
+    at the planner's floor standoff, distances at the preferred standoff
+    where that reaches, the frontier read with the settled unknown closed.
+    """
+    inputs = planning_inputs_at(maps, planner, step, floor_id)
+    return inputs.world, inputs.settled, inventory_of(inputs, pose, partition=partition)
 
 
 def same_as_recorded(row: Dict, step: int, inventory: FrontierInventory) -> Optional[bool]:
@@ -266,7 +299,7 @@ def replay(directory, frames_root=None, camera=None, view_settings: Optional[Vie
     for row in rows:
         step, pose = int(row["step"]), pose_of(row)
         floor_id = int((row.get("method") or {}).get("floor_id", 0) or 0)
-        world, settled, inventory = inventory_at(maps, planner, step, floor_id, pose)
+        world, settled, inventory = inventory_at(maps, planner, step, floor_id, pose, partition=lifecycle.partition)
         if anchored:
             method = row.get('method') or {}
             search = method.get('search') or {}

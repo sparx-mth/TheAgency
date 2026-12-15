@@ -344,7 +344,11 @@ def lean_episode_info(info: Dict[str, Any]) -> Dict[str, Any]:
             lean[key] = _prune(policy[key])
     if "frontier_search" in policy:
         frontiers = policy["frontier_search"]
-        lean["frontier_search"] = {key: frontiers[key] for key in ("calls", "counts", "current")}
+        lean["frontier_search"] = {key: frontiers[key] for key in ("calls", "counts", "current") if key in frontiers}
+        for key in ("cluster_refreshes", "cluster_count_mean", "cluster_count_max",
+                    "clustering_ms_mean", "clustering_ms_total"):
+            if key in frontiers:
+                lean["frontier_search"][key] = frontiers[key]
     loop = policy.get("room_search_loop")
     if isinstance(loop, dict):
         lean["room_search_loop"] = {"stats": loop.get("stats"), "second_pass": loop.get("second_pass"),

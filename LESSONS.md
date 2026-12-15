@@ -19,6 +19,45 @@ Format per entry:
 
 **Symptom:** ASCENT reported a near-range stall immediately after turning, and a high VLM score sometimes survived a change of object. **Cause:** the stall compared two observations, not the action between them; the score belonged to a scene and the geometry to a floor. **Fix:** retain the emitted forward action, selected instance and measured point, and verify that instance's crop in context. Keep the independent verified ≤0.60 m STOP after a turn. **Don't** treat an out-of-zone STOP as proof of a class error, or infer net validation gains from recovery on a cohort selected to contain no original detector successes.
 
+## 2026-12-10 — Calibration needs the same selection identity as normal worker chunks
+
+**Symptom:** a regression test that interrupts calibration after one or five
+durable episodes exposes reuse of the previous batch's frozen selection on resume.
+**Root cause:** the ablation runner selects the next five unfinished episodes but
+used the constant `workers/calibration_5ep` directory. The worker's evaluator
+freezes `selected_episode_ids`, and `MetricsLogger` requires matching configuration
+on `--resume`. **Fix:** include the scene and episode-selection hash in the
+calibration directory/tag, as normal worker chunks already do. Keep the aggregate
+checkpoint, and never waive the frozen selection check or delete completed rows
+to make a different batch fit an old directory.
+
+## 2026-12-10 — A lightweight ablation launcher still imports package initializers
+
+**Symptom:** the fresh clustering ablation environment passed its NumPy/SciPy/OpenCV
+check but crashed before startup on `No module named 'yaml'`. After PyYAML was
+installed, clean-environment isolation tests also exposed missing NetworkX,
+scikit-image, and Requests. Tests in the existing project environment initially
+loaded a ROS pytest plugin and failed on its unrelated `lark` dependency.
+
+**Root cause:** importing `exploration.frontier_partitions` initializes
+`exploration.region_map`; running the baseline/isolation path initializes the
+topology package, including watershed and the HTTP client. Clearing `ROS_*` and
+`AMENT_*` alone leaves ROS packages visible through inherited `PYTHONPATH`.
+
+**Fix:** provision and import-check the complete CPU dependency set, replace
+`PYTHONPATH` with the checkout before provisioning, and run tests in the isolated
+environment (`PYTEST_DISABLE_PLUGIN_AUTOLOAD=1` avoids unrelated installed plugins).
+The 33 isolation checks plus two launcher regressions pass there. Do not patch
+core algorithms or install ROS dependencies to repair a ROS-free benchmark launch.
+
+## 2026-12-08 — A measure of "two clusters about the same place" that counted every cut as a duplicate
+
+**Symptom:** the first survey of the local frontier partitions called 57 % of the clusters of the rule that is now `opening_view` redundant against 23 % of the baseline's nodes, the opposite of what joining flanks was for. **Cause:** "what a cluster is about" was the unknown grown a metre behind its cells *every way*. That reaches a metre along the wall as well as through it, so two neighbours cut from one straight boundary shared a metre at each end, and the share grew as clusters shrank: the measure followed the cluster's size, not what it looked at. **Fix:** read it along each cell's facing, one ray a cell and no spread (`frontier_partition_measures.looked_into`); neighbours along a wall then share nothing and the two flanks of a shadow share everything. Measured that way the baseline is at 7 % and that rule at 10 %. Check a new measure first on a case whose answer is known -- a straight wall cut in two must read zero -- before reading a table of it. Don't take a proxy that moves with cluster size alone as evidence about a rule that changes cluster size. And note what the corrected number says: on these maps redundancy was never the large problem it looked like on one of them.
+
+## 2026-12-08 — The same contour pixels can produce different frontier memberships
+
+**Symptom:** VLFM conformance failed on a self-touching boundary even though both implementations produced 45 clusters. **Cause:** rotating a `CHAIN_APPROX_NONE` walk by one is not always equivalent to expanding the upstream `CHAIN_APPROX_SIMPLE` walk from its first vertex; the splitter treats the cyclic seam and short runs specially. **Fix:** expand SIMPLE edges in source order, then assign duplicate visits to one owner. Compare *sets of members per group*, not pictures, centroids or counts. The small regression fixture and [source checker](docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md#verification-not-a-navigation-comparison) exercise both.
+
 ## 2026-12-08 — Matching a caption does not match the boxes
 
 **Symptom:** ASCENT passed the full-caption and chair STOP tests while its open-set branch used a different detector. **Cause:** HF Base scored query/category means on resized images; the authors' Swin-T OGC decodes one phrase per proposal on the native RGB frame. A chair tests the closed branch. **Fix:** pin both weight digests, check the actual decoder and resolution, and smoke a mixed table as well as a chair. Inspect the raw terminal detections separately from `target_visible`: in PIGEON that flag describes a fused sighting, not every box the detector returned.

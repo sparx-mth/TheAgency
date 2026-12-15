@@ -160,7 +160,7 @@ class FrontierInventory:
 
 
 def accessible_frontiers(world, cost, room_labels, origin_xy, yaw, params=None, preferred_cost=None,
-                         frontier_world=None):
+                         frontier_world=None, *, partition='baseline'):
     """Build the inventory without confusing a planning horizon with reachability.
 
     Uses the planner's clearance-qualified passable graph. A goal snapped across
@@ -185,6 +185,8 @@ def accessible_frontiers(world, cost, room_labels, origin_xy, yaw, params=None, 
             enclosed pockets) written OCCUPIED, so no boundary toward them
             is a goal. Reachability, distances and line of sight stay on
             ``world``: the planner never sees the overlay.
+        partition: Which rule groups the existing frontier pixels. It has no
+            access to the target, VLM, simulator or ranking scores.
     """
     params = replace(params or FrontierRankingParams(),
                      max_geodesic_m=max(1.0, world.grid.size * world.resolution * math.sqrt(2.0)))
@@ -213,7 +215,8 @@ def accessible_frontiers(world, cost, room_labels, origin_xy, yaw, params=None, 
                                       params, distances)
     if frontier_world is not None and frontier_world.grid.shape != world.grid.shape:
         raise ValueError("frontier_world %s is not shaped like world %s" % (frontier_world.grid.shape, world.grid.shape))
-    clusters = frontier_clusters(world if frontier_world is None else frontier_world, source_component, ids)
+    clusters = frontier_clusters(world if frontier_world is None else frontier_world, source_component, ids,
+                                 partition=partition)
     blocked = world.grid != world.values.free
     goals, by_room, kept = [], {}, {}
     for cluster in clusters:

@@ -5,6 +5,7 @@ All notable changes to this project are logged here. Format loosely follows
 future-you, not for a commit log.
 
 ## [Unreleased]
+
 ### Fixed (MP3D loss-cohort reporting)
 - Live ASCENT progress tolerates the empty journal that precedes `run.json`, but never counts a score without validated metadata. The isolated 698-run workflow compares the corrected arm to both the original losses and the exact matched weights-only snapshot.
 
@@ -16,6 +17,24 @@ future-you, not for a commit log.
 
 ### Changed (2026-12-09, ASCENT checkpoint provenance)
 - Both MP3D ASCENT presets now load the original GitHub D-FINE-X and GroundingDINO Swin-T OGC `.pth` releases through ASCENT's pinned model code and reject converted or unverified checkpoints. [Sources and SHA-256s](sparx_agency/tasks/mapping/scene_graph/serve/README.md#ascents-mp3d-detector-pair).
+
+### Added (2026-12-15, completed GT frontier clustering benchmark)
+- Archived the [real GT MP3D clustering comparison](runs/clustering_ablation_7blocks_gt/FINAL_COMPARISON_REPORT.md): all eight variants completed the same 500 episodes as the detector campaign (4,000 total), with verified GT provenance and zero episode-level agent errors. Checkpoints reproduce the saved report exactly; GT baseline SR/SPL is 54.00% / 24.21%, with highest SR 55.80% (`cognav_cc`) and highest SPL 24.57% (`opening_visit`), but no statistically significant candidate improvement. These are ideal-perception, not standard-input detector results. [Completed entry 061](docs/progress/entries/061-clustering-ablation-gt-500.md).
+
+### Added (2026-12-13, completed frontier clustering benchmark)
+- Archived the [real MP3D clustering comparison](runs/clustering_ablation_7blocks/FINAL_COMPARISON_REPORT.md): baseline and all seven candidates completed the same 500 episodes (4,000 total), with no episode-level agent errors and verified manifest/configuration locks. Episode checkpoints reproduce the saved report exactly; `opening_view` reached 25.00% SR versus baseline 22.40%, but no candidate improvement was statistically significant. [Completed entry 060](docs/progress/entries/060-clustering-ablation-500.md).
+
+### Fixed (2026-12-10, clustering benchmark launch)
+- The clustering ablation launcher provisions and checks its complete CPU import dependencies, including PyYAML and the topology stack, so a fresh isolated environment can run the benchmark and isolation tests.
+- The launcher replaces inherited ROS `PYTHONPATH` entries before provisioning or execution; regression tests cover missing dependencies, reused environments, and ROS isolation. [Run tracking](docs/progress/entries/060-clustering-ablation-500.md).
+- Calibration batches use scene/episode-specific directories, preventing resumed runs from reusing frozen metadata for a different five-episode selection; tests cover both partial and fully saved calibration batches.
+
+### Added (2026-12-08, locally designed frontier partitions)
+- Three rules designed for the question a frontier cluster is asked with, selectable like the published ones (`frontier_lifecycle.partition`): `opening_visit` joins boundary a body cannot pass between and cuts what is wider than a visit (5 m) into the fewest even parts; `opening_view` changes only the frame (a view, 3 m); `body_visit` only adds a join across unknown. The baseline remains the default and is unchanged. [What they are, what was measured and what was not](docs/papers/local-frontier-partitions-20261208/SUMMARY.md) · [selector and checks](docs/papers/local-frontier-partitions-20261208/INTEGRATION.md).
+- `frontier_partition_survey` measures any set of partitions on the same recorded maps and routes, offline: questions per decision, the share of the frontier asked about, reach, span, redundancy, kernel cost, and node ids and model calls along the route. `check_local_frontier_partitions` pins the local rules' membership, to be run under the worker's interpreter.
+
+### Added (2026-12-08, ObjectNav frontier assignment)
+- HM3D and MP3D visual RPT runs and replays can use the VLFM contour, CogNav component, ApexNav PCA or STRIVE density rule on the same frontier pixels. The baseline remains the default. [Research findings](docs/papers/zson-frontier-partitions-20261208/SUMMARY.md) · [selector and fidelity checks](docs/papers/zson-frontier-partitions-20261208/INTEGRATION.md).
 
 ### Fixed (2026-12-08, MP3D paper-preset audit)
 - ASCENT now uses Swin-T OGC at native RGB resolution with the released phrase decoder, initializes new floors before fusion and prunes current as well as previous provisional sightings.
