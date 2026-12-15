@@ -221,6 +221,8 @@ class EpisodeRecorder:
 				"command": asdict(command) if command is not None else None}
 			if self.frontier_clusters:
 				row["frontier_geometry"] = frontier_cluster_geometry(self.policy)
+			if getattr(self, 'action_trace', None) is not None:
+				row['audit'] = self.action_trace
 			if self.panels is not None:
 				self.panels.capture(self.policy, observation)
 				row["display_floor_panels"] = self.panels.metadata()
@@ -355,7 +357,13 @@ class RecordingAgent(ObjNavAgent):
 		self.agent.reset(episode)
 
 	def act(self, observation):
-		decision = self.agent.act(observation)
+		if os.environ.get('MP3D_ACTION_TRACE') == '1':
+			from .inference_trace import trace_action
+			with trace_action(self.recorder.policy) as trace:
+				decision = self.agent.act(observation)
+			self.recorder.action_trace = trace
+		else:
+			decision = self.agent.act(observation)
 		self.recorder.decision(observation, decision, self.probe.command)
 		return decision
 

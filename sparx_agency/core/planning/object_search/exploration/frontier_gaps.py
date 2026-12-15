@@ -120,6 +120,7 @@ class FrontierGaps:
 
     def __init__(self, target):
         self.scale_m = required_depth_m(target)
+        self.audit = None  # An optional action-local sink, never consulted for navigation.
         self.stats = dict(probed=0, gaps=0, macro_gaps=0, cells_settled=0, no_heading=0)
 
     def probe(self, world, goals, sight):
@@ -127,11 +128,21 @@ class FrontierGaps:
         gaps, cells = {}, set()
         for goal in goals:
             result = probe_gap(world, goal.cell)
+            prune = result is not None and result.is_gap(self.scale_m)
+            if self.audit is not None:
+                entry = dict(cell=list(map(int, goal.cell)), threshold_m=float(self.scale_m),
+                             prune=bool(prune), reason='no_heading_or_unknown')
+                if result is not None:
+                    entry.update(depth_m=float(result.depth_m), width_m=float(result.width_m),
+                                 deep_rays=int(result.deep_rays), reason='deep_ray' if result.deep_rays
+                                 else 'shallow' if result.depth_m < self.scale_m
+                                 else 'narrow' if result.width_m < self.scale_m else 'sufficient_space')
+                self.audit.append(entry)
             if result is None:
                 self.stats['no_heading'] += 1
                 continue
             self.stats['probed'] += 1
-            if result.is_gap(self.scale_m):
+            if prune:
                 self.stats['gaps'] += 1
                 self.stats['macro_gaps'] += int(not result.is_gap(DEPTH_M))
                 gaps[goal.cell] = result

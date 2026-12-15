@@ -9,6 +9,7 @@ Requires the office objnav-habitat, native ASCENT, MobileSAM and Ollama installs
 from __future__ import annotations
 
 import argparse
+import hashlib
 import csv
 import fcntl
 import io
@@ -30,9 +31,12 @@ if __name__ == '__main__' and HAB.is_file() and not HAB.samefile(sys.executable)
 sys.path.insert(0, str(REPO))
 
 import numpy as np
+from pruning_integrity import recover, release_lock, require_control, verify_trace
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import micro_frontier_ab as ab
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import compact, digest, read, require, save
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.shard_plan import plan_shards
+from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_diagnostics import recording
 
 rt = ab.rt
 MP3D = REPO/rt.MP3D
@@ -44,8 +48,8 @@ COUNT = 2195
 CHUNK = 20
 PORTS = (18293, 18296)
 VISION = rt.MODELS/'native-vision'
-DETECT_PY = Path.home()/'.venvs/objnav-detector/bin/python'
 ASCENT_PY = VISION/'env-ascent/bin/python'
+DETECT_PY = ASCENT_PY  # Native MobileSAM and its timm dependency; separate CUDA process.
 DETECT_MIB = 5120
 
 
@@ -75,7 +79,13 @@ def prepare():
             '--segmenter-url',f'http://127.0.0.1:{PORTS[1]}','--policy-config',str(ROOT/f'{arm}.json'),
             '--clustering-block',BLOCK,'--agent','rpt','--perception','service','--seed','17'])
         require(args.clustering_block == BLOCK and args.perception == 'service', 'Invalid service flags')
+    a, b = [read(ROOT/f'{arm}.json') for arm in ARMS]
+    require(a['frontier_lifecycle'].pop(ab.FLAG) is False and b['frontier_lifecycle'].pop(ab.FLAG) is True and a == b,
+            'Invalid treatment isolation')
     plan = dict(targets=targets, scenes=dict(counts), source=ab.source_fingerprint(REPO/'sparx_agency'),
+                release=release_lock(ds,ids), vlm_manifest=rt.manifest_sha256(MODEL),
+                revision=subprocess.check_output(['git','rev-parse','HEAD'], cwd=REPO, text=True).strip(),
+                mask_sha256=hashlib.sha256((rt.MODELS/'mobile_sam.pt').read_bytes()).hexdigest(),
                 model=MODEL, clustering=BLOCK, preset=preset, seed=17, chunk=CHUNK, split='val')
     lock_value(ROOT/'experiment.json', plan)
     print(f'Validated {COUNT} paired starts, {len(counts)} scenes, {len(plan_shards(counts, CHUNK))} shards/arm.', flush=True)
@@ -92,7 +102,8 @@ def environment():
                DETECTOR_HOST='127.0.0.1', DETECTOR_PORT=str(PORTS[0]), SEGMENTER_PORT=str(PORTS[1]),
                DFINE_MODEL=str(VISION/'dfine_x_obj2coco.pth'), OPEN_MODEL=str(VISION/'groundingdino_swint_ogc.pth'),
                DFINE_CONF='0.80', DETECTOR_CONF='0.40', OPEN_BACKEND='grounding_dino',
-               SAM_WEIGHTS=str(rt.MODELS/'mobile_sam.pt'), SEGMENTER_DEVICE='cpu', SEGMENTER_THREADS='4',
+               SAM_WEIGHTS=str(rt.MODELS/'mobile_sam.pt'), SEGMENTER_DEVICE='cuda:0', SEGMENTER_THREADS='4',
+               MP3D_ACTION_TRACE='1', MP3D_NATIVE_MOBILE_SAM=str(VISION/'mobile-sam'),
                DETECT_PY=str(DETECT_PY), ASCENT_PY=str(ASCENT_PY), MODELS=str(rt.MODELS),
                GPU_PLAN_YOLO='gpu', YOLO_VRAM_MIB=str(DETECT_MIB), GPU_PLAN_HABITAT='gpu', GPU_PLAN_LLM='gpu',
                LLM_NUM_CTX='8192', OLLAMA_CONTEXT_LENGTH='8192', LLM_NUM_GPU='', LLM_VRAM_MIB='0',
@@ -136,10 +147,14 @@ def launch(arm, env, maximum):
     cmd = ['bash',str(MP3D/'run_benchmark.sh'),'--version','v1','--agent','rpt','--perception','service',
            '--detector-backend','ascent','--policy-config',str(ROOT/f'{arm}.json'),'--clustering-block',BLOCK,
            '--jobs',str(jobs),'--jobs-file',str(limit),'--shard-episodes',str(CHUNK),'--stall-minutes','45',
-           '--record-log-only','--full-records','--allow-shared-gpu','--output',str(dest)]
+           '--record-log-only','--record-frontier-clusters','--full-records','--allow-shared-gpu','--output',str(dest)]
     print(f'{arm}: starting {active} workers, initial budget {jobs}, max {maximum}. Logs: {dest}', flush=True)
     last_change = time.monotonic()
     recent_util = []
+    previous_rate = None
+    previous_count = sum(1 for p in dest.glob('*/shard_*/episodes.jsonl') for line in p.open('rb') if line.endswith(b'\n'))
+    ceiling = maximum
+    retry_raise = 0.0
     with rt.managed(cmd, cwd=REPO, env=run_env) as proc:
         while proc.poll() is None:
             try:
@@ -158,15 +173,31 @@ def launch(arm, env, maximum):
                 print(int(time.time()),arm,active,util,free,int(ram),sep=',',file=log)
             recent_util.append(util)
             recent_util = recent_util[-5:]
-            if time.monotonic()-last_change < 90:
+            elapsed = time.monotonic()-last_change
+            if elapsed < 180 and ram >= 8192 and free >= 2048:
                 continue
+            count = sum(1 for path in dest.glob('*/shard_*/episodes.jsonl') for line in path.open('rb') if line.endswith(b'\n'))
+            rate = (count-previous_count)/elapsed
+            previous_count = count
+            last_change = time.monotonic()
+            if last_change >= retry_raise:
+                ceiling = maximum
             new = active
             if ram < 8192 or free < 2048:
                 new = max(1,active-1)
+                ceiling = new
+                retry_raise = last_change+900
+            elif previous_rate and rate <= previous_rate and active > 1:
+                new = active-1
+                ceiling = new
+                retry_raise = last_change+900
             elif (ram > 8192+6144 and used+rt.PROFILE.renderer_mib < total*rt.CAP and
                   len(recent_util) == 5 and sum(recent_util)/5 < 95 and
-                  active < min(maximum,len(os.sched_getaffinity(0))-2)):
+                  active < min(ceiling,len(os.sched_getaffinity(0))-2) and rate):
                 new += 1
+            previous_rate = rate if new > active else None
+            with (ROOT/'calibration.csv').open('a') as log:
+                print(int(time.time()),arm,active,round(rate*3600,2),free,int(ram),new,sep=',',file=log)
             if new != active:
                 active = new
                 ab.write_atomically(limit,str(active))
@@ -182,25 +213,13 @@ def collect(plan, arm, model_id):
         meta = read(folder/'run.json')
         cfg = meta['config']
         ids = cfg['selected_episode_ids']
-        method = cfg['method']
-        require(meta['finished_utc'] and meta['n_episodes'] == len(ids) and (folder/'summary.json').is_file()
-                and cfg['source_sha256'] == plan['source'] and cfg['split'] == 'val' and cfg['seed'] == 17
-                and cfg['starts_validated'] and not cfg['excluded_unreachable_episode_ids']
-                and cfg['renderer'].startswith('cuda') and not method['ground_truth_semantics']
-                and method['detector']['metadata']['backend'] == 'ascent' and method['detector']['device'] == 'cuda:0'
-                and method['segmentation']['enabled'] and method['segmenter']['model'] == 'mobile_sam.pt'
-                and method['target_closing']['method'] == 'ascent' and 'ascent_closing' in method
-                and method['pipeline_variant'] == 'rpt' and not method.get('llm_answers')
-                and method['llm_identity']['digest'] == model_id and method['llm']['model'] == MODEL
-                and method['llm']['num_ctx'] == 8192 and method['llm']['seed'] == 17 and method['llm']['temperature'] == 0,
-                f'Unexpected service, dataset or incomplete shard: {folder}')
-        for policy in (method,cfg['policy']):
-            for lifecycle in (policy['adaptation']['frontier_lifecycle'], policy['frontier_search']['lifecycle']):
-                require(lifecycle['partition'] == BLOCK and lifecycle.pop(ab.FLAG) is (arm=='on'), f'Wrong arm: {folder}')
-        # The GPU planner records live free memory and arm-specific output paths.
-        # Compare the actual services, dataset fingerprints, worker settings and policy instead.
-        signatures[job.key] = digest([cfg[k] for k in ('method','policy','dataset','selected_episode_ids',
-            'protocol','evaluation','kinematics','renderer','runtime','agent_converter')])
+        control = validate_worker(cfg, plan, arm, model_id)
+        lock_value(ROOT/'control.json',control)
+        require(meta['finished_utc'] and meta['n_episodes'] == len(ids) == job.episodes
+                and read(folder/'summary.json')['overall']['n_episodes'] == len(ids)
+                and cfg['shard_index'] == job.index and cfg['shards'] == job.shards and cfg['scenes']==[job.scene],
+                f'Incomplete or misassigned shard: {folder}')
+        signatures[job.key] = digest([control,cfg['dataset'],ids])
         seen = []
         for _,r in ab.read_episode_rows(folder/'episodes.jsonl'):
             i = r.episode_id
@@ -208,22 +227,53 @@ def collect(plan, arm, model_id):
                     f'Duplicate or mismatched episode {i}')
             seen.append(i)
             record = compact(r)
-            if 'error' in record:
-                rows[i] = record
-                continue
+            require('error' not in record, f'Agent error, preserve and investigate: {arm}/{i}')
+            rec = recording(folder, i)
+            for file in ('steps.jsonl.gz', 'trajectory.csv', 'map_journal.npz', 'evaluation.json', 'trace_summary.json'):
+                require((rec/file).stat().st_size > 0, f'Missing diagnostic: {rec}/{file}')
+            trace = verify_trace(rec, r)
             p = r.agent_info['policy']
             gaps = p.get('frontier_gaps')
             require((gaps is not None) == (arm=='on'), f'Pruning not applied as configured: {arm}/{i}')
             require(all(v is not None and math.isfinite(v) for v in (r.spl,r.soft_spl,r.distance_to_goal_m,r.path_length_m)),
                     f'Invalid metrics: {i}')
-            rows[i] = dict(success=r.success,spl=r.spl,soft_spl=r.soft_spl,steps=r.steps,path_m=r.path_length_m,
+            rows[i] = dict(wall_s=r.wall_s, termination=r.termination, cells_settled=(gaps or {}).get('cells_settled',0),
+                           failed_stop=bool(r.stop_called and not r.success),vlm_requests=trace['calls'].get('/api/chat',0),
+                           vlm_s=trace['seconds'].get('/api/chat',0),
+                           success=r.success,spl=r.spl,soft_spl=r.soft_spl,steps=r.steps,path_m=r.path_length_m,
                            dtg_m=r.distance_to_goal_m,wrong_stop=record['wrong_stop'],calls=p['frontier_search']['calls'],
                            failed_calls=p['exploration_fallback']['stats'].get('frontier_vlm_failures',0),
                            gaps=(gaps or {}).get('gaps',0),probed=(gaps or {}).get('probed',0),
                            start=ab.recorded_start(folder,i,r.scene_id,r.target_category),start_m=r.start_distance_to_goal_m)
         require(seen == ids, f'Journal mismatch: {folder}')
     require(set(rows)==set(plan['targets']) and len(rows)==COUNT, f'Incomplete {arm} arm')
+    require(read(ROOT/arm/'campaign_summary.json')['complete'] is True, 'Aggregate split not complete')
+    require(sum(r['vlm_requests'] for r in rows.values()) > 0, 'No live VLM transport evidence')
+    require(sum(r['calls']-r['failed_calls'] for r in rows.values()) > 0, 'No live frontier responses')
     return rows,signatures
+
+
+def validate_worker(cfg, plan, arm, model_id):
+    """Check actual worker receipts both at admission and at collection."""
+    m = cfg['method']
+    det = m['detector']['metadata']
+    require(cfg['source_sha256'] == plan['source'] and cfg['seed'] == 17 and cfg['starts_validated']
+            and cfg['renderer'].startswith('cuda') and not cfg['excluded_unreachable_episode_ids']
+            and cfg['recording']['enabled'] and not cfg['recording']['video'] and cfg['recording']['frontier_clusters']
+            and cfg['checkpoint_protocol'] == 'artifacts-before-score/v1' and not cfg['lean_records']
+            and det['backend'] == 'ascent' and m['detector']['device'] == 'cuda:0'
+            and all(det['components'][k]['checkpoint_sha256'] == r.sha256 for k,r in RELEASES.items())
+            and m['segmenter']['metadata']['checkpoint_sha256'] == plan['mask_sha256']
+            and m['segmenter']['device'] == 'cuda:0' and m['segmentation']['enabled']
+            and m['target_closing']['method'] == 'ascent' and 'ascent_closing' in m
+            and m['pipeline_variant'] == 'rpt' and not m['ground_truth_semantics'] and not m.get('llm_answers')
+            and m['llm_identity']['digest'] == model_id and m['llm']['model'] == MODEL
+            and m['llm']['num_ctx'] == 8192 and m['llm']['temperature'] == 0 and m['llm']['seed'] == 17,
+            'Runtime receipt mismatch: '+arm)
+    for policy in (m, cfg['policy']):
+        for lifecycle in (policy['adaptation']['frontier_lifecycle'], policy['frontier_search']['lifecycle']):
+            require(lifecycle['partition'] == BLOCK and lifecycle[ab.FLAG] is (arm=='on'), 'Treatment drift')
+    return require_control(cfg, plan, arm, ab.FLAG)
 
 
 def statistics(off,on,ids):
@@ -241,26 +291,30 @@ def statistics(off,on,ids):
 def report(plan, off, on):
     require(set(off)==set(on)==set(plan['targets']) and len(off)==COUNT,'Expected all 2195 matched starts')
     errors = {i:[off[i].get('error'),on[i].get('error')] for i in off if 'error' in off[i] or 'error' in on[i]}
-    ids = sorted(set(off)-set(errors))
+    require(not errors, 'Agent errors prevent publication')
+    ids = sorted(off)
     require(ids and sum(on[i]['probed'] for i in ids)>0, 'No usable pruning data')
-    fields = ['success','spl','soft_spl','steps','path_m','dtg_m','calls','wrong_stop','failed_calls','gaps','probed']
+    fields = ['success','spl','soft_spl','steps','path_m','dtg_m','calls','wrong_stop','failed_stop','failed_calls','gaps','probed','cells_settled','wall_s','vlm_requests','vlm_s']
+    columns = fields+['termination','error']
     table = io.StringIO()
     writer = csv.writer(table,lineterminator='\n')
-    writer.writerow(['episode_id','target',*(a+'_'+k for a in ARMS for k in fields+['error'])])
+    writer.writerow(['episode_id','target',*(a+'_'+k for a in ARMS for k in columns)])
     for i in sorted(off):
         if i not in errors:
             ab.check_pose(off[i]['start'],on[i]['start'])
             require(abs(off[i]['start_m']-on[i]['start_m'])<1e-4,f'Start mismatch: {i}')
-        writer.writerow([i,plan['targets'][i],*(arm[i].get(k) for arm in (off,on) for k in fields+['error'])])
+        writer.writerow([i,plan['targets'][i],*(arm[i].get(k) for arm in (off,on) for k in columns)])
     stats = statistics(off,on,ids)
     metrics = {}
     lines = ['# MP3D v1 val — ASCENT + CogNav, micro-frontier pruning', '',
              f'{COUNT} starts per arm. {len(ids)} valid pairs. {len(errors)} pairs with agent errors excluded from both sides.',
              'Primary: SPL. Secondary: SR. Rates are percentages; differences are ON minus OFF in percentage points.',
+             'Wrong STOP = unsuccessful target-closing STOP; failed STOP includes safety STOPs. STOPs, failed calls, probes, gaps and settled cells are totals. Other costs are means per episode. Calls count frontier attempts; VLM requests include verification and retries.',
+             '[Detailed audit](audit.md) · [Relative changes](effects.csv) · [Reproduction](reproduction.md)',
              '', '|Metric|OFF|ON|Difference|','|---|---:|---:|---:|']
     for key in fields:
         scale = 100 if key in ('success','spl','soft_spl') else 1
-        x,y = [sum(a[i][key] for i in ids)*scale/(1 if key in ('wrong_stop','failed_calls','gaps','probed') else len(ids)) for a in (off,on)]
+        x,y = [sum(a[i][key] for i in ids)*scale/(1 if key in ('wrong_stop','failed_stop','failed_calls','gaps','probed','cells_settled') else len(ids)) for a in (off,on)]
         metrics[key] = dict(off=x,on=y,delta=y-x)
         lines.append(f'|{key}|{x:.3f}|{y:.3f}|{y-x:+.3f}|')
     lines += ['',f"Successes: {sum(off[i]['success'] for i in ids)} → {sum(on[i]['success'] for i in ids)}. "
@@ -276,16 +330,20 @@ def report(plan, off, on):
             sr,spl = [100*sum(float(on[i][k])-float(off[i][k]) for i in subset)/len(subset) for k in ('success','spl')]
             lines.append(f'|{name}|{len(subset)}|{sr:+.2f}|{spl:+.2f}|')
     benefit = stats['spl_diff'] >= .01 and stats['spl_permutation_p'] < .05 and stats['spl_ci'][0] > 0
-    safe = stats['sr_diff'] >= 0 and metrics['wrong_stop']['delta'] <= 0
-    verdict = 'Enable pruning.' if benefit and safe else 'Keep pruning OFF; adoption criteria not met.'
+    safe = stats['sr_diff'] >= 0 and metrics['wrong_stop']['delta'] <= 0 and metrics['failed_stop']['delta'] <= 0
+    verdict = 'Recommend pruning as the default.' if benefit and safe else 'Keep pruning optional and OFF by default; adoption criteria not met.'
+    if not safe or stats['spl_ci'][1] < 0:
+        verdict = 'Keep pruning disabled; investigate regressions and modify before reconsideration.'
     if errors or any(metrics['failed_calls'][a] for a in ARMS):
-        verdict = 'Inconclusive: inspect agent errors or failed frontier calls before adoption.'
+        verdict = 'Inconclusive: keep pruning optional and OFF; inspect failed frontier calls before adoption.'
     lines += ['', '## Recommendation', verdict,
-              'Rule: SPL gain ≥1 pp, p<0.05 and positive lower CI, no observed decline in SR or increase in incorrect target STOPs.',
+              'Rule: SPL gain ≥1 pp, p<0.05 and positive lower CI, no observed decline in SR or increase in incorrect target or overall failed STOPs. Production settings are unchanged.',
               'Episode-level results conditional on these scenes. Secondary tests are exploratory; unchanged SR is not equivalence.']
     save(ROOT/'comparison.json',dict(metrics=metrics,paired=stats,errors=errors,valid_pairs=len(ids),recommendation=verdict))
     ab.write_atomically(ROOT/'episodes.csv',table.getvalue().rstrip('\n'))
     ab.write_atomically(ROOT/'comparison.md','\n'.join(lines))
+    from pruning_evidence import export
+    export(ROOT, plan, off, on, ids, metrics, stats)
     print('\n'.join(lines),flush=True)
 
 
@@ -294,7 +352,7 @@ def main():
     mode = parser.add_mutually_exclusive_group()
     for flag in ('check','report','status','detach'):
         mode.add_argument('--'+flag,action='store_true')
-    parser.add_argument('--jobs',type=int,choices=range(1,9),default=8,help='Upper limit, not a forced allocation')
+    parser.add_argument('--jobs',type=int,default=max(1,len(os.sched_getaffinity(0))-2),help='Upper limit, not a forced allocation')
     args = parser.parse_args()
     if args.status:
         print('Report:', ROOT/'comparison.md' if (ROOT/'comparison.md').exists() else 'pending')
@@ -324,6 +382,7 @@ def main():
             plan = prepare()
             if args.check:
                 return
+            recover(ROOT,ARMS,plan)
             env = environment()
             for path in (HAB,rt.BIN,DETECT_PY,ASCENT_PY,*(Path(env[k]) for k in ('DFINE_MODEL','OPEN_MODEL','SAM_WEIGHTS'))):
                 require(path.is_file(), f'Missing office dependency: {path}')
@@ -331,10 +390,14 @@ def main():
             rt.manifest_sha256(MODEL)
             with (ROOT/'ollama.log').open('a') as log, rt.private_server(REPO,MODEL,env,log):
                 model_id = warm(env)
-                launch('off',env,args.jobs)
+                if not (ROOT/'off.validated.json').exists():
+                    launch('off',env,args.jobs)
                 off,base = collect(plan,'off',model_id)
-                launch('on',env,args.jobs)
+                lock_value(ROOT/'off.validated.json',base)
+                if not (ROOT/'on.validated.json').exists():
+                    launch('on',env,args.jobs)
                 on,other = collect(plan,'on',model_id)
+                lock_value(ROOT/'on.validated.json',other)
         require(base==other,'Service, dataset or policy changed beyond the pruning switch')
         report(plan,off,on)
 

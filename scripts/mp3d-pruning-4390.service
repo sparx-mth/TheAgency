@@ -1,0 +1,23 @@
+[Unit]
+Description=MP3D ASCENT CogNav 4390 paired executions and verified publication
+After=network-online.target
+ConditionPathExists=!%h/GIT/mp3d-pruning-4390/runs/mp3d_val_ascent_cognav_pruning_4090/published.json
+ConditionPathExists=!%h/GIT/mp3d-pruning-4390/runs/mp3d_val_ascent_cognav_pruning_4090/BLOCKED.md
+StartLimitIntervalSec=3600
+StartLimitBurst=10
+
+[Service]
+Type=simple
+WorkingDirectory=%h/GIT/mp3d-pruning-4390
+ExecStart=%h/miniconda3/envs/objnav-habitat/bin/python -u scripts/pruning_supervisor.py
+Environment=GIT_TERMINAL_PROMPT=0 PYTHONNOUSERSITE=1 PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=%h/GIT/mp3d-pruning-4390 NO_PROXY=localhost,127.0.0.1 OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1
+Restart=always
+RestartSec=60
+RestartPreventExitStatus=0 42
+KillMode=control-group
+TimeoutStopSec=90
+OOMPolicy=stop
+UMask=0077
+
+[Install]
+WantedBy=default.target

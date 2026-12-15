@@ -20,6 +20,7 @@ import argparse
 import hashlib
 import importlib.metadata
 import json
+import os
 import resource
 import threading
 import time
@@ -145,10 +146,12 @@ def segmenter_metadata(segmenter, identity: Dict[str, Any], *, allow_shared_gpu:
     import torch
     import cv2
 
-    packages = {name: importlib.metadata.version(name) for name in ("torch", "numpy", "ultralytics", "requests")}
+    native = 'mobile_sam_revision' in identity
+    packages = {name: importlib.metadata.version(name) for name in ("torch", "numpy", "timm" if native else "ultralytics", "requests")}
     packages["opencv_loaded"] = cv2.__version__
     return dict(identity, backend=SEGMENTATION_BACKEND, segmenter_config=asdict(segmenter.cfg), packages=packages,
-                preprocessing={"input": "RGB uint8 HWC -> BGR for ultralytics", "resize": "ultralytics SAM letterbox",
+                preprocessing={"input": "RGB uint8 HWC" if native else "RGB uint8 HWC -> BGR for ultralytics",
+                               "resize": "MobileSAM ResizeLongestSide" if native else "ultralytics SAM letterbox",
                                "imgsz": segmenter.cfg.imgsz, "prompt": "boxes, original pixels XYXY",
                                "masks": "boolean, original frame resolution, one per box in box order"},
                 wire={"encoding": "JPEG", "quality": JPEG_QUALITY, "decoder": "OpenCV BGR -> RGB",
@@ -166,14 +169,23 @@ def build_segmenter(args: argparse.Namespace):
         raise FileNotFoundError("SAM checkpoint missing: %s (no download; provision it explicitly)" % path)
     identity = checkpoint_identity(path)
     _configure_runtime(args)
-    segmenter = SamPromptedSegmenter(SamPromptedConfig(model_path=str(path), device=args.device,
-                                                       imgsz=args.imgsz, max_boxes=args.max_boxes))
+    config = SamPromptedConfig(model_path=str(path), device=args.device, imgsz=args.imgsz, max_boxes=args.max_boxes)
+    checkout = os.environ.get('MP3D_NATIVE_MOBILE_SAM')
+    if checkout:
+        from .native_mobile_sam import MOBILE_REV, NativeMobileSAM
+        if path.name != 'mobile_sam.pt' or identity['checkpoint_sha256'] != '6dbb90523a35330fedd7f1d3dfc66f995213d81b29a5ca8108dbcdd4e37d6c2f':
+            raise ValueError('Native MobileSAM requires the pinned checkpoint')
+        segmenter = NativeMobileSAM(config, checkout)
+    else:
+        segmenter = SamPromptedSegmenter(config)
     segmenter.segment(np.zeros((64, 64, 3), dtype=np.uint8), [(8.0, 8.0, 56.0, 56.0)])    # warm load
     if args.torch_threads is not None:
         import torch
         torch.set_num_threads(args.torch_threads)      # ultralytics resets the thread count on its first predict
     if checkpoint_identity(path) != identity:
         raise RuntimeError("Checkpoint changed during model loading")
+    if checkout:
+        identity['mobile_sam_revision'] = MOBILE_REV
     return segmenter, segmenter_metadata(segmenter, identity, allow_shared_gpu=args.allow_shared_gpu)
 
 
