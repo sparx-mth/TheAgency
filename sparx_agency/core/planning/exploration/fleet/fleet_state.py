@@ -15,8 +15,9 @@ from sparx_agency.core.planning.exploration.fleet.grid_merge import SharedGrid
 from sparx_agency.core.planning.exploration.fleet.messages import (
     FREE, OCCUPIED, Capabilities, Detection, FailedViewpoint, GridPatch, Intent, PoseReport, RegionDone, Status)
 
-# Inside a drone's own body (SJTU half width 0.26 m): anywhere a drone has flown, no wall can be.
-TRAIL_RADIUS_M = 0.3
+# Inside a drone's own body: SJTU half width 0.26 m less half a 0.1 m cell, since cells are tested
+# by centre. At 0.3 m it freed the face of walls passed at standoff and opened their insides as frontier.
+TRAIL_RADIUS_M = 0.2
 # Longer jumps between our own 10 Hz poses are resets or gaps, not flight.
 MAX_FLOWN_STEP_M = 1.0
 

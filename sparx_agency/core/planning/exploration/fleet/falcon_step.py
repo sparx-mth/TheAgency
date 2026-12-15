@@ -33,7 +33,7 @@ PEER_CLEARANCE_M = 0.8   # two 0.26 m half widths plus room for both to be off t
 # Run 20261215_113413: both drones relocated across each other's mapped ground at once.
 PEER_YIELD_RATIO = 0.75  # a frontier is the peer's when its path there is under 3/4 of ours
 LOCAL_DEAD_ENDS = ("frontiers_exhausted", "no_useful_reachable_frontiers", "guidance_unreachable",
-                   "local_order_unreachable", "viewpoints_unreachable")
+                   "local_order_unreachable", "viewpoints_unreachable", "start_not_safe")
 
 
 @dataclass(frozen=True)
@@ -87,7 +87,10 @@ class FleetFalconStep:
         return cost
 
     def safe_cost(self, world: OccupancyGrid2D, start: Point, avoid: Sequence[Point] = (),
-                  map_cost: Optional[np.ndarray] = None, flown: Optional[np.ndarray] = None) -> np.ndarray:
+                  map_cost: Optional[np.ndarray] = None, flown: Optional[np.ndarray] = None,
+                  escape: bool = True) -> np.ndarray:
+        """escape=False keeps the standoff lethal around a drone pressed into it: FALCON reads only
+        finite-or-not, so an escape cell would be as good as open floor to it."""
         cost = (self.map_cost(world) if map_cost is None else map_cost).copy()
         if flown is not None:
             cost[flown & np.isinf(cost) & (world.grid == world.values.free)] = FLOWN_COST
@@ -98,7 +101,8 @@ class FleetFalconStep:
         gx, gy = world.world_to_grid(*start)
         if world.in_bounds(gx, gy) and world.grid[gy, gx] == world.values.free:
             cost[gy, gx] = 1.0   # the drone's own cell, even inside the standoff
-            self._open_escape(world, cost, gx, gy)
+            if escape:
+                self._open_escape(world, cost, gx, gy)
         return cost
 
     def _open_escape(self, world, cost, gx, gy) -> None:
@@ -126,7 +130,10 @@ class FleetFalconStep:
         if prefer_global:
             local = StepResult("in_place_limit", None, {})
         else:
-            local = self._local(world, cost, pose, camera, band_top_m, claimed, peer_rejected, step)
+            # Escape and flown cells are for the cost-weighted global path only: local FALCON
+            # treats any finite cell as open and routed along walls from inside a standoff.
+            strict = self.safe_cost(world, (pose.x, pose.y), avoid, map_cost, flown=None, escape=False)
+            local = self._local(world, strict, pose, camera, band_top_m, claimed, peer_rejected, step)
         if local.status != "planned" and (prefer_global or local.status in LOCAL_DEAD_ENDS):
             far = self._nearest_frontier(world, cost, (pose.x, pose.y), claimed, peer_rejected,
                                          self._peer_distances(world, map_cost, avoid))

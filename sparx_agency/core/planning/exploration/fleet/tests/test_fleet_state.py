@@ -49,6 +49,18 @@ def test_a_peer_mapped_as_an_obstacle_does_not_block_this_drone():
     assert state.grid.merged().grid[4, 4] == 100, "the shared layers stay as received"
 
 
+def test_a_wall_passed_at_standoff_keeps_its_face():
+    """Toy two-room run: a 0.3 m trail freed a pillar's face where drones passed 0.26 m from it,
+    and FALCON circled the pillar's unknown inside for 70 s."""
+    state = fleet("d1")
+    wall = np.zeros((8, 8), np.int8)
+    wall[:, 0] = 100                                       # the wall's face: cells x 0.0-0.1 m
+    state.ingest(GridPatch("d1", 1.0, 0.1, (0, 0), wall))
+    for y in (0.15, 0.35, 0.55):
+        state.mark_trail(0.30, y)    # 0.25 m from the wall cells' centres: standoff plus a cell of map blur
+    assert (state.planning_grid().grid[:, 0] == 100).all()
+
+
 def test_peer_pose_reports_extend_the_trail_and_far_cells_keep_their_walls():
     state = fleet("d1")
     state.ingest(GridPatch("d1", 1.0, 0.1, (0, 0), np.full((8, 8), 100, np.int8)))
