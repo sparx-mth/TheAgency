@@ -176,3 +176,28 @@ sharing a drone never receives the map in which it appears as a wall.
 Fix to make before the next campaign: erase the cells around every known drone pose
 (own and peers, from `PoseReport`) from each drone's own layer before it is shared,
 and keep peers out of the plan as a moving cost around their current pose instead.
+
+### Campaign 2, after the peer-as-wall fix (2026-12-15 08:06-13:16, code `592d16bc`)
+
+Same design as the overnight overlap campaign: P1-P3, 5 repeats, both arms, 600 s, 30 runs.
+
+| | coverage (union) | travel | overlap | m² per m flown | time to 400 m² |
+|---|---|---|---|---|---|
+| sharing on | 694 ± 264 m² | 187 ± 73 m | 0.30 | 4.2 | 195 s |
+| sharing off | 704 ± 161 m² | 216 ± 36 m | 0.50 | 3.3 | 182 s |
+
+Paired by spawn pair and repeat (n = 15):
+- **overlap**: sharing lower in **13 of 15** (−0.2 mean): the drones split the work.
+- **area per metre flown**: sharing higher in **12 of 15** (+0.9 m²/m).
+- **travel**: sharing flies 30 m less on average (9 of 15).
+- **coverage in 10 min**: no difference (−10 ± 356 m², 7 of 15). Time to 400 m²: no difference.
+- **P2 no longer deadlocks**: the shared arm mapped 470-1042 m² (mean 693) against ~265 m² before the fix.
+  One shared run (P1 r3) still stalled at 194 m² after 18 m.
+
+**Reading.** Sharing does what it is built for: less duplicated work and more area per metre
+flown. It does not yet turn that into more area in a fixed 10 minutes, because each drone's own
+progress (door-frame contacts, slow relocations) limits how much new ground it covers.
+
+**Office commit `d53774ca` breaks the toy-building test** (`tests/test_explorer.py`): with it the
+sharing arm hits a wall twice and covers 65 % of the building against 96 % without sharing; three
+tests fail. Campaign 2 predates it. Find which of its five changes causes this before using it.
