@@ -134,6 +134,16 @@ def export(root, plan, off, on, ids, metrics, stats):
         raise ValueError('Transition counts disagree with the paired test')
     table(root/'failures.csv',fails,['episode','target','transition','off','on','off_wrong_stop','on_wrong_stop'])
     (root/'audit.md').write_text('\n'.join(details).rstrip()+'\n')
+    transition = plan.get('recorder_transition')
+    note = ''
+    if transition:
+        kept = sum(len(p['ids']) for p in transition['prefixes'].values())
+        note = (f"The initial {kept} OFF records use recorder revision `{transition['original_revision'][:10]}`. "
+                'They are preserved byte for byte. An unscored interrupted spawn survey exposed a recorder-frame bug. '
+                'Only recording.py changed in the entire application package; algorithms, data, models, scoring and '
+                'all non-treatment settings are unchanged. No retained action used the affected paused-spawn path. '
+                'See recorder-transition.json for per-shard boundaries and hashes, and experiment-resumed.json for the '
+                'resume lock. For a new run use the repaired revision throughout, in an empty output directory.')
     (root/'reproduction.md').write_text(f'''# Reproduction
 
 Source revision `{plan['revision']}`. Use a clean checkout with the MP3D v1 validation split and the workstation installations referenced in the launcher. Run `python3 scripts/run_mp3d_ascent_pruning_4090.py --check` and then `python3 scripts/run_mp3d_ascent_pruning_4090.py`. Both arms use live inference, so responses and timing need not be bitwise identical. `--report` requires the local raw recordings. No production default is changed.
@@ -141,4 +151,5 @@ Source revision `{plan['revision']}`. Use a clean checkout with the MP3D v1 vali
 Run with native MobileSAM (`vit_t` at `{plan['release']['mobile_sam_revision']}` in `~/models/objnav/native-vision/mobile-sam`) in the ASCENT environment with timm. Use the original D-FINE-X and Swin-T OGC releases, the pinned MobileSAM weights, and the private Ollama install. See control.json for the full common policy with the treatment removed. Apply off.json or on.json as indicated; experiment.json pins the source, model manifest and dataset file hashes. The OFF and ON validated files contain matched per-shard control hashes.
 
 See [comparison](comparison.md), [paired failure investigation](audit.md), [costs](costs.json), [effects](effects.csv), [scene and category means](breakdown.csv) and [leave-one-scene-out sensitivity](leave_scene_out.csv). Relative changes are percentages of OFF, blank for zero denominators. Breakdown rates are fractions. Latency totals in effects are seconds. The paired permutation uses seed 17 with 100,000 sign flips; the 10,000 bootstrap draws use the repository's deterministic ss/spl and ss/sr seeds. See episodes.csv for the exact paired inputs. Raw steps.jsonl.gz, masks, map journals, trajectories, and worker logs stay on the workstation. No weights or MP3D assets are included.
-''')
+{note}
+'''.rstrip()+'\n')

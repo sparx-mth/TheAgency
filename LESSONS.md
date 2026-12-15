@@ -11,6 +11,18 @@ Format per entry:
 
 ---
 
+## 2026-12-15 — A stair-spawn survey can hold frontier nodes from an earlier map
+
+**Symptom:** `2azQ1b91cZZ/000150`, OFF, failed before commit at action 30 with
+`invalid entry in coordinates array` in the recorder. **Cause:** the inventory
+remained at action 10 while spawn recovery continued to update the observed world.
+The display tried to flatten those old node cells against a different current grid.
+**Fix:** keep the validated inventory geometry in the recorder, require identical
+node objects during the pause, and mark the source step. A fresh inventory still
+uses the strict geometry check. Never clip, wrap or invent live cells. Verify the
+pre-incident journal hashes and the entire application diff before using the
+evaluator's audited recorder-only resume facility; do not rerun failed STOPs.
+
 ## 2026-12-09 — A journal can exist before its worker manifest
 
 **Symptom:** a healthy cohort run lost its workers during a progress heartbeat (`FileNotFoundError: run.json`). **Cause:** the logger claims `episodes.jsonl` by exclusive creation before installing the manifest atomically. **Fix:** treat only the empty, unfinished worker as pending; if a row or finish marker appears, read its manifest again and verify it. Never fabricate zeros or suppress malformed manifests on finished workers.

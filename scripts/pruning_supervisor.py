@@ -27,6 +27,8 @@ FILES = ('experiment.json','off.json','on.json','model.json','comparison.json','
          'effects.csv','leave_scene_out.csv','audit.md','failures.csv','sensitivity.svg','costs.json',
          'reproduction.md','off.validated.json','on.validated.json','receipts.json',
          'control.json','breakdown.csv','scenes.svg','runtime.json')
+if (ROOT/run.BOUNDARY).is_file():
+    FILES += (run.BOUNDARY,'experiment-resumed.json')
 DOCS = (ENTRY,Path('docs/progress/ROADMAP.md'),Path('CHANGELOG.md'))
 
 
@@ -146,9 +148,11 @@ def audit(plan, checked):
             stamp = p.stat().st_mtime_ns
             if checked.get(p)==stamp:
                 continue
-            cfg = read(p)['config']
-            control = run.validate_worker(cfg,plan,arm,read(ROOT/'model.json')['digest'])
-            run.lock_value(ROOT/'control.json',control)
+            meta = read(p)
+            cfg = meta['config']
+            expected = run.shard_plan(ROOT,p.parent,plan,meta)
+            control = run.validate_worker(cfg,expected,arm,read(ROOT/'model.json')['digest'])
+            run.control_lock(ROOT,plan,control,run.lock_value)
             if not (ROOT/'receipts.json').exists():
                 m = cfg['method']
                 save(ROOT/'receipts.json',dict(revision=plan['revision'],renderer=cfg['renderer'],runtime=cfg['runtime'],
@@ -175,13 +179,21 @@ def check_services():
 
 def log_faults(offsets):
     """Ignore old attempts; detect fatal shard failures even if the pool starts another."""
+    launcher = ROOT/'launcher.log'
+    with launcher.open('rb') as log:
+        log.seek(offsets.get(launcher,0))
+        output = log.read()
+        offsets[launcher] = log.tell()
+    failed = re.search(rb'\[pool\] end\s+[^\n]+ exit (-?[1-9][0-9]*) [^\n]*',output)
+    if failed:
+        raise RuntimeError(failed.group().decode(errors='replace'))
     for arm in run.ARMS:
         for path in (ROOT/arm).glob('*/shard_*.console.log'):
             with path.open('rb') as log:
                 log.seek(offsets.get(path,0))
                 tail = log.read()
                 offsets[path] = log.tell()
-            if any(msg in tail for msg in (b'CUDA out of memory', b'Fatal Python error', b'Segmentation fault',
+            if any(msg in tail for msg in (b'CUDA out of memory', b'Fatal Python error', b'Segmentation fault', b'HarnessError: Recording failed',
                                             b'RuntimeError: uncommitted episode', b'CUDA error:')):
                 raise RuntimeError('Worker failure in %s: %s' % (path,tail[-1000:].decode(errors='replace')))
 
@@ -226,6 +238,8 @@ def execute(revision):
     initial = n = sum(counts().values())
     checked,cache,first_seen = {},{},{}
     offsets = {p:p.stat().st_size for p in ROOT.glob('*/*/shard_*.console.log')}
+    if (ROOT/'launcher.log').is_file():
+        offsets[ROOT/'launcher.log']=(ROOT/'launcher.log').stat().st_size
     unhealthy = 0
     with (ROOT/'launcher.log').open('a') as log:
         child = subprocess.Popen(command,cwd=REPO,stdout=log,stderr=subprocess.STDOUT)
@@ -294,7 +308,8 @@ def main():
         prev = read(RETRY) if RETRY.exists() else {}
         n = sum(counts().values())
         attempts = 1+(prev.get('attempts',0) if prev.get('completed')==n else 0)
-        logs = [ROOT/'launcher.log',*(ROOT/a/'run.log' for a in run.ARMS)]
+        recent = sorted(ROOT.glob('*/*/shard_*.console.log'), key=lambda p:p.stat().st_mtime,reverse=True)
+        logs = [ROOT/'launcher.log',*(ROOT/a/'run.log' for a in run.ARMS),*recent[:5]]
         tail = ''
         for path in logs:
             if path.exists():
@@ -317,3 +332,4 @@ def main():
 
 if __name__=='__main__':
     sys.exit(main())
+

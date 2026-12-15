@@ -32,6 +32,7 @@ sys.path.insert(0, str(REPO))
 
 import numpy as np
 from pruning_integrity import recover, release_lock, require_control, verify_trace
+from pruning_recorder_migration import BOUNDARY, attach_transition, control_lock, shard_plan
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import micro_frontier_ab as ab
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import compact, digest, read, require, save
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.shard_plan import plan_shards
@@ -60,7 +61,7 @@ def lock_value(path, value):
         save(path, value)
 
 
-def prepare():
+def prepare(*, inspect_only=False):
     data = Path.home()/'datasets'
     ds = ab.run.MP3DDataset(data/'objectnav/mp3d/v1/val', data/'scene_datasets',
                            ab.run.protocol_for('v1').with_split('val'))
@@ -87,7 +88,13 @@ def prepare():
                 revision=subprocess.check_output(['git','rev-parse','HEAD'], cwd=REPO, text=True).strip(),
                 mask_sha256=hashlib.sha256((rt.MODELS/'mobile_sam.pt').read_bytes()).hexdigest(),
                 model=MODEL, clustering=BLOCK, preset=preset, seed=17, chunk=CHUNK, split='val')
-    lock_value(ROOT/'experiment.json', plan)
+    if inspect_only:
+        return plan
+    if (ROOT/BOUNDARY).is_file():
+        plan = attach_transition(REPO,ROOT,plan)
+        lock_value(ROOT/'experiment-resumed.json',plan)
+    else:
+        lock_value(ROOT/'experiment.json',plan)
     print(f'Validated {COUNT} paired starts, {len(counts)} scenes, {len(plan_shards(counts, CHUNK))} shards/arm.', flush=True)
     return plan
 
@@ -148,6 +155,9 @@ def launch(arm, env, maximum):
            '--detector-backend','ascent','--policy-config',str(ROOT/f'{arm}.json'),'--clustering-block',BLOCK,
            '--jobs',str(jobs),'--jobs-file',str(limit),'--shard-episodes',str(CHUNK),'--stall-minutes','45',
            '--record-log-only','--record-frontier-clusters','--full-records','--allow-shared-gpu','--output',str(dest)]
+    if arm=='off' and (ROOT/BOUNDARY).is_file():
+        # Only after recover() validates every original journal prefix, config and package delta.
+        cmd.extend(['--resume-accepting-changes','source_sha256'])
     print(f'{arm}: starting {active} workers, initial budget {jobs}, max {maximum}. Logs: {dest}', flush=True)
     last_change = time.monotonic()
     recent_util = []
@@ -213,8 +223,8 @@ def collect(plan, arm, model_id):
         meta = read(folder/'run.json')
         cfg = meta['config']
         ids = cfg['selected_episode_ids']
-        control = validate_worker(cfg, plan, arm, model_id)
-        lock_value(ROOT/'control.json',control)
+        expected = shard_plan(ROOT,folder,plan,meta,final=True)
+        control = control_lock(ROOT,plan,validate_worker(cfg,expected,arm,model_id),lock_value)
         require(meta['finished_utc'] and meta['n_episodes'] == len(ids) == job.episodes
                 and read(folder/'summary.json')['overall']['n_episodes'] == len(ids)
                 and cfg['shard_index'] == job.index and cfg['shards'] == job.shards and cfg['scenes']==[job.scene],
@@ -374,7 +384,9 @@ def main():
     with (ROOT/'launcher.lock').open('a') as lock:
         fcntl.flock(lock,fcntl.LOCK_EX|fcntl.LOCK_NB)
         if args.report or (not args.check and (ROOT/'comparison.md').exists()):
-            plan = read(ROOT/'experiment.json')
+            plan = read(ROOT/('experiment-resumed.json' if (ROOT/BOUNDARY).is_file() else 'experiment.json'))
+            if (ROOT/BOUNDARY).is_file():
+                require(plan['recorder_transition']==read(ROOT/BOUNDARY),'Changed recorder provenance')
             model_id = read(ROOT/'model.json')['digest']
             off,base = collect(plan,'off',model_id)
             on,other = collect(plan,'on',model_id)

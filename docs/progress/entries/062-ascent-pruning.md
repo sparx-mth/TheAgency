@@ -13,7 +13,7 @@ Test SPL improvement while protecting success and incorrect STOP counts.
 ## Steps
 - [x] Fetch bb28611d and validate the official split.
 - [x] Verify native models and both non-scoring service preflights; test isolated recovery, transition and publication.
-- [ ] Freeze the instrumented source and run under persistent supervision.
+- [x] Freeze the instrumented source and run under persistent supervision.
 - [ ] Validate both arms, paired statistics and diagnostic archives.
 - [ ] Publish compact evidence and verify remote revision.
 
@@ -46,5 +46,15 @@ Model-output and ordinary navigation failures are observations, not retry candid
 Reproduction, statistical summaries, paired outcome audit and compact CSV/JSON are
 published only after all records validate and a second analysis matches exactly.
 
+2026-12-15: Initial revision `60955473`; 44 committed OFF records were saved
+before an uncommitted stair-spawn diagnostic interrupted one shard. All 44 journal
+rows and 12,471 decisions were checked, with zero paused steps. Preserve the original
+manifest and worker receipts. The recovery path requires the exact recorder blob,
+every other application byte unchanged, the six saved worker configurations and
+journal-prefix hashes, and explicit source provenance on resumption. See the
+[recording lesson](../../../LESSONS.md). No scoring, navigation or detector setting
+was changed; the irreversible publication gate remains 2,195 validated pairs.
+
 ## Result
 Pending.
+

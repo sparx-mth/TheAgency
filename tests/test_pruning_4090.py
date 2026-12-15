@@ -174,3 +174,51 @@ def test_publication_uses_local_bare_remote_only(tmp_path,monkeypatch):
     assert 'fixture' not in sup.git('ls-tree','-r','--name-only','HEAD')
     assert not sup.git('status','--porcelain')
 
+
+def test_held_spawn_inventory_keeps_its_own_frame():
+    import numpy as np
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.recording import EpisodeRecorder
+    world = SimpleNamespace(grid=np.zeros((8,8)),origin_x=1.,origin_y=2.,resolution=.1)
+    node = SimpleNamespace(rows=np.array([6]),cols=np.array([5]),parts=1,goal_cells=[(5,6)],
+                           part_sizes=(1,),size_cells=1,floor_id=0)
+    search = SimpleNamespace(nodes={1:node},inventory_step=10,anchored=True,
+                             registry=SimpleNamespace(by_id={1:SimpleNamespace(retired=-1,born=0)}))
+    rec = object.__new__(EpisodeRecorder)
+    rec.policy = SimpleNamespace(frontiers=search,last_world=world,mapping=SimpleNamespace(floor_id=0))
+    before = rec._geometry_at(10)
+    world.grid = np.zeros((3,3))
+    rec.policy._spawn_paused=True
+    held = rec._geometry_at(30)
+    assert held['held_from_step']==10 and held['shape']==[8,8]
+    assert held['nodes']==before['nodes'] and held['nodes'][0]['cells']==[53]
+    search.nodes[1]=SimpleNamespace(**vars(node))
+    with pytest.raises(ValueError,match='identity changed'):
+        rec._geometry_at(31)
+    rec.policy._spawn_paused=False
+    search.inventory_step=32
+    with pytest.raises(ValueError,match='coordinates'):
+        rec._geometry_at(32)
+
+
+def test_unapproved_resume_rejected(tmp_path):
+    migration = import_module('pruning_recorder_migration')
+    plan = dict(source='expected')
+    folder = tmp_path/'on/room/shard_0'
+    with pytest.raises(ValueError,match='Source drift'):
+        migration.shard_plan(tmp_path,folder,plan,dict(config=dict(source_sha256='other')))
+    meta = dict(config=dict(source_sha256='expected'),resumes=[dict(config_changes={'kinematics':{}})])
+    with pytest.raises(ValueError,match='Unexpected resume changes'):
+        migration.shard_plan(tmp_path,folder,plan,meta)
+
+
+def test_detect_nonzero_exit_without_reacting_to_old_faults(tmp_path,monkeypatch):
+    monkeypatch.setattr(sup,'ROOT',tmp_path)
+    path=tmp_path/'launcher.log'
+    path.write_text('[pool] end   a/shard_0 exit 1 after 0.4 h\n')
+    offsets={path:path.stat().st_size}
+    sup.log_faults(offsets)
+    with path.open('a') as f:
+        print('[pool] end   b/shard_2 exit -9 after 0.4 h',file=f)
+    with pytest.raises(RuntimeError,match='exit -9'):
+        sup.log_faults(offsets)
+

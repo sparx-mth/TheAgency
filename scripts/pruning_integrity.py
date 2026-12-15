@@ -13,6 +13,7 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.vlm_sequence_reco
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import select_episodes
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.preset_services import check_ascent_services
 from sparx_agency.tasks.mapping.scene_graph.serve.native_mobile_sam import MOBILE_REV
+from pruning_recorder_migration import shard_plan
 
 
 def release_lock(dataset, ids):
@@ -68,9 +69,12 @@ def recover(root, arms, plan):
                     path.rename(folder/('empty-before-metadata-%d' % time.time_ns()))
                     continue
                 repair_tails(folder, pattern='episodes.jsonl')
-                cfg = read(folder/'run.json')['config']
-                require(cfg['source_sha256'] == plan['source'], 'Source drift')
+                manifest = read(folder/'run.json')
+                expected = shard_plan(root,folder,plan,manifest)
+                cfg = manifest['config']
+                require(cfg['source_sha256'] == expected['source'], 'Source drift')
                 selected = cfg['selected_episode_ids']
+                n = 0
                 for n, row in read_episode_rows(path):
                     require(n <= len(selected) and selected[n-1] == row.episode_id and
                             row.episode_id not in seen and plan['targets'][row.episode_id] == row.target_category,
@@ -78,6 +82,11 @@ def recover(root, arms, plan):
                     require(not row.agent_error and row.termination != 'agent_error',
                             'Agent error, preserve and investigate: '+row.episode_id)
                     seen.add(row.episode_id)
+                summary = folder/'summary.json'
+                if summary.exists() and not manifest.get('finished_utc'):
+                    require(n==len(selected) and read(summary)['overall']['n_episodes']==n,
+                            'Interrupted summary disagrees with primary journal')
+                    summary.rename(folder/('summary-before-finish-%d.json' % time.time_ns()))
         if arm == 'on' and seen:
             require((root/'off.validated.json').is_file(), 'ON results without OFF validation')
         # The stock shell starts a fresh service log on each try. Keep every attempt.
@@ -129,3 +138,4 @@ def checkpoint_counts(root, arms, cache):
 def bundle_hash(root, paths):
     """Fingerprint all approved publication inputs; check again on publication-only resumes."""
     return {name:hashlib.sha256((root/name).read_bytes()).hexdigest() for name in paths}
+
