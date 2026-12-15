@@ -3,6 +3,7 @@ from pathlib import Path
 
 import pytest
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION
@@ -92,10 +93,26 @@ def test_default_mp3d_policy_uses_fixed698_profile(services, monkeypatch):
                  MAPPER.target_labels("chair"))
     assert isinstance(policy.perception, AscentPerception)
     assert isinstance(policy.closing, AscentClosing)
+    assert policy.settings.frontier_lifecycle.partition == "cognav_cc"
     assert policy.closing.verifier.client is policy.vlm_client
     assert info["llm"]["model"] == "qwen3-vl:8b-instruct"
     assert info["llm"]["num_ctx"] == 8192
     assert info["llm"]["seed"] == args.seed == 17
+
+
+@pytest.mark.parametrize("block", [None, *PARTITIONS])
+def test_mp3d_launcher_keeps_ascent_when_selecting_clustering(services, block):
+    flags = ["--detector-backend", "ascent", "--policy-config", str(PRESETS / "ascent.json"),
+             "--segmentation", "--segmenter-url", "http://localhost:2", "--segmenter-model", "mobile_sam.pt"]
+    if block is not None:
+        flags.extend(["--clustering-block", block])
+    policy, _ = build_policy(parser().parse_args(flags), MAPPER, defaults=method_defaults(MP3D_V1))
+    policy.reset(ObjNavEpisode("test/0", "test", "mp3d", "val", "chair", MP3D_V1.camera(), MP3D_V1.actions(), 500),
+                 MAPPER.target_labels("chair"))
+    assert policy.settings.frontier_lifecycle.partition == (block or "cognav_cc")
+    assert policy.settings.segmentation
+    assert isinstance(policy.perception, AscentPerception)
+    assert isinstance(policy.closing, AscentClosing)
 
 
 def test_fixed698_defaults_allow_explicit_overrides(services, monkeypatch):

@@ -43,6 +43,7 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import (
 #: tables share words but not their order (and MP3D's has 21 rows), and a
 #: YOLO-World service is pinned to the vocabulary it was started with.
 DEFAULT_DETECTOR_URL = "http://127.0.0.1:18093"
+ASCENT_PRESET = Path(__file__).resolve().parents[1] / "presets" / "ascent.json"
 
 
 class _MP3DParser(argparse.ArgumentParser):
@@ -51,10 +52,14 @@ class _MP3DParser(argparse.ArgumentParser):
         if (options.agent == "rpt" and options.perception == PERCEPTION_SERVICE and not options.standard_inputs
                 and options.policy_config is None and options.detector_backend in (None, "ascent")):
             options.detector_backend = "ascent"
-            options.policy_config = Path(__file__).resolve().parents[1] / "presets" / "ascent.json"
+            options.policy_config = ASCENT_PRESET
             options.segmenter_url = options.segmenter_url or "http://127.0.0.1:18096"
         elif options.detector_backend is None:
             options.detector_backend = DEFAULT_DETECTOR_BACKEND
+        # The shell launcher passes the preset explicitly; direct runs select it above.
+        if (options.clustering_block is None and options.detector_backend == "ascent"
+                and options.policy_config is not None and options.policy_config.resolve() == ASCENT_PRESET):
+            options.clustering_block = "cognav_cc"
         if options.seed is None:
             options.seed = 17 if options.detector_backend == "ascent" else 0
         return options, extra
@@ -78,7 +83,7 @@ def parser():
     p.add_argument("--policy-config", type=Path,
                    help="JSON object of RPTSettings overrides (visual RPT service default: presets/ascent.json)")
     p.add_argument("--clustering-block", choices=PARTITIONS, default=None,
-                   help="Frontier clustering block for --agent rpt (omitted: use policy config or baseline)")
+                   help="Frontier clustering for --agent rpt (ASCENT preset: cognav_cc; otherwise policy config or baseline)")
     p.add_argument("--explorer", choices=("frontier", "falcon"), default=None,
                    help="rpt uses frontier; rpt_room_llm supports frontier or falcon; falcon-yolo uses falcon")
     # Resolve the preset after parsing so explicit detector and policy choices take precedence.
