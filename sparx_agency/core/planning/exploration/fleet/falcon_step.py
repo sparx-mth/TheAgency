@@ -25,6 +25,7 @@ from sparx_agency.core.planning.planners.astar.params import WeightedAStarParams
 
 Point = Tuple[float, float]
 ESCAPE_COST = 50.0   # per cell, against ~1 in the open: leave the standoff by the shortest way
+PEER_CLEARANCE_M = 0.8   # two 0.26 m half widths plus room for both to be off their paths
 LOCAL_DEAD_ENDS = ("frontiers_exhausted", "no_useful_reachable_frontiers", "guidance_unreachable",
                    "local_order_unreachable", "viewpoints_unreachable")
 
@@ -67,10 +68,14 @@ class FleetFalconStep:
         # Unknown slivers a ray happens to miss beside a wall are not worth a flight.
         self.min_frontier_cells = min_frontier_cells
 
-    def safe_cost(self, world: OccupancyGrid2D, start: Point) -> np.ndarray:
+    def safe_cost(self, world: OccupancyGrid2D, start: Point, avoid: Sequence[Point] = ()) -> np.ndarray:
         fields = build_cost_fields(world, self.cost_params)
         cost = assemble_cost_grid(fields, self.cost_params, self.cost_params.inflate_floor_m)[0].copy()
         cost[fields.soft_clearance <= self.body_radius_m] = np.inf
+        yy, xx = np.ogrid[:world.grid.shape[0], :world.grid.shape[1]]
+        for px, py in avoid:   # peers move: a disk at their current pose, never baked into the map
+            cx, cy = world.world_to_grid(px, py)
+            cost[(xx - cx) ** 2 + (yy - cy) ** 2 <= (PEER_CLEARANCE_M / world.resolution) ** 2] = np.inf
         gx, gy = world.world_to_grid(*start)
         if world.in_bounds(gx, gy) and world.grid[gy, gx] == world.values.free:
             cost[gy, gx] = 1.0   # the drone's own cell, even inside the standoff
@@ -89,9 +94,10 @@ class FleetFalconStep:
 
     def plan(self, world: OccupancyGrid2D, pose: AgentPose, camera: CameraSpec, band_top_m: float,
              claimed: Sequence[Tuple[Point, float]], peer_rejected: Sequence[Tuple[Point, float]],
-             step: int, prefer_global: bool = False) -> StepResult:
-        """prefer_global skips the local disc: the caller's way out of a run of in-place viewpoints."""
-        cost = self.safe_cost(world, (pose.x, pose.y))
+             step: int, prefer_global: bool = False, avoid: Sequence[Point] = ()) -> StepResult:
+        """prefer_global skips the local disc: the caller's way out of a run of in-place viewpoints.
+        avoid: peers' current positions, kept PEER_CLEARANCE_M clear."""
+        cost = self.safe_cost(world, (pose.x, pose.y), avoid)
         if prefer_global:
             local = StepResult("in_place_limit", None, {})
         else:

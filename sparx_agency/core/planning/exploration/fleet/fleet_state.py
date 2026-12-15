@@ -1,13 +1,21 @@
 """Everything one drone knows about the fleet, fed by a single `ingest`."""
 from __future__ import annotations
 
+import math
 from typing import Dict, Set
+
+import numpy as np
+
+from sparx_agency.core.planning.environment import OccupancyGrid2D
 
 from sparx_agency.core.planning.exploration.fleet.claims import ClaimBoard
 from sparx_agency.core.planning.exploration.fleet.detections import DetectionBoard
 from sparx_agency.core.planning.exploration.fleet.grid_merge import SharedGrid
 from sparx_agency.core.planning.exploration.fleet.messages import (
-    Capabilities, Detection, FailedViewpoint, GridPatch, Intent, PoseReport, RegionDone, Status)
+    FREE, OCCUPIED, Capabilities, Detection, FailedViewpoint, GridPatch, Intent, PoseReport, RegionDone, Status)
+
+# Inside a drone's own body (SJTU half width 0.26 m): anywhere a drone has flown, no wall can be.
+TRAIL_RADIUS_M = 0.3
 
 
 class FleetState:
@@ -23,6 +31,27 @@ class FleetState:
         self.poses: Dict[str, PoseReport] = {}
         self.statuses: Dict[str, Status] = {}
         self.regions_done: Dict[str, Set[str]] = {}
+        self.trail = np.zeros(grid.shape, bool)   # cells some drone's body has swept
+
+    def mark_trail(self, x: float, y: float) -> None:
+        p = self.grid.params
+        cx, cy = (x - p.origin_x) / p.resolution, (y - p.origin_y) / p.resolution
+        r = TRAIL_RADIUS_M / p.resolution
+        x0, x1 = max(0, int(math.floor(cx - r))), min(self.trail.shape[1], int(math.ceil(cx + r)) + 1)
+        y0, y1 = max(0, int(math.floor(cy - r))), min(self.trail.shape[0], int(math.ceil(cy + r)) + 1)
+        if x0 >= x1 or y0 >= y1:
+            return
+        yy, xx = np.ogrid[y0:y1, x0:x1]
+        self.trail[y0:y1, x0:x1] |= (xx + 0.5 - cx) ** 2 + (yy + 0.5 - cy) ** 2 <= r ** 2
+
+    def erase_trail(self, grid: np.ndarray) -> None:
+        """In place: occupied cells on any drone's trail are drones seen by a camera, not walls."""
+        grid[self.trail & (grid == OCCUPIED)] = FREE
+
+    def planning_grid(self) -> OccupancyGrid2D:
+        merged = self.grid.merged()
+        self.erase_trail(merged.grid)
+        return merged
 
     def ingest(self, message) -> None:
         if isinstance(message, GridPatch):
@@ -35,6 +64,7 @@ class FleetState:
             self.detections.add(message)
         elif isinstance(message, PoseReport):
             self._keep_latest(self.poses, message)
+            self.mark_trail(message.x, message.y)
         elif isinstance(message, Status):
             self._keep_latest(self.statuses, message)
         elif isinstance(message, Capabilities):

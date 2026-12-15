@@ -84,6 +84,20 @@ def test_a_drone_pressed_against_a_wall_can_still_plan_its_way_out():
     assert result.target is not None, result.status
 
 
+def test_a_peer_hovering_in_the_only_way_out_is_not_flown_through():
+    world = corridor()
+    free = stepper().plan(world, AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 0)
+    assert free.status == "relocating"
+    blocked = stepper().plan(world, AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 0, avoid=[(7.0, 2.0)])
+    assert blocked.target is None or all(math.dist(p, (7.0, 2.0)) >= 0.8 for p in blocked.target.path)
+
+
+def test_a_peer_right_beside_the_drone_does_not_trap_it():
+    world = open_room()
+    result = stepper().plan(world, AgentPose(4.0, 4.0, 0, 0), CAMERA, 1.6, [], [], 0, avoid=[(4.3, 4.0)])
+    assert result.target is not None, result.status
+
+
 def test_a_rejected_global_target_is_not_offered_again():
     step = stepper()
     world = corridor()

@@ -25,6 +25,9 @@ from sparx_agency.core.planning.trackers.multi_axis_follower.follower import Mul
 from sparx_agency.core.planning.trackers.multi_axis_follower.params import MultiAxisFollowerParams
 
 
+PEER_POSE_TTL_S = 3.0   # six missed 0.5 s pose reports
+
+
 @dataclass(frozen=True)
 class ExplorerSettings:
     flight_altitude_m: float = 1.2
@@ -96,6 +99,8 @@ class FleetExplorer:
 
     def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
         world = self.own_map.integrate(depth_m, body, intrinsics, min_depth_m, max_depth_m)
+        # In place, so the patch peers receive carries no drone-shaped walls either.
+        self.state.erase_trail(world.grid)
         self.state.grid.replace_layer(self.id, world.grid)
         self._camera = CameraSpec(intrinsics, body.z, min_depth_m, max_depth_m)
 
@@ -113,6 +118,7 @@ class FleetExplorer:
 
     def tick(self, body: BodyPose, now_s: float, dt: float) -> Tuple[VelocityCommand, List[str]]:
         self._now = now_s
+        self.state.mark_trail(body.x, body.y)
         self._share(body, now_s)
         vz = self._hold_altitude(body.z)
         if self._camera is None or abs(body.z - self.settings.flight_altitude_m) > self.settings.altitude_tolerance_m:
@@ -141,8 +147,9 @@ class FleetExplorer:
         pose = AgentPose(body.x, body.y, 0.0, body.yaw, 0.0)
         claims = self.state.claims
         prefer_global = self._in_place >= self.settings.max_in_place_targets
-        result = self.step.plan(self.state.grid.merged(), pose, self._camera, self.own_map.settings.band_top_m,
-                                claims.claimed(now_s), claims.peer_rejected(now_s), self._plans, prefer_global)
+        result = self.step.plan(self.state.planning_grid(), pose, self._camera, self.own_map.settings.band_top_m,
+                                claims.claimed(now_s), claims.peer_rejected(now_s), self._plans, prefer_global,
+                                avoid=self._peer_positions(now_s))
         if result.target is None:
             waiting = result.status == "exhausted" and claims.peer_intents(now_s)
             self._set_mode("waiting" if waiting else result.status, now_s)
@@ -182,7 +189,7 @@ class FleetExplorer:
 
     def _stuck_record(self, body: BodyPose, target: Target, now_s: float) -> dict:
         """Where it stuck and what its map showed ahead, to tell an unseen side from a missed obstacle."""
-        world = self.state.grid.merged()
+        world = self.state.planning_grid()
         ahead = []
         for distance_m in (0.2, 0.4, 0.6):
             x = body.x + distance_m * math.cos(self._push_heading)
@@ -196,8 +203,13 @@ class FleetExplorer:
                 "map_ahead_0.2_0.4_0.6m": ahead,
                 "window_net_m": self._stuck_window[0], "window_path_m": self._stuck_window[1]}
 
+    def _peer_positions(self, now_s: float) -> List[Tuple[float, float]]:
+        """Where peers are now; a report older than PEER_POSE_TTL_S says nothing about now."""
+        return [(p.x, p.y) for p in self.state.poses.values()
+                if p.drone_id != self.id and now_s - p.stamp_s <= PEER_POSE_TTL_S]
+
     def _route_safe(self, target: Target) -> bool:
-        world = self.state.grid.merged()
+        world = self.state.planning_grid()
         occupied = world.values.occupied
         for x, y in target.path:
             gx, gy = world.world_to_grid(x, y)

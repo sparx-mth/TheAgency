@@ -36,6 +36,28 @@ def test_every_message_type_lands_in_its_board():
     assert state.region_done("room_3") and not state.region_done("room_4")
 
 
+def test_a_peer_mapped_as_an_obstacle_does_not_block_this_drone():
+    """Overnight P2: d1 mapped d2's body as occupied; merged, it made d2's own cell occupied
+    and d2 sat in start_not_safe for the rest of the run."""
+    state = fleet("d2")
+    ghost = np.full((1, 1), 100, np.int8)
+    state.ingest(GridPatch("d1", 1.0, 0.1, (4, 4), ghost))     # d1 saw d2's body at cell (4, 4)
+    assert state.grid.merged().grid[4, 4] == 100
+    state.mark_trail(0.45, 0.45)                                # d2 itself is there
+    planning = state.planning_grid()
+    assert planning.grid[4, 4] == 0
+    assert state.grid.merged().grid[4, 4] == 100, "the shared layers stay as received"
+
+
+def test_peer_pose_reports_extend_the_trail_and_far_cells_keep_their_walls():
+    state = fleet("d1")
+    state.ingest(GridPatch("d1", 1.0, 0.1, (0, 0), np.full((8, 8), 100, np.int8)))
+    state.ingest(PoseReport("d2", 1.0, 0.05, 0.05, 1.2, 0.0))
+    planning = state.planning_grid().grid
+    assert planning[0, 0] == 0                                  # within 0.3 m of where d2 flew
+    assert planning[7, 7] == 100                                # 0.95 m away: a wall stays a wall
+
+
 def test_stale_pose_does_not_overwrite_a_newer_one():
     state = fleet()
     state.ingest(PoseReport("R2", 5.0, 1.0, 1.0, 1.0, 0.0))
