@@ -10,37 +10,35 @@ are.
 from __future__ import annotations
 
 import json
+import math
 
 import pytest
 
 from sparx_agency.core.planning.object_search.interfaces import (
-    Detection, DetectorFrameError, RECOVERABLE_DETECTOR_CAUSES, detection_from_wire)
+    Detection, DetectorFrameError, RECOVERABLE_DETECTOR_CAUSES, detection_from_wire, ground_truth_semantics)
 from sparx_agency.core.planning.object_search.tests.fixtures import (
     FakeDetector, FakeLLM, body_actions, frame, make_policy)
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
+from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
+from sparx_agency.core.planning.objnav.types.pose import AgentPose
 
 
-def test_the_policy_plans_from_a_frame_through_mapping_room_reasoning_and_the_solver():
-    detector, llm = FakeDetector("bed"), FakeLLM()
-    policy, ep = make_policy(detector, llm)
-    command = policy.plan(frame(ep, 0, depth=3.0))
-    assert not command.stop
-    assert detector.calls == 1 and llm.calls >= 1
-    assert policy.graph.queries == 1 and policy.solver.calls == 1
-    assert command.info["phase"] and command.info["floor_id"] == policy.mapping.floor_id
-
-
-def test_an_episode_starts_with_the_warm_up_rotation_before_any_room_is_valued():
+def test_every_warmup_frame_updates_the_frontiers_but_routing_waits_for_the_rotation():
     detector, llm = FakeDetector("bed"), FakeLLM()
     policy, ep = make_policy(detector, llm, warmed_up=False)
-    command = policy.plan(frame(ep, 0, depth=3.0))
-    assert not command.stop and command.final_yaw is not None, "the warm-up is a turn in place"
-    assert detector.calls == 1 and llm.calls == 0 and policy.graph.queries == 0
+    for step in range(policy.warmup_turns + 1):
+        obs = frame(ep, step, depth=2.0, pose=AgentPose(0, 0, 0, math.radians(30 * step)))
+        command = policy.plan(obs)
+        if step < policy.warmup_turns:
+            assert command.info["kind"] == "warmup" and policy.solver.calls == 0
+            policy.notify_action(obs, DiscreteAction.TURN_LEFT)
+    assert llm.calls == policy.frontiers.calls > 0 and not hasattr(policy, "graph")
+    assert detector.calls == policy.warmup_turns + 1 and not hasattr(policy, "loop")
+    assert command.info["frontier_id"] in policy.frontiers.scores and command.waypoints
 
 
 def test_a_target_seen_in_two_distinct_frames_locks_the_closing_and_stops():
-    policy, ep = make_policy(FakeDetector("chair", duplicate=True),
-                             target_closing={"stop_overshoot_steps": 0, "stop_overshoot_max_steps": 0})
+    policy, ep = make_policy(FakeDetector("chair", duplicate=True))
     first = policy.plan(frame(ep, 0))
     assert not first.stop and policy.closing.count == 1
     assert policy.plan(frame(ep, 0)) is first, "the same frame is decided once"
@@ -54,6 +52,50 @@ def test_the_configuration_and_the_episode_info_serialise():
     assert config["method"] == policy.name and config["training_free"] is True
     json.dumps(config)
     json.dumps(info, default=str)
+
+
+def test_the_planner_is_the_settings_own_so_a_replay_of_a_recorded_action_builds_the_same_one():
+    """``RPTSettings.planner_params`` is the one definition: the policy's planner and its record are built from it."""
+    from dataclasses import asdict
+    policy, _ = make_policy(min_clearance_m=0.22, preferred_clearance_m=0.34, detour_factor=2.0)
+    params = policy.settings.planner_params()
+    assert policy.planner_params == params and policy.planner.params == params
+    assert (params.inflate_radius_m, params.inflate_floor_m, params.detour_factor) == (0.34, 0.22, 2.0)
+    assert params.unknown_blocked is True and params.search_margin_m == policy.settings.map_size_m
+    assert (params.centreline_weight, params.channel_half_width_m) == (
+        policy.settings.centreline_weight, policy.settings.channel_half_width_m)
+    assert policy.configuration()["planner"] == asdict(params)
+
+
+def test_the_run_record_names_the_visual_prompt_and_not_the_room_oracle():
+    policy, _ = make_policy()
+    assert policy.configuration()["frontier_search"]["prompt"] == "boxed-frontier-v2"
+    assert "node_oracle" not in policy.configuration()
+
+
+class _Annotated(FakeDetector):
+    """A detector whose labels are an environment's annotations, and which says so."""
+
+    ground_truth_semantics = True
+
+
+class _AnswersAnything:
+    """A test double that answers every attribute -- which declares nothing."""
+
+    def __getattr__(self, name):
+        return "yes"
+
+
+def test_the_run_record_says_what_perceived_as_the_services_declare_it():
+    """Until 2026-11-16 the record read False whatever perceived, a ground-truth run included."""
+    inferred, _ = make_policy(FakeDetector("bed"))
+    annotated, _ = make_policy(_Annotated("bed"))
+    assert inferred.configuration()["ground_truth_semantics"] is False
+    assert annotated.configuration()["ground_truth_semantics"] is True
+    assert annotated.configuration()["ground_truth_stairs"] is False, "the other declaration is untouched"
+    assert ground_truth_semantics(FakeDetector(), _Annotated()) is True, "either service's declaration is enough"
+    assert ground_truth_semantics(FakeDetector(), None) is False and ground_truth_semantics() is False
+    assert ground_truth_semantics(_AnswersAnything()) is False, "only the literal True is a declaration"
 
 
 class _Failing(FakeDetector):

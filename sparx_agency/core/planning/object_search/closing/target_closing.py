@@ -1,37 +1,36 @@
 """Episode-local target takeover: no transition back to global exploration."""
 from __future__ import annotations
 
-from dataclasses import dataclass, replace
+from dataclasses import asdict, dataclass, field, replace
 import math
+from typing import Optional
 
 import numpy as np
-from scipy.sparse.csgraph import dijkstra
 
-from sparx_agency.core.common.types import normalize_angle
+from sparx_agency.core.common.types import Pose2D, normalize_angle
 from sparx_agency.core.planning.objnav.action_converter.action_choice import pitch_action, turn_action
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
-from sparx_agency.core.planning.exploration.room_costs import passable_graph, snap_cell
-from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
-from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost_grid
 from sparx_agency.core.planning.object_search.closing.approach_history import ApproachHistory
+from sparx_agency.core.planning.object_search.closing.map_sight import MEMORY_SIGHT_MARGIN_M, map_sight_clear
+from sparx_agency.core.planning.object_search.closing.pigeon_settings import LEGACY, METHODS, PIGEON, PigeonClosingSettings
+from sparx_agency.core.planning.object_search.closing.stop_criterion import EUCLIDEAN, MEASURES, PLANAR, stop_range_m
+from sparx_agency.core.planning.object_search.closing.terminal_sidestep import sidestep_command
 from sparx_agency.core.control.camera.box_pitch_servo import (
     REGION_CENTRE, REGION_CUT_BOTTOM, REGION_CUT_TOP, REGION_LOWER, REGION_UPPER, vertical_fix)
 from sparx_agency.core.mapping.objects.box_extent import clipped_box
 from sparx_agency.core.planning.object_search.perception.projection import observed_objects
 from sparx_agency.core.planning.object_search.perception.cycle import contradicted_by_map
 from sparx_agency.core.planning.object_search.world_model.sightlines import unknown_around
+from sparx_agency.core.planning.object_search.world_model.standing_floor import standing_floor
 from sparx_agency.core.mapping.objects.support_surface import (
     SUPPORT_SURFACE_CLASSES, is_support_surface, supports)
 from sparx_agency.core.planning.object_search.closing.target_backoff import BackoffManeuver
 from sparx_agency.core.planning.object_search.perception.target_context import suspect
 from sparx_agency.core.mapping.tracking.target_memory_3d import TargetMemory3D
+from sparx_agency.core.planning.object_search.closing.bearing_followup import BearingFollowup
 from sparx_agency.core.planning.object_search.closing.target_path import TargetApproachPath
 
 
-
-#: Along the line from the agent to the 3-D memory, this much at the memory's end is the object and its support and is
-#: not read by :meth:`TargetClosing._memory_in_sight`.
-MEMORY_SIGHT_MARGIN_M = 0.4
 
 @dataclass(frozen=True)
 class TargetClosingSettings:
@@ -84,6 +83,11 @@ class TargetClosingSettings:
     # (at most ``max_verify_approach_steps`` such steps per candidate). The Markleeville
     # toilet (/000188, actions 20-31) was in view at 5 m on every other frame and the
     # verification turned in place at it for its whole budget, twice.
+    # KNOWN AND OPEN (2026-11-16): the step is blind -- straight ahead, no route, no look at the map -- and a
+    # step the simulator refuses leaves the pose and the frame as they were, so the same step is asked again
+    # with the clock paused for each: five of the 180 episodes of the single-storey MP3D check take 36 to 70
+    # such steps. Ending the verification at the first refusal was tried that day and withdrawn the same day,
+    # to be handled on its own (``CHANGELOG.md``): it removed the loop and lost two of the five episodes.
     max_verify_approach_steps: int = 24
     # THE TAKEOVER MAY START ON AN RGB DETECTION WITHOUT DEPTH (since 2026-10-21). The depth sensor
     # returns nothing past about 5 m, and the detector finds the target's class in the RGB frame well
@@ -114,6 +118,7 @@ class TargetClosingSettings:
     # cut edge) and the body faced to the box's bearing, so the next frame shows the object whole and the
     # ordinary start -- a projection, or a whole depthless box -- is judged on it; the bearing's bounds, its
     # two-frame persistence rule and its retry memory apply unchanged. False restores the silent drop.
+    bearing_followup: bool = False
     bearing_start: bool = True
     bearing_clipped: bool = True
     bearing_max_actions: int = 16
@@ -160,27 +165,53 @@ class TargetClosingSettings:
     # stands as close as the floor allows and the closing STOPs. The alternative -- "the inspection saw
     # nothing", a 2 m rejection about a real target -- gives the episode up. False restores the release.
     closest_approach_stop: bool = True
-    # A LOCKED TARGET IS WALKED TO THROUGH THE UNKNOWN BEFORE THE SPOT IS GIVEN UP (since
-    # 2026-10-14). The planner blocks unknown cells, and a level camera 0.88 m up sees the
-    # floor only from about 1.4 m out, so the floor between a corridor and the toilet seen
-    # through a doorway is routinely unknown; the standoff ring then had no path, the lock
-    # was released as boxed in and the spot refused a new takeover (Collierville/000023,
-    # action 375, the toilet at 2.8 m in plain view). When no route to the ring exists on
-    # the known floor, the ring is planned again with unknown cells passable at
-    # ``through_unknown_cost`` times the cost of open floor -- the target was seen along
-    # that line of sight -- and the committed route is re-checked against the map as it
-    # fills in, like any other. ``through_unknown=False`` restores the strict planner alone.
-    through_unknown: bool = True
-    through_unknown_cost: float = 8.0
+    # WHERE THE AGENT STANDS IS READ OFF ITS OWN MAP (since 2026-11-15, ``world_model/standing_floor.py``).
+    # Every place the closing sends the agent to stand -- a standoff on the ring, the spot of the backing
+    # manoeuvre, the nearest floor when no standoff has a route -- is a cell the agent has OBSERVED FREE,
+    # with every cell within the body radius of it (0.18 m) observed free as well, joined to the agent
+    # through cells like it. A candidate point that is not such a cell is moved to the nearest one within
+    # ``standing_snap_m`` -- 0.5 m for a ring point, the distance the navigation-mesh projection it replaces
+    # accepted -- and dropped when there is none; the route is planned to that cell exactly, by the default
+    # planner where the cell keeps that planner's standoff (0.25 m) from every observed obstacle and, when
+    # that finds no route, by a planner relaxed to ``standing_retry_clearance_m`` (``standing_planners``).
+    # Until then the candidate was projected onto the simulator's navigation
+    # mesh (privileged geometry: it knows where floor is that the agent never looked at), and from 2026-10-14
+    # a ring with no route on the known floor was planned THROUGH unknown cells at eight times the cost of
+    # open floor (``through_unknown``, Collierville/000023: the floor between the corridor and a toilet seen
+    # through its doorway is routinely unknown under a level camera). Neither exists any more: unknown cells
+    # are never stood on, never counted as the body's clearance and never planned through, and floor the
+    # agent has not seen is looked at -- the walk to the nearest observed floor and the footing sweep below
+    # -- before anything is assumed about it.
+    standing_snap_m: float = 0.5
+    # A STANDING POINT KEEPS 0.25 M FROM OBSERVED OBSTACLES, AND THE BODY RADIUS WHEN THAT HAS NO ROUTE.
+    # The default planner is asked first, of the standing cells that keep its own standoff
+    # (``RPTSettings.min_clearance_m``, 0.25 m) from every observed obstacle. When it has no route to any
+    # candidate, the same points are asked once more of a planner relaxed to this clearance, of the standing
+    # cells that keep THIS distance: 0.18 m, the body radius -- what the squeeze planner gave the closing
+    # before this setting existed. The value was CHOSEN ON A MEASUREMENT (2026-11-16): the planner blocks a
+    # cell whose clearance is at most its inflation, so on the 0.1 m grid 0.18 m lets the nearest obstacle
+    # cell stand 0.200 m from the agent's cell and "0.20 m" pushes it to 0.224 m, one cell class further. On
+    # the 180 single-storey MP3D episodes of that day's paired check, differing in this number alone, 0.18 m
+    # gave SR 73.3 % and SPL 0.325 and 0.20 m gave 71.1 % and 0.322 (2 won, 6 lost): the stricter rung
+    # reached fewer standing points (92 -> 52), gave a target up for want of a route more often (29 -> 49)
+    # and was refused fewer forward steps (6.79 -> 5.92 an episode). The better SR and SPL decided it; the
+    # refused steps it costs are the price. None (the default) is the policy's own body radius, whatever
+    # body it is given; a number must lie between ``RPTSettings.body_radius_m`` and ``min_clearance_m``
+    # (``RPTSettings`` checks it), and at ``min_clearance_m`` there is no second planner.
+    standing_retry_clearance_m: Optional[float] = None
     # A STANDOFF REACHED BY A DETOUR IS THE LAST CHOICE, NOT THE FIRST (since 2026-11-05). The ring takes the
     # first point with a route, and a route much longer than the straight line to the target goes round
     # something -- the wall the target stands against, with the point on its far side. 00891-cvZr5TUy5C5/000006:
     # the memory placed half a metre into the bathroom wall, the ring's front-arc point at 60 degrees landed in the
-    # wall and the navmesh projection moved it to the room beyond; a 6.6 m known-floor route for a target 3.4 m
+    # wall and was moved to the nearest floor, in the room beyond; a 6.6 m known-floor route for a target 3.4 m
     # away, walked out of sight round the outside of the bathroom to inspect a wall. A route longer than
-    # ``standoff_detour_factor`` times the range plus ``standoff_detour_slack_m`` is kept as the fallback while the
-    # other bearings and planners -- the unknown through the doorway among them -- are asked; the shortest detour
-    # is taken only when nothing else has a route. 0 disables the rule.
+    # ``standoff_detour_factor`` times the range plus ``standoff_detour_slack_m`` is set aside while the other
+    # bearings and planners are asked -- and, since 2026-11-15, while the closing can still walk toward the target
+    # on observed floor or owes the footing sweep (``_no_path``): the shortest detour is taken only when nothing
+    # else is left from where the agent stands. The walk is measured over the agent's standing floor. The same
+    # factor and slack bound the walk to the nearest observed floor (``_nearest_reachable``), against the distance
+    # that walk brings the agent nearer: a cell near the target that is a detour away is behind the same wall.
+    # 0 disables the rule everywhere.
     standoff_detour_factor: float = 1.5
     standoff_detour_slack_m: float = 1.0
     # A LOCKED TARGET SEEN FROM WITHIN THE TERMINAL RANGE IS THE TARGET, WHATEVER THE ANCHOR SAYS (since
@@ -207,14 +238,16 @@ class TargetClosingSettings:
     # problem. Border clipping, incoherent depth and the map's contradiction stand.
     # 1.0 disables the override.
     override_confidence: float = 0.80
-    # The semantic sanity check (``target_context.suspect``): a candidate in a room
-    # whose STRONG type excludes the target, or whose measured surface height
-    # contradicts its class (a counter top read as a bed), counts
+    # The geometric sanity check (``target_context.suspect``): a candidate whose
+    # measured surface height contradicts its class's band (a counter top read as
+    # a bed; ``target_context.CLASS_HEIGHT_BANDS``, a hand-written per-class table) counts
     # ``context_penalty`` of its confidence toward the start threshold and needs
     # ``context_confirmation_frames`` consecutive frames from at least two
     # viewpoints ``context_baseline_m`` apart to lock. Allensville/2 and
     # Newfields/2 of the 5x3 benchmark STOPped on a kitchen counter at 0.55 m after
     # two frames from one spot. ``context_check=False`` is the former behaviour.
+    # (Until 2026-11-15 a candidate in a room whose STRONG type a table excluded
+    # for the target was doubted too; that half went with ``room_priors.py``.)
     context_check: bool = True
     context_penalty: float = 0.70
     context_confirmation_frames: int = 4
@@ -329,96 +362,58 @@ class TargetClosingSettings:
     stop_centring: bool = True
     stop_confidence: float = 0.50
     weak_stop_max_holds: int = 2
-    # THE STOP OVERSHOOT (since 2026-10-14). The terminal ranges are read short of the truth: the
-    # near edge of a box with floor in it, and a centroid fused from the near surfaces, both stand
-    # nearer than the object's footprint does, and the evaluator measures to the footprint.
-    # Markleeville/000188 (``benchmark_toilet_10episodes_20261014T143259Z``) STOPped on a 0.84 m
-    # near-edge reading 1.27 m from the toilet's footprint -- DTG 0.27, SR 0. (Reading a small
-    # object's range from the fused memory instead was tried the same day and flipped CLOSE and
-    # INSPECT on alternate frames; see ``_fresh_measured``.) So once the STOP is DECIDED, on
-    # whichever evidence, the closing walks on toward the target and STOPs then -- no frame is
-    # consulted, nothing is verified again, the decision stands: ``stop_overshoot_steps`` (one)
-    # MOVE_FORWARD always, then more, up to ``stop_overshoot_max_steps`` in all, while the 3-D
-    # memory still stands farther than ``stop_overshoot_within_m`` from the agent. The memory is
-    # about the footprint's near face (000188: 1.25 m where the footprint's disc began at 1.27),
-    # so a memory inside 0.90 m is a tenth inside the evaluator's radius; the near edge is not
-    # trusted for this -- it is what decided the STOP, and in 000188 it undercut the memory by
-    # 0.41 m where the eight STOPs that succeeded agreed with it within 0.14. Verified in turn
-    # (2026-10-14 evening): two steps always, SR 0.90 but every other STOP 0.01-0.07 SPL dearer
-    # (``…155701Z``); one step always, SR 0.80 with 000188 STOPped 3 cm outside the disc
-    # (``…162832Z``); on those nine deciding frames this rule takes the second step twice.
-    # A step is taken only while the memory would still stand ``stop_overshoot_min_range_m`` or
-    # more beyond the agent after it, and the near edge the deciding frame measured (when it did)
-    # at least the body radius; the agent must face within a quarter turn of the memory (farther
-    # off the converter would turn first, and one over a turn off is not "a step forward"); a
-    # step the converter reports blocked ends the overshoot at once, and
-    # ``stop_overshoot_max_actions`` bounds the whole stage, turns included (the three turns a
-    # quarter-turn error can take, plus the steps). ``stop_overshoot_max_steps`` 0 restores the
-    # STOP on the deciding frame for an object on the floor (a RAISED one reads its own ceiling,
-    # ``stop_overshoot_elevated_max_steps`` below; both at 0 is the overshoot off for every target);
-    # 1 is one step and never a second. The Habitat entrypoints set the planar pair to 0 under a
-    # VIEW-POINT evaluator (``habitat.entrypoint.method_defaults``, HM3D since 2026-11-05, MP3D
-    # since the 2026-11-11 merge): it measures to the goal's view points with a 0.1 m radius, not to
-    # a footprint, and on 70 recorded HM3D STOPs the step never helped, cost margin in 18 and walked
-    # 00891/000006 from 0.02 m to 0.16 m -- out of the region. A raised target keeps its steps
-    # there (``_terminal`` reads the ceiling that applies): the view points of a raised object stand
-    # closer, so the two findings are one rule.
-    stop_overshoot_steps: int = 1
-    stop_overshoot_max_steps: int = 2
-    stop_overshoot_within_m: float = 0.90
-    stop_overshoot_min_range_m: float = 0.45
-    stop_overshoot_max_actions: int = 5
-    # THE OVERSHOOT STANDS CLOSER UNDER A RAISED TARGET (since 2026-11-10). The evaluator's view points lie
-    # within 1 m planar of an object's box at the object's own height, and only where the object's pixels
-    # show with the camera turned to it; for an object raised off the floor that second test prunes the far
-    # points, since a camera 0.88 m up must look up at it. MP3D val, the single-storey set's goals: the
-    # farthest view point stands 1.02 m from the box for an object on the floor (median) but 0.84 m for one
-    # whose underside is 0.3 m up or more -- 0.81 m for a picture, 0.72 m for a wall cabinet. So a wall
-    # cabinet whose underside is 0.9 m up, a picture, a towel on its rail, a cushion on a sofa's seat must be
-    # stood under more closely than a chair: 2azQ1b91cZZ/000025 STOPped 0.86 m from its cabinet's centre,
-    # DTG 0.22, SR 0. With ``elevation_overshoot`` the range the ``stop_overshoot_within_m`` test reads is
-    # ``hypot(planar, lowest_m - base)`` -- the memory's planar range lifted by the target's lowest measured
-    # point above the agent's base -- so the steps go on (``stop_overshoot_elevated_max_steps`` of them at
-    # most) until that lifted range is within the radius, or ``stop_overshoot_min_range_m`` stops them. An
-    # object on the floor reads as before. A lowest point under ``elevation_min_m`` above the base is an
-    # object on the floor (a chair whose legs the near-surface component dropped reads its seat at 0.45 m; a
-    # toilet's bowl its base): no lift.
-    elevation_overshoot: bool = True
-    elevation_min_m: float = 0.30
-    stop_overshoot_elevated_max_steps: int = 3
-    # THE STANDOFF OF A PLANAR TARGET IS IN FRONT OF IT (since 2026-11-10). The view points of a thin
-    # wall-mounted object stand within its own width along the wall (0.26 m beyond it at the median over the
-    # set's 78 pictures, against 0.6-0.9 m for every other category): a 2 cm picture shows nothing from
-    # beside itself. The standoff ring starts from the agent's bearing (``target_path.TargetPath``), so a
-    # picture first seen at a grazing angle was approached and STOPped on from beside it, within the 1 m band
-    # and 0.1-0.5 m from the nearest view point (2azQ1b91cZZ/000157, QUCTc6BB5sX/000055, zsNo4HB9uLZ/000045:
-    # 0.26-0.38 m beside the width, 60-69 degrees off the wall's normal; every picture success of the run
-    # stood within 0.28 m of the width). With ``frontal_standoff`` a lock whose sightings measure a STANDING
-    # PLANE (``perception/face_normal.py``: every depth pixel of the mask fitted as a plane, its spread along the
-    # smallest axis under 5 cm, the normal near horizontal -- a picture, a cabinet's front, a shower screen; a
-    # chair or a sofa is no plane)
-    # keeps that plane's normal (``face_normal_xy``: the mean over its sightings' normals, trusted while they
-    # agree; a sighting more than ``frontal_refine_deg`` off the mean is counted as a conflict), its standoff
-    # ring is tried about the normal BEFORE the agent's bearing (``target_path``) -- at the standoff radius and
-    # then at ``frontal_inner_radii_m``, since a plane has nothing in front of it to collide with and a picture in
-    # a 0.7 m corridor has its view points nearer than the ring (2azQ1b91cZZ/000157) -- and an in-range sighting
-    # from more than ``frontal_off_normal_deg`` off the normal does not STOP while a frontal standoff with a route
-    # is still to be walked, at most ``frontal_max_deferrals`` actions, then the STOP rules apply as before. The
-    # angle is read from the memory, which lies on the NEAR part of a grazed object (up to half its width toward
-    # the agent), so the threshold is tighter than the view points' own 50-degree spread. A first version read the
-    # "front" off the map's free cells, which point to the explored side -- the agent's own -- and move as the map
-    # fills; the sighting's plane does neither.
-    # The rule is for RAISED planes -- a picture, a wall cabinet, a towel on its rail, whose underside stands at
-    # least ``frontal_min_elevation_m`` above the base: the mechanism (view points only in front) is theirs, and a
-    # plane standing on the floor -- a cabinet's front, a table's apron, a cushion on a seat, a chair's backrest --
-    # has view points all round and loses only steps to a frontal detour (90 of 180 locks read a plane when the
-    # rule was ungated, 2026-11-10, at -1.7 SPL points over them).
-    frontal_standoff: bool = True
-    frontal_min_elevation_m: float = 0.6
-    frontal_off_normal_deg: float = 35.0
-    frontal_refine_deg: float = 45.0
-    frontal_max_deferrals: int = 12
-    frontal_inner_radii_m: tuple = (0.65, 0.45)
+    # THE AGENT WALKS ON TO THE STOP DISTANCE BEFORE IT STOPS (the approach before STOP; in this form since
+    # 2026-11-16). The STOP is DECIDED on the closing's own evidence -- a fresh, whole, confident box of the
+    # target inside ``terminal_distance_m`` -- and how near the target the agent must then STAND is a criterion
+    # of its own, because it is not the method's to choose: a benchmark defines a success zone round each goal
+    # object, and its adapter states that zone here from the benchmark's published definition
+    # (``closing/stop_criterion.py`` has the two measures and what the agent reads for each; the Habitat
+    # entrypoints set HM3D's and MP3D's, ``habitat.entrypoint.method_defaults``):
+    #   * ``stop_within_m``: the range inside which the STOP is taken. 0 (the default, for a deployment with
+    #     no such definition) takes it on the deciding frame, inside ``terminal_distance_m``. (Not
+    #     ``RPTSettings.stop_distance_m``: that is the legacy pursuit's standoff, which the closing never reads.)
+    #   * ``stop_measure``: ``planar`` -- the horizontal range to the target's nearest measured point -- or
+    #     ``euclidean`` -- that range and the height of the target's lowest measured point above the floor
+    #     under the agent, as the two legs of a triangle. A lowest point under ``stop_elevation_min_m`` is an
+    #     object on the floor (a chair whose legs the near-surface component dropped reads its seat at 0.45 m,
+    #     a toilet's bowl its base; under 0.3 m the lift changes a 0.9 m range by less than 5 cm).
+    # Once the STOP is decided and the range reads beyond the distance, the closing walks straight on toward
+    # the target and STOPs when the range is within it. The decision stands meanwhile: no frame is consulted
+    # and nothing is verified again -- under a raised target the box leaves the top of the frame, before a low
+    # one it drops under it, and a frame that lost the box is not evidence against a target just verified. The
+    # range is the deciding frame's (its fresh near edge, or the planar range to the 3-D memory when the STOP
+    # was decided without a fresh box), carried forward by the agent's own displacement. The walk ends, and the
+    # STOP is taken where it ends, also when:
+    #   * a step is refused (the simulator moves nothing on contact): as near as the body gets;
+    #   * the memory would stand under ``stop_approach_min_range_m`` after another step, or the measured near
+    #     edge under the body radius: the agent does not walk into what it is stopping at. 0.30 m is the
+    #     clearance the planner itself keeps from an obstacle (0.25 m) and a margin; a target whose underside is
+    #     raised by the stop distance or more -- within it of no place on the floor -- is stood under that
+    #     closely and the STOP taken there (``stop_approach_shortfalls`` counts the walks that end short);
+    #   * ``stop_approach_max_steps`` steps are taken (four: the whole terminal range in forward steps), or
+    #     ``stop_approach_max_actions`` actions with the turns (the agent must face within a quarter turn of
+    #     the memory to step; farther off the converter turns first, and a memory more than a quarter turn
+    #     off is not "a step forward");
+    #   * the action being decided is the last the episode's budget holds: a decided STOP is never walked
+    #     past the step limit.
+    # History. A first form (2026-10-14) took one step always and a second while the memory stood beyond 0.9 m,
+    # for Gibson's footprint evaluator; the Habitat entrypoints switched it off for objects on the floor
+    # (2026-11-05) and stepped in under RAISED targets, by the lifted range the ``euclidean`` measure reads
+    # now, for at most three steps and no nearer than 0.45 m (2026-11-10). All of it was removed on 2026-11-16
+    # as rules switched by which evaluator scores a run and sized on recorded validation STOPs -- at a measured
+    # cost of eight successes in 180 MP3D episodes, every one a STOP with the target in view a few decimetres
+    # outside the zone -- and brought back the same day in this form: an agent that knows by its depth how
+    # far the target stands has no reason to stop short of the zone, and what the zone IS -- one distance and
+    # one measure for a whole dataset -- is the benchmark's published definition, which its adapter may state.
+    # What stays out of the method is the position of any view point, of any goal, at run time. The frontal
+    # standoff of raised planar targets (2026-11-10) is not restored.
+    stop_within_m: float = 0.0
+    stop_measure: str = PLANAR
+    stop_elevation_min_m: float = 0.30
+    stop_approach_max_steps: int = 4
+    stop_approach_min_range_m: float = 0.30
+    stop_approach_max_actions: int = 7
+    stop_sidestep: bool = False
     # After a release, no new takeover may START on a far candidate for this
     # many actions: six twelve-step verifications from one spot three metres
     # from the couch (Ranchester attempt 4) were the same failure repeated,
@@ -471,8 +466,9 @@ class TargetClosingSettings:
     release_after_footing_steps: int = 6
     boxed_in_radius_m: float = 1.0
     # Before the sweep and the release, the walk that IS possible (since 2026-10-28): when no standoff
-    # ring point has a route from here, the reachable cell nearest the target -- at the floor standoff,
-    # then at the body radius -- is walked to when it brings the agent ``nearest_progress_m`` closer,
+    # ring point has a route from here, the reachable cell nearest the target -- for the default planner,
+    # then for the retry planner (``standing_retry_clearance_m``) -- is walked to when it brings the agent
+    # ``nearest_progress_m`` closer,
     # up to ``nearest_approaches`` such walks per lock. From the new spot the floor between fills in and
     # the ring is tried again on every action. The GT-oracle sweep of 2026-10-26 released 75 locked
     # targets as "no safe path from here" at a median 4.1 m, with the target in plain view; the search
@@ -529,7 +525,7 @@ class TargetClosingSettings:
     # within ``sudden_proximity_m`` with no approach history -- the agent turned and there
     # it was -- is not closed on from that single viewpoint. Before the lock the agent
     # backs ``backoff_steps`` forward steps into space it knows to be clear (its own
-    # trail, the observed grid, the floor guard, A*, the NavMesh when bound), turns back to
+    # trail, the observed grid's standing floor, the floor guard, A*), turns back to
     # face the remembered coordinates and re-verifies from there; the whole manoeuvre is
     # bounded by ``backoff_max_actions`` (a retreat straight back is six 30-degree turns,
     # three steps and six turns back). With no clear space known it is skipped and
@@ -571,8 +567,29 @@ class TargetClosingSettings:
     # terminal range, the closing STOPs. False restores the former releases.
     support_surface_resilience: bool = True
     support_surface_classes: tuple = SUPPORT_SURFACE_CLASSES
+    # WHICH CLOSING RUNS (since 2026-12-07, ``closing/factory.py``). ``legacy`` is the ``TargetClosing`` of this
+    # module, and every field above is its own. ``pigeon`` is ``closing/pigeon_closing.PigeonClosing``: the
+    # detector prompts, score threshold, mask-cloud object memory, vision-language verification and STOP rule
+    # of PIGEON (arXiv 2511.13207), which reads none of the fields above but the standing-point ones the
+    # shared approach path needs. ``pigeon`` then holds that closing's constants IN FULL
+    # (``closing/pigeon_settings.PigeonClosingSettings`` as a JSON object, defaults filled in), so the run
+    # record states every number used; under ``legacy`` it must be empty. The legacy closing stays the
+    # default and the ablation: a policy config that says nothing runs exactly what it ran before.
+    method: str = LEGACY
+    pigeon: dict = field(default_factory=dict)
 
     def __post_init__(self):
+        if self.method not in METHODS:
+            raise ValueError("target_closing.method must be one of %s, got %r" % (", ".join(METHODS), self.method))
+        if not isinstance(self.pigeon, dict):
+            raise ValueError("target_closing.pigeon must be a JSON object of PigeonClosingSettings fields")
+        if self.method == PIGEON:
+            object.__setattr__(self, "pigeon", asdict(PigeonClosingSettings(**self.pigeon)))
+        elif self.pigeon:
+            raise ValueError("target_closing.pigeon holds settings but method is %r; no setting is silently ignored"
+                             % (self.method,))
+        if type(self.bearing_followup) is not bool:
+            raise ValueError('bearing_followup must be boolean')
         if isinstance(self.confidence, bool) or not math.isfinite(self.confidence) or not 0 < self.confidence <= 1:
             raise ValueError("Target confidence must be in (0, 1]")
         if (isinstance(self.track_confidence, bool) or not math.isfinite(self.track_confidence)
@@ -602,9 +619,22 @@ class TargetClosingSettings:
             value = getattr(self, key)
             if isinstance(value, bool) or not math.isfinite(value) or value < 0:
                 raise ValueError("%s must be finite and non-negative" % key)
-        for key in ("floor_cut_terminal", "blind_cone_stop"):
+        for key in ("floor_cut_terminal", "blind_cone_stop", "stop_sidestep"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError("%s must be a bool" % key)
+        for key in ("stop_within_m", "stop_elevation_min_m", "stop_approach_min_range_m"):
+            value = getattr(self, key)
+            if isinstance(value, bool) or not isinstance(value, (int, float)) or not math.isfinite(value) or value < 0:
+                raise ValueError("%s must be finite and non-negative" % key)
+        if self.stop_within_m > self.terminal_distance_m + self.range_tolerance_m:
+            raise ValueError("stop_within_m lies beyond the terminal range the STOP is decided in "
+                             "(terminal_distance_m + range_tolerance_m); 0 takes the STOP on the deciding frame")
+        if self.stop_measure not in MEASURES:
+            raise ValueError("stop_measure must be one of %s, got %r" % (", ".join(MEASURES), self.stop_measure))
+        if type(self.stop_approach_max_steps) is not int or self.stop_approach_max_steps < 1:
+            raise ValueError("stop_approach_max_steps must be a positive int (stop_within_m 0 switches the approach off)")
+        if type(self.stop_approach_max_actions) is not int or self.stop_approach_max_actions < self.stop_approach_max_steps:
+            raise ValueError("stop_approach_max_actions must be an int of at least stop_approach_max_steps")
         if type(self.blind_cone_max_missing) is not int or self.blind_cone_max_missing < 1:
             raise ValueError("blind_cone_max_missing must be a positive int")
         if (isinstance(self.blind_cone_min_fraction, bool) or not math.isfinite(self.blind_cone_min_fraction)
@@ -627,39 +657,6 @@ class TargetClosingSettings:
             raise ValueError("stop_confidence must lie in [track_confidence, 1]")
         if type(self.weak_stop_max_holds) is not int or self.weak_stop_max_holds < 0:
             raise ValueError("weak_stop_max_holds must be a non-negative int")
-        if type(self.stop_overshoot_steps) is not int or self.stop_overshoot_steps < 0:
-            raise ValueError("stop_overshoot_steps must be a non-negative int")
-        if type(self.stop_overshoot_max_steps) is not int or self.stop_overshoot_max_steps < self.stop_overshoot_steps:
-            raise ValueError("stop_overshoot_max_steps must be an int of at least stop_overshoot_steps")
-        if type(self.elevation_overshoot) is not bool:
-            raise ValueError("elevation_overshoot must be a bool")
-        if isinstance(self.elevation_min_m, bool) or not math.isfinite(self.elevation_min_m) or self.elevation_min_m < 0:
-            raise ValueError("elevation_min_m must be finite and non-negative")
-        if (type(self.stop_overshoot_elevated_max_steps) is not int
-                or self.stop_overshoot_elevated_max_steps < self.stop_overshoot_max_steps):
-            raise ValueError("stop_overshoot_elevated_max_steps must be an int of at least stop_overshoot_max_steps")
-        if type(self.frontal_standoff) is not bool:
-            raise ValueError("frontal_standoff must be a bool")
-        for key in ("frontal_off_normal_deg", "frontal_refine_deg"):
-            value = getattr(self, key)
-            if isinstance(value, bool) or not math.isfinite(value) or not 0.0 < value <= 90.0:
-                raise ValueError("%s must lie in (0, 90] degrees" % key)
-        if type(self.frontal_max_deferrals) is not int or self.frontal_max_deferrals < 0:
-            raise ValueError("frontal_max_deferrals must be a non-negative integer (0: never defer a STOP)")
-        if (isinstance(self.frontal_min_elevation_m, bool) or not math.isfinite(self.frontal_min_elevation_m)
-                or self.frontal_min_elevation_m < 0):
-            raise ValueError("frontal_min_elevation_m must be finite and non-negative (0: every standing plane)")
-        if isinstance(self.frontal_inner_radii_m, list):
-            object.__setattr__(self, "frontal_inner_radii_m", tuple(self.frontal_inner_radii_m))
-        if (not isinstance(self.frontal_inner_radii_m, tuple)
-                or any(isinstance(r, bool) or not math.isfinite(r) or r <= 0 for r in self.frontal_inner_radii_m)):
-            raise ValueError("frontal_inner_radii_m must be a tuple of positive, finite radii (empty: the standoff ring only)")
-        for key in ("stop_overshoot_within_m", "stop_overshoot_min_range_m"):
-            value = getattr(self, key)
-            if isinstance(value, bool) or not math.isfinite(value) or value <= 0:
-                raise ValueError("%s must be positive and finite" % key)
-        if type(self.stop_overshoot_max_actions) is not int or self.stop_overshoot_max_actions < self.stop_overshoot_max_steps:
-            raise ValueError("stop_overshoot_max_actions must be an int of at least stop_overshoot_max_steps")
         if type(self.release_cooldown_actions) is not int or self.release_cooldown_actions < 0:
             raise ValueError("release_cooldown_actions must be a non-negative int")
         if self.terminal_distance_m + self.range_tolerance_m > self.look_down_distance_m:
@@ -716,7 +713,7 @@ class TargetClosingSettings:
         for key in ("history_stop_after_missing", "backoff_steps", "backoff_max_actions"):
             if type(getattr(self, key)) is not int or getattr(self, key) < 1:
                 raise ValueError("%s must be a positive int" % key)
-        for key in ("backoff", "support_surface_resilience", "through_unknown", "closest_approach_stop",
+        for key in ("backoff", "support_surface_resilience", "closest_approach_stop",
                     "release_on_bound", "terminal_resighting"):
             if type(getattr(self, key)) is not bool:
                 raise ValueError("%s must be a bool" % key)
@@ -732,9 +729,13 @@ class TargetClosingSettings:
         for key in ("backoff_persistence_frames", "backoff_persistence_window"):
             if type(getattr(self, key)) is not int or getattr(self, key) < 1:
                 raise ValueError("%s must be a positive int" % key)
-        if (isinstance(self.through_unknown_cost, bool) or not math.isfinite(self.through_unknown_cost)
-                or self.through_unknown_cost < 1.0):
-            raise ValueError("through_unknown_cost must be finite and at least 1 (the cost of open floor)")
+        if (isinstance(self.standing_snap_m, bool) or not math.isfinite(self.standing_snap_m)
+                or self.standing_snap_m < 0):
+            raise ValueError("standing_snap_m must be finite and non-negative (0: a ring point must itself be standing floor)")
+        if self.standing_retry_clearance_m is not None and (
+                isinstance(self.standing_retry_clearance_m, bool) or not isinstance(self.standing_retry_clearance_m, (int, float))
+                or not math.isfinite(self.standing_retry_clearance_m) or self.standing_retry_clearance_m <= 0):
+            raise ValueError("standing_retry_clearance_m must be positive and finite, or None for the body radius")
         for key in ("standoff_detour_factor", "standoff_detour_slack_m"):
             value = getattr(self, key)
             if isinstance(value, bool) or not math.isfinite(value) or value < 0:
@@ -774,8 +775,9 @@ class TargetClosing:
     centring tilt per inspection) at or above ``stop_confidence``.
     """
 
-    def __init__(self, policy):
+    def __init__(self, policy, *, target_only=False):
         self.policy, self.settings = policy, policy.settings.target_closing
+        self.target_only = target_only
         self.path = TargetApproachPath(policy)
         self.rejected = []                 # (anchor xyz, floor id, action, radius m, why) per released candidate
         self.releases = 0
@@ -829,10 +831,12 @@ class TargetClosing:
         self.strong_box_steps = []         # the last actions a box of the class at or above ``confidence`` was in the frame
         self.inspection_steps = 0          # inspection frames answered with a step: the fresh range a step beyond the limit
         self.dead_band_alignments = 0      # inspection frames read as aligned because a turn back would undo the last turn
-        self.through_unknown_routes = 0    # standoff routes planned through unknown cells after the known floor had none
+        self.retry_standoffs = 0           # standoffs the default planner had no route to, reached at ``standing_retry_clearance_m``
+        self.standoffs_revoked = 0         # standoffs given up because the map stopped showing them as standing floor
         self.widened_standoffs = 0         # standoffs found beyond the standoff ring, after no point of it had a route
         self.back_arc_standoffs = 0        # standoffs taken beside or behind the target, the front arc having no route
-        self.standoff_detours = 0          # standoffs taken on a route a detour long, nothing else having a route
+        self.standoff_detours = 0          # standoffs taken on a route a detour long, nothing else left to try from there
+        self.far_side_standoffs = 0        # standoffs taken beside, behind or out of the map's sight of a target whose front was still unobserved
         self.terminal_resightings = 0      # locked frames counted inside the terminal range though outside the anchor's cylinder
         self.step_out_inspections_kept = 0 # inspections kept on a centred frame a step outside the limit (the step rule's)
         self.history_stops_unseen = 0      # memory STOPs refused because the last fresh box was too old (``history_stop_max_unseen``)
@@ -843,14 +847,10 @@ class TargetClosing:
         self.clipped_resumptions_withheld = 0  # ... or on a box the frame's side cut, whose range is the visible part's
         self.resighting_reselections = 0   # frames whose re-sighting was not the first box of the class (``_best_projected``)
         self.occluder_reads = 0            # candidate frames whose box was read around a surface standing in front of the target
+        self.stop_approaches = 0           # decided STOPs that walked on to the stop distance first (``stop_within_m``)
+        self.stop_approach_steps = 0       # MOVE_FORWARDs taken between a decided STOP and the STOP
+        self.stop_approach_shortfalls = 0  # ... of those walks, the ones that ended with the range still beyond the distance
         self.sweep_releases = 0            # verifications released after a fruitless sweep cycle, before the budget
-        self.overshoot_commands = 0        # MOVE_FORWARDs asked for between a decided STOP and the STOP (``stop_overshoot_steps``)
-        self.elevated_overshoot_steps = 0  # overshoot steps beyond the planar rule's, under a raised target (``elevation_overshoot``)
-        self.frontal_standoffs = 0         # standoffs chosen about the target's facing normal, not the agent's bearing (``frontal_standoff``)
-        self.frontal_deferrals = 0         # in-range STOPs deferred from beside a planar target for its frontal standoff
-        self.frontal_reselections = 0      # agent-ring standoffs re-selected about a normal that arrived after them
-        self.frontal_deferral_caps = 0     # locks whose deferrals ran out (``frontal_max_deferrals``)
-        self.face_normal_conflicts = 0     # sightings whose plane disagreed with the lock's normal beyond ``frontal_refine_deg``
         self.bearing_starts = 0            # bearing approaches begun on an RGB box without a usable depth
         self.bearing_resolved = 0          # ... of which a frame with depth turned into a verification
         self.bearing_abandoned = 0         # ... and those given up: lost, out of actions, or not moving
@@ -860,6 +860,8 @@ class TargetClosing:
         self.bearing_failures = []         # (robot xy, floor id, action) per bearing approach given up
         self._depthless = []               # this frame's strong, whole boxes of the class with no usable depth
         self._in_frame = []                # this frame's whole boxes of the class at the threshold in force
+        self.followups_started = 0
+        self._standing = None              # this action's standing floors, by clearance (``standing_floor``)
         self._clear()
 
     def _clear(self):
@@ -886,6 +888,7 @@ class TargetClosing:
         self.footing_done = False          # a footing sweep was asked for by this lock
         self.pathless_after_footing = 0    # pathless actions since the sweep ended
         self.nearest_goal = None           # the nearest-reachable walk in force (``_nearest_reachable``)
+        self.nearest_planner = None        # ... and the planner its route was found with (None: the default)
         self.nearest_tried = []            # spots walked to under this lock for want of a standoff route
         self.close_trail = []              # (x, y) per consecutive CLOSE action, for the stall clock
         self.suspect = None                # why the context check doubts this candidate (``target_context``)
@@ -898,10 +901,6 @@ class TargetClosing:
         self.terminal_missing = 0          # consecutive terminal-range frames without a fresh target box
         self.visible_floor_m = None        # the lowest height of the fresh frame's supported points
         self.lowest_m = None               # the lowest height the target's supported points reached over this lock
-        self.face_normal_xy = None         # the planar unit normal of a planar target, toward the room (``frontal_standoff``)
-        self.face_normal_sum = [0.0, 0.0]  # the sightings' normals summed; their mean is ``face_normal_xy`` while they agree
-        self.face_normal_count = 0
-        self.lock_deferrals = 0            # this lock's frontal STOP deferrals (``frontal_max_deferrals``)
         self.top_m = None                  # ... and the highest: the object's measured top, for the below-the-frame test
         self.footprint_m = None            # the anchor frame's footprint half-extent (``perception.footprint_radius_m``)
         self._floor_cut_step = -1          # the last action whose terminal range the memory supplied (counted once)
@@ -919,8 +918,64 @@ class TargetClosing:
         self.inspection_blocked = False    # ... and one of them did not: the floor ends here
         self.inspection_turn = None        # (step, sign) of the inspection's last centring turn on a fresh box
         self.sweep_actions = 0             # consecutive verification actions spent sweeping for a candidate out of view
-        self.overshoot = None              # the decided STOP's forward steps in progress (``_terminal``), else None
+        self.stop_approach = None          # the decided STOP's walk to the stop distance in progress (``_terminal``), else None
+        self.stop_decision = None          # what both stop measures read on the frame the STOP was decided (the record's)
+        self.followup = None
         self.bearing = None                # the BEARING approach in force (an RGB box without depth): its box, yaw, counts
+
+    def standing_floor(self, obs, world, standoff_m=None):
+        """The floor the agent may stand on and can walk to this action, on its own map (``world_model/standing_floor.py``).
+
+        Observed-free cells with every cell within the body radius observed
+        free too, joined to the agent through such cells -- one floor, the
+        same whichever planner is to walk there. ``standoff_m`` leaves out
+        the cells nearer than that to an observed obstacle, where a planner
+        keeping that standoff cannot end a route (:meth:`standing_planners`);
+        it defaults to the body radius, which leaves the floor whole, and is
+        never under it. Everything the closing sends the agent to stand on
+        is asked of this -- the standoff ring (``target_path``), the backing
+        manoeuvre's spot (``target_backoff``), the nearest floor
+        (:meth:`_nearest_reachable`) -- and nothing else is: no simulator
+        geometry, no unknown cell.
+
+        One floor per standoff per action: the ring alone asks up to two
+        hundred times. Keyed on the action, the map object and the agent's
+        cell, so a map swapped or a pose moved under a repeated step number
+        (the regression rig does both) is not answered from the last one.
+        """
+        body = float(self.policy.settings.body_radius_m)
+        standoff = body if standoff_m is None else max(body, float(standoff_m))
+        cell = world.world_to_grid(float(obs.pose.x), float(obs.pose.y))
+        key = (int(obs.step), cell)
+        if self._standing is None or self._standing[0] is not world or self._standing[1] != key:
+            self._standing = (world, key, {})
+        floors = self._standing[2]
+        if standoff not in floors:
+            floors[standoff] = standing_floor(world, (obs.pose.x, obs.pose.y), body, standoff_m=standoff)
+        return floors[standoff]
+
+    def standing_planners(self):
+        """``(planner, standoff_m)`` pairs to ask a standing point's route of, the roomier planner first.
+
+        The default planner (``None``) with the standing cells that keep its
+        own floor standoff from every observed obstacle (0.25 m), then --
+        when that has no route -- the retry planner with the standing cells
+        that keep ``standing_retry_clearance_m`` (0.18 m, the body radius), when the policy
+        has one that relaxes further than the default (the baseline's
+        default planner already relaxes to the body radius). A standing
+        point is offered to a planner only where that planner can end a
+        route, so the planner never has to move it; and the default planner
+        is asked first of every point it could stop at, because a planner
+        relaxed further trades a roomy way for a tight one half again as
+        short (``WeightedAStarParams.detour_factor``).
+        """
+        p = self.policy
+        body = float(p.settings.body_radius_m)
+        planners = [(None, max(body, float(p.planner_params.inflate_floor_m)))]
+        retry = getattr(p, "standing_retry_planner", None)
+        if retry is not None and retry.params.inflate_floor_m < p.planner_params.inflate_floor_m:
+            planners.append((retry, max(body, float(retry.params.inflate_floor_m))))
+        return planners
 
     def _clipped(self, box, intrinsics):
         return clipped_box(box, intrinsics, self.settings.border_margin_px)
@@ -1083,7 +1138,7 @@ class TargetClosing:
                 if self._rejected_nearby(xyz, p.mapping.floor_id, override=override, here=here) or self._boxed_in_here(obs):
                     self.same_spot_rejections += 1
                     continue
-            if not self.locked and contradicted_by_map(p, label, xyz, rows[-1].get("radius_m")) is not None:
+            if not self.target_only and not self.locked and contradicted_by_map(p, label, xyz, rows[-1].get("radius_m")) is not None:
                 self.map_rejections += 1                       # a confirmed non-target object stands here
                 continue
             doubt = self._suspect(obs, label, xyz) if (s.context_check and not self.locked) else None
@@ -1199,18 +1254,8 @@ class TargetClosing:
         return abs(normalize_angle(seen - bearing)) <= turn + 1e-6
 
     def _suspect(self, obs, label, xyz):
-        """Why the context check doubts a box of ``label`` at ``xyz`` (``target_context.suspect``), or None."""
-        p = self.policy
-        info, objects = {}, ()
-        graph = getattr(p, "graph", None)
-        world = getattr(p, "last_world", None)
-        if graph is not None and world is not None and getattr(graph, "labels", None) is not None:
-            pid = graph.room_near(world, (float(xyz[0]), float(xyz[1])), 0.6)
-            if pid is not None:
-                info = graph.label_info(pid) or {}
-                objects = graph.objects_in(pid)
-        return suspect(p.target, label, xyz, obs.pose.z, label=info.get("label"),
-                       strength=info.get("strength"), objects=objects)
+        """Why the context check doubts a box of ``label`` at ``xyz`` (``target_context.suspect``: its height), or None."""
+        return suspect(label, xyz, obs.pose.z)
 
     def blind(self):
         """Whether this frame carried no detector evidence (the service failed or is in back-off)."""
@@ -1222,7 +1267,7 @@ class TargetClosing:
             return
         self.processed = obs.step
         self.inspection_step_pending = False      # ``note_blocked`` for the last step has spoken before this frame
-        if self.overshoot is not None:
+        if self.stop_approach is not None:
             # The STOP is decided: the frames between it and the STOP are not evidence
             # (``_terminal``). Nothing is associated, released or re-verified on them.
             return
@@ -1243,6 +1288,9 @@ class TargetClosing:
             if projected:
                 # The step closer gave the box its depth: the verification begins HERE, on this
                 # frame, with a clock of its own (the bearing steps were not verification actions).
+                if self.followup is not None:
+                    self.followup.end(p, "fresh target depth")
+                    self.followup = None
                 self.bearing_resolved += 1
                 self.bearing = None
                 self.active = False
@@ -1260,7 +1308,8 @@ class TargetClosing:
             self.verification_yaw = obs.pose.yaw
             p.route_memory.clear("target_takeover")
             p._route = p._goal = None
-            p.peek.cancel(obs, "target_takeover", restore=False)
+            if not self.target_only:
+                p.peek.cancel(obs, "target_takeover", restore=False)
             p.camera_control.inspection = None
             glances = getattr(p, "glances", None)
             if glances is not None and glances.active is not None:
@@ -1289,7 +1338,6 @@ class TargetClosing:
             if heights:
                 self.lowest_m = float(heights[0]) if self.lowest_m is None else min(self.lowest_m, float(heights[0]))
                 self.top_m = float(heights[1]) if self.top_m is None else max(self.top_m, float(heights[1]))
-            self._note_face_normal(row.get("face_normal_xy"))
             range_m = math.dist(here, xyz[:2])
             if self.anchor is None:
                 # The 3-D memory and the approach ledger start with the takeover; a candidate
@@ -1337,7 +1385,8 @@ class TargetClosing:
                 self.suspect = doubt
             if self.backoff is None or not (self.backoff.state == "pending" or self.backoff.active):
                 self.locked |= self._confirmed()
-            p._target_xy, p._target_step, p._target_floor_id = self.xyz[:2], obs.step, self.floor_id
+            if not self.target_only:
+                p._target_xy, p._target_step, p._target_floor_id = self.xyz[:2], obs.step, self.floor_id
         else:
             glimpsed = False
             if not self.locked:
@@ -1353,7 +1402,8 @@ class TargetClosing:
                 else:
                     self.count = 0
                     self.sightings = []
-            self._support_resighting(obs)
+            if not self.target_only:
+                self._support_resighting(obs)
         if self.history is not None and self.xyz is not None:
             self.history.record(here, math.dist(here, self.xyz[:2]), obs.step)
         if self.backoff is not None and (self.backoff.state == "pending" or self.backoff.active):
@@ -1388,7 +1438,7 @@ class TargetClosing:
             else:
                 self._release(obs)
             return
-        if self.locked and s.release_on_failed_inspection and self.anchor is not None:
+        if not self.target_only and self.locked and s.release_on_failed_inspection and self.anchor is not None:
             landmark = contradicted_by_map(p, self.label or "", self.anchor)
             if landmark is not None and self._is_support(landmark.class_name):
                 landmark = None                # the surface the target stands on: the same spot, not another object
@@ -1435,7 +1485,8 @@ class TargetClosing:
             self.bearing_clipped_starts += 1
         p.route_memory.clear("target_bearing")
         p._route = p._goal = None
-        p.peek.cancel(obs, "target_bearing", restore=False)
+        if not self.target_only:
+            p.peek.cancel(obs, "target_bearing", restore=False)
         p.camera_control.inspection = None
         glances = getattr(p, "glances", None)
         if glances is not None and glances.active is not None:
@@ -1482,6 +1533,8 @@ class TargetClosing:
         b, s, p = self.bearing, self.settings, self.policy
         if p.mapping.floor_id != self.floor_id:
             return self._end_bearing(obs, "storey changed")
+        if self.followup is not None:
+            return  # alternate view has its own deadline, not the exhausted direct-bearing budget
         if self._in_frame:
             best = max(self._in_frame, key=lambda d: d.conf)
             b.update(last_seen=int(obs.step), box=tuple(best.xyxy), conf=float(best.conf), lost=0,
@@ -1508,6 +1561,18 @@ class TargetClosing:
     def _end_bearing(self, obs, why):
         """Give the bearing approach up: no rejection memory (nothing was placed), the spot remembered, the search resumes."""
         b = self.bearing
+        if (self.target_only and self.settings.bearing_followup and self.followup is None
+                and self.floor_id == self.policy.mapping.floor_id and b["conf"] >= self.settings.confidence
+                and obs.step + 2 < self.policy.episode.max_steps
+                and why.startswith(("lost:", "out of actions", "walked", "not moving", "no safe observed step"))):
+            self.followup = BearingFollowup(self, obs)
+            self.followups_started += 1
+            self.phase = "BEARING_FOLLOWUP"
+            return
+        if self.followup is not None:
+            self.followup.end(self.policy, why)
+            if self.floor_id == self.policy.mapping.floor_id:
+                self.bearing_failures.append(((obs.pose.x, obs.pose.y), self.floor_id, int(obs.step)))
         self.bearing_abandoned += 1
         self.bearing_failures.append((tuple(b["spot"]), self.policy.mapping.floor_id, int(obs.step)))
         pursuit = getattr(self.policy, "pursuit", None)
@@ -1551,6 +1616,18 @@ class TargetClosing:
         if abs(error) > turn + 1e-6:
             return NavigationCommand.hold(final_yaw=normalize_angle(obs.pose.yaw + error),
                                           info=dict(info, bearing_step="face the detection"))
+        if self.target_only:
+            # A distant RGB box is a direction, not range or proof of free floor. Check the
+            # actual discrete step, not an invented object position beyond the sensor horizon.
+            start = Pose2D(*here, obs.pose.yaw)
+            end = Pose2D(start.x + actions.forward_step_m * math.cos(start.yaw),
+                         start.y + actions.forward_step_m * math.sin(start.yaw))
+            gx, gy = world.world_to_grid(end.x, end.y)
+            if (not world.in_bounds(gx, gy) or world.grid[gy, gx] != world.values.free or
+                    p.planner.path_collides(world, [start, end], passable_start=start)):
+                self._end_bearing(obs, "no safe observed step on the bearing")
+                return NavigationCommand.hold(final_yaw=normalize_angle(obs.pose.yaw + error),
+                                              info=dict(info, bearing_step="release: no safe observed floor"))
         b["moves"].append(here)
         reach = 2.0 * actions.forward_step_m
         ahead = (obs.pose.x + reach * math.cos(obs.pose.yaw), obs.pose.y + reach * math.sin(obs.pose.yaw))
@@ -1651,18 +1728,12 @@ class TargetClosing:
         world = getattr(self.policy, "last_world", None)
         if world is None or self.xyz is None:
             return True
-        gx, gy = world.world_to_grid(obs.pose.x, obs.pose.y)
-        span = math.dist((obs.pose.x, obs.pose.y), self.xyz[:2])
-        margin = MEMORY_SIGHT_MARGIN_M
-        start = min(span, float(self.policy.settings.body_radius_m))
-        if span - margin <= start:
+        here = (float(obs.pose.x), float(obs.pose.y))
+        if not world.in_bounds(*world.world_to_grid(*here)):
             return True
-        ux, uy = (self.xyz[0] - obs.pose.x) / span, (self.xyz[1] - obs.pose.y) / span
-        x0, y0 = world.world_to_grid(obs.pose.x + start * ux, obs.pose.y + start * uy)
-        x1, y1 = world.world_to_grid(obs.pose.x + (span - margin) * ux, obs.pose.y + (span - margin) * uy)
-        if not (world.in_bounds(gx, gy) and world.in_bounds(x0, y0) and world.in_bounds(x1, y1)):
-            return True
-        clear = line_of_sight_clear(world.grid == world.values.occupied, x0, y0, x1, y1)
+        span = math.dist(here, self.xyz[:2])
+        clear = map_sight_clear(world, here, self.xyz[:2], skip_from_m=min(span, float(self.policy.settings.body_radius_m)),
+                                skip_to_m=MEMORY_SIGHT_MARGIN_M, off_map=True)
         if not clear and refusal:
             self.memory_sight_refusals += 1          # a memory STOP refused; the failed-inspection test counts its own
         return clear
@@ -1672,6 +1743,10 @@ class TargetClosing:
         here = (obs.pose.x, obs.pose.y)
         floor = self.policy.mapping.floor_id
         return any(f == floor and math.dist(xy, here) <= self.settings.boxed_in_radius_m for xy, f, _ in self.boxed_in)
+
+    def interrupt_for_spawn(self, obs):
+        """Discard the tread's target lock without recording negative evidence about the object."""
+        self._release(obs, why="recovering provisional stair spawn", remember=False)
 
     def _release(self, obs, radius_factor=1.0, why="unverified", remember=True):
         """Give a candidate back to exploration and remember the spot (``radius_factor`` times the rejection radius).
@@ -1687,7 +1762,8 @@ class TargetClosing:
         self.releases += 1
         self.released_step = int(obs.step)
         self.last_release = why
-        p._target_xy = p._target_id = p._target_floor_id = None
+        if not self.target_only:
+            p._target_xy = p._target_id = p._target_floor_id = None
         p._route = p._goal = None
         p.route_memory.clear("target_released")
         self._clear()
@@ -2104,8 +2180,14 @@ class TargetClosing:
         p, s = self.policy, self.settings
         if self.failure:
             self.fail(self.failure)
-        if self.overshoot is not None:
-            return self._overshoot_step(obs)
+        if self.stop_approach is not None:
+            return self._stop_approach_step(obs)
+        if self.followup is not None:
+            command = None if self.blind() else self.followup.command(self, obs, world)
+            if command is not None:
+                return command
+            self._end_bearing(obs, "alternate bearing view ended without depth")
+            return NavigationCommand.hold(final_yaw=obs.pose.yaw, info={"kind": "target_released"})
         if self.blind():
             return self._blind_frame(obs, world)
         if self.bearing is not None:
@@ -2193,11 +2275,6 @@ class TargetClosing:
         # object, and a low object without LOOK actions is still in the frame from here where
         # it may not be from the standoff (the Wiconisco toilet at 0.65 m is below the FOV).
         in_range = measured is not None and measured <= limit
-        if self.inspection_started is None and (in_range or (distance <= s.terminal_distance_m and not out_of_range)):
-            # Beside a planar target, in range, with its frontal standoff still to walk: not yet (``frontal_standoff``).
-            deferred = self._frontal_deferral(obs, world, distance)
-            if deferred is not None:
-                return deferred
         if self.inspection_started is None and arrived_a_step_out() and not nearly():
             self.arrived_step_out_inspections += 1
         if (self.inspection_started is not None or in_range or arrived_a_step_out()
@@ -2221,6 +2298,11 @@ class TargetClosing:
             self.no_path_steps = 0
             self.pathless_after_footing = 0
             return self._inspect_or_release(obs, distance)
+        return self._walk(obs, command, distance)
+
+    def _walk(self, obs, command, distance):
+        """One action along the route to a standoff: the stall clock, the phase and the approach pitch."""
+        p, s = self.policy, self.settings
         self.no_path_steps = 0
         self.pathless_after_footing = 0
         if self._approach_stalled(obs):
@@ -2281,21 +2363,35 @@ class TargetClosing:
         return NavigationCommand.hold(final_yaw=normalize_angle(bearing), info=info)
 
     def _no_path(self, obs, world, distance):
-        """A LOCKED target A* cannot reach from here: look at the floor around, then give the spot up.
+        """A LOCKED target with no standoff to walk to from here: walk nearer, look at the floor around, then give the spot up.
 
-        First the footing sweep (``footing_sweep``; the camera controller
-        owns it and its turns come back here one per action, tagged
-        ``FOOTING``): the blind disk under the camera is the usual reason a
-        path does not exist from where the agent has not moved, so the
-        sweep is asked for only while ``footing_unknown_fraction`` of the
-        cells within ``footing_radius_m`` are still unknown. Then, if the
-        sweep bought no path either -- or there was nothing to sweep -- the
-        lock is released without a rejection after
-        ``release_after_footing_steps`` pathless actions, the spot is
-        remembered as boxed in, and the search -- which can walk -- carries
-        on; a new takeover from within ``boxed_in_radius_m`` of here is
-        refused. Between those, the centring hold as before: the target
-        stays in view.
+        The standoff ring found no standing floor it could reach directly
+        (``target_path``). In order:
+
+        1. **The walk that IS possible** (:meth:`_nearest_reachable`): to
+           the observed floor nearest the target that is not a detour away.
+           From its end the floor between fills in and the ring is tried
+           again on every action.
+        2. **The footing sweep** (``footing_sweep``; the camera controller
+           owns it and its turns come back here one per action, tagged
+           ``FOOTING``): the blind disk under the camera is the usual reason
+           a path does not exist from where the agent has not moved, so the
+           sweep is asked for only while ``footing_unknown_fraction`` of the
+           cells within ``footing_radius_m`` are still unknown.
+        3. **The long way round**, once the sweep bought nothing or there
+           was nothing to sweep: the detour-long standoff the ring set aside
+           (``TargetApproachPath.take_deferred``), then the nearest observed
+           floor whatever the walk to it. Until 2026-11-15 the detour was the
+           ring's own last choice, behind the routes through unknown floor;
+           with those gone it waits here, behind everything that might show
+           the floor in front of the target instead.
+        4. **The release**: without a rejection after
+           ``release_after_footing_steps`` pathless actions, the spot
+           remembered as boxed in, and the search -- which can walk --
+           carries on; a new takeover from within ``boxed_in_radius_m`` of
+           here is refused.
+
+        Between those, the centring hold as before: the target stays in view.
         """
         p, s = self.policy, self.settings
         camera = p.camera_control
@@ -2313,6 +2409,12 @@ class TargetClosing:
                 if sweep is not None:
                     return self._footing_command(obs, sweep)
         if self.footing_done or not s.footing_sweep or not p.episode.action_spec.has_camera_tilt:
+            command = self.path.take_deferred(self, obs, world)
+            if command is not None:
+                return self._walk(obs, command, distance)
+            command = self._nearest_reachable(obs, world, distance, detours=True)
+            if command is not None:
+                return command
             self.pathless_after_footing += 1
             if self.pathless_after_footing >= s.release_after_footing_steps:
                 self.boxed_releases += 1
@@ -2328,22 +2430,36 @@ class TargetClosing:
                           "reason": "no safe path to the target %.1f m away from here; the search moves on" % distance})
         return self._scan(obs, None, "no safe target path; exploration remains suspended")
 
-    def _nearest_reachable(self, obs, world, distance):
-        """No standoff has a route: walk to the reachable cell nearest the target, when that brings the agent nearer.
+    def _nearest_reachable(self, obs, world, distance, detours=False):
+        """No standoff has a route: walk to the standing floor nearest the target, when that brings the agent nearer.
 
         The rung before the footing sweep and the boxed-in release (since
-        2026-10-28, ``nearest_approaches``). The standoff ring is tried
-        with every planner on every action; this is for the actions none
-        of them has a route. The passable graph is read at the floor
-        standoff and then at the body radius (the squeeze planner); over
-        the cells reachable from here the one nearest the target is chosen,
-        provided it lies ``nearest_progress_m`` nearer the target than the
-        agent and is not a spot already walked to under this lock. The walk
-        is a ``target_closing`` route like the ring's own, kept while it
-        makes progress; from its end the floor between fills in and the
-        ring is tried again. When no such cell exists, or
-        ``nearest_approaches`` walks have been made, the sweep and the
-        release follow as before.
+        2026-10-28, ``nearest_approaches``). The standoff ring is tried with
+        every planner on every action; this is for the actions none of them
+        has a route. The candidates are the agent's standing floor
+        (:meth:`standing_floor`: observed free, the body's clearance observed
+        free, joined to the agent) -- the cells the default planner can stop
+        at (0.25 m from every observed obstacle), then the cells the retry
+        planner can (``standing_retry_clearance_m``, 0.18 m). Of those the one
+        nearest the target is chosen, provided it lies ``nearest_progress_m``
+        nearer the target than the agent and is not a spot already walked to
+        under this lock. The walk is a ``target_closing`` route like the
+        ring's own, planned to that cell exactly and kept while it makes
+        progress; from its end the floor between fills in and the ring is
+        tried again. When no such cell exists, or ``nearest_approaches``
+        walks have been made, the sweep and the release follow as before.
+
+        A cell close to the target is not always a step toward it: the floor
+        on the far side of the wall a toilet stands against is 0.4 m from the
+        toilet and seven metres of walking away. So the walk over standing
+        floor (``StandingFloor.geodesic_m``) must fit the standoff ring's
+        detour rule applied to what the walk buys -- no longer than
+        ``standoff_detour_factor`` times the distance it brings the agent
+        nearer the target, plus the slack -- unless ``detours``, which
+        :meth:`_no_path` passes once nothing shorter is left (since
+        2026-11-15; until then the cells came off the planner's passable
+        graph, each was projected onto the simulator's navigation mesh, and
+        the length of the walk was not asked).
         """
         p, s = self.policy, self.settings
         if s.nearest_approaches <= 0 or self.xyz is None:
@@ -2354,37 +2470,23 @@ class TargetClosing:
         if self.nearest_goal is not None:
             goal = self.nearest_goal
             arrived = math.dist(here, goal) <= arrival or (p.route_memory.kind == "target_closing" and p.route_memory.arrived(obs))
-            if not arrived:
-                command = p._navigate(obs, world, goal, "target_closing")
+            if not arrived and self.standing_floor(obs, world).standable_at(goal):
+                command = p._navigate(obs, world, goal, "target_closing", planner=self.nearest_planner, exact_goal=True)
                 if command is not None:
                     return self._nearest_command(command, distance)
             self.nearest_tried.append(goal)
-            self.nearest_goal = None
+            self.nearest_goal = self.nearest_planner = None
         if len(self.nearest_tried) >= s.nearest_approaches:
             return None
-        planners = [p.planner]
-        squeeze = getattr(p, "squeeze_planner", None)
-        if squeeze is not None and squeeze.params.inflate_floor_m < p.planner_params.inflate_floor_m:
-            planners.append(squeeze)
-        gx, gy = world.world_to_grid(*here)
-        snap = max(1, int(round(p.sweep.settings.ranking.snap_radius_m / world.resolution)))
-        for planner in planners:
-            cost = assemble_cost_grid(p.planner.fields_for(world), planner.params, planner.params.inflate_floor_m)[0]
-            ids, graph = passable_graph(cost)
-            source = snap_cell(ids, gx, gy, snap)
-            if source is None or ids.max() < 0:
+        for planner, standoff_m in self.standing_planners():
+            floor = self.standing_floor(obs, world, standoff_m)
+            if not floor.reachable.any():
                 continue
-            distances = dijkstra(graph, directed=False, indices=int(ids[source[1], source[0]]))
-            ys, xs = np.nonzero(ids >= 0)
-            nodes = ids[ys, xs]
-            reachable = np.isfinite(distances[nodes])
-            if not reachable.any():
-                continue
-            xs, ys = xs[reachable], ys[reachable]
-            wx = world.origin_x + (xs + 0.5) * world.resolution
-            wy = world.origin_y + (ys + 0.5) * world.resolution
+            wx, wy = floor.cells_xy()
             euclid = np.hypot(wx - target[0], wy - target[1])
             nearer = euclid <= distance - s.nearest_progress_m
+            if nearer.any() and not detours and s.standoff_detour_factor > 0:
+                nearer &= floor.geodesic_m()[floor.reachable] <= TargetApproachPath.detour_allowance(s, distance - euclid)
             if not nearer.any():
                 continue
             for index in np.argsort(np.where(nearer, euclid, np.inf), kind="stable")[: s.nearest_approaches * 2]:
@@ -2393,17 +2495,9 @@ class TargetClosing:
                 goal = (float(wx[index]), float(wy[index]))
                 if any(math.dist(goal, spot) <= s.nearest_progress_m for spot in self.nearest_tried):
                     continue
-                if p.target_projector is not None:
-                    # The same seam the standoff ring uses: a goal is a navmesh point when the adapter can say so.
-                    snapped = p.target_projector((goal[0], goal[1], float(obs.pose.z)))
-                    if snapped is None or abs(float(snapped[2]) - float(obs.pose.z)) > 0.2:
-                        continue
-                    goal = (float(snapped[0]), float(snapped[1]))
-                    if math.hypot(goal[0] - target[0], goal[1] - target[1]) > distance - s.nearest_progress_m:
-                        continue
-                command = p._navigate(obs, world, goal, "target_closing", planner=None if planner is p.planner else planner)
+                command = p._navigate(obs, world, goal, "target_closing", planner=planner, exact_goal=True)
                 if command is not None:
-                    self.nearest_goal = goal
+                    self.nearest_goal, self.nearest_planner = goal, planner
                     self.nearest_routes += 1
                     return self._nearest_command(command, distance)
         return None
@@ -2778,16 +2872,14 @@ class TargetClosing:
         return None
 
     def _terminal(self, obs, distance, measured, info):
-        """The decided STOP -- taken now, or after the forward steps of ``stop_overshoot_steps``.
+        """The decided STOP -- taken now, or after the walk to the stop distance (``stop_within_m``).
 
         The decision is final here: every STOP of :meth:`_inspect` comes
-        through, and once the overshoot has begun no frame is consulted
-        again (:meth:`observe` and :meth:`plan` short-circuit on it) -- the
-        steps are walked blind toward the 3-D memory, and the STOP follows
-        whatever the detector shows meanwhile. ``stop_overshoot_steps``
-        steps always; more, up to ``stop_overshoot_max_steps``, while the
-        memory still stands beyond ``stop_overshoot_within_m``. See the
-        settings for why.
+        through, and once the walk has begun no frame is consulted again
+        (:meth:`observe` and :meth:`plan` short-circuit on it) -- the steps
+        are walked blind toward the 3-D memory, and the STOP follows whatever
+        the detector shows meanwhile. See the settings for why, and
+        ``closing/stop_criterion.py`` for what the range reads.
 
         Args:
             obs: The deciding frame.
@@ -2796,64 +2888,75 @@ class TargetClosing:
             info: The STOP's diagnostics, ``reason`` included.
         """
         self.phase = "STOP"
-        # The steps the overshoot may take for THIS target: a raised one has its own ceiling (``elevation_overshoot``),
-        # so an entrypoint that turns the planar overshoot off under a view-point evaluator (``stop_overshoot_max_steps``
-        # 0, HM3D and MP3D) still steps in under a wall cabinet or a picture, whose view points stand closer.
-        elevated = self.settings.elevation_overshoot and self.elevation_above_base(obs) > 0.0
-        max_steps = self.settings.stop_overshoot_elevated_max_steps if elevated else self.settings.stop_overshoot_max_steps
-        if max_steps < 1:
+        s = self.settings
+        here = (float(obs.pose.x), float(obs.pose.y))
+        # The range the criterion reads is to the target's nearest measured point: the fresh near edge when the
+        # deciding frame measured one, else the memory. It is placed on the line to the memory, so the agent's
+        # own displacement carries it forward exactly while no frame is consulted.
+        planar = float(distance) if measured is None else float(measured)
+        memory = math.dist(here, self.xyz[:2])
+        elevation = self.elevation_above_base(obs)
+        # Recorded whatever the criterion is, so a run's record says what either measure read where the STOP was
+        # decided -- the walk's own record (``stop_approach``) says what it read where the STOP was taken.
+        self.stop_decision = {"step": int(obs.step), "measured": measured is not None, "memory_m": round(memory, 3),
+                              "elevation_m": round(elevation, 3),
+                              "planar_m": round(stop_range_m(PLANAR, planar, elevation), 3),
+                              "euclidean_m": round(stop_range_m(EUCLIDEAN, planar, elevation), 3)}
+        if s.stop_within_m <= 0.0:
             return NavigationCommand.stop_here(info=info)
-        self.overshoot = {"info": dict(info), "decided": int(obs.step), "step": -1,
-                          "from_xy": (float(obs.pose.x), float(obs.pose.y)),
-                          "near_m": None if measured is None else float(measured), "memory_m": float(distance),
-                          "steps": 0, "actions": 0, "blocked": False, "ended": None}
-        return self._overshoot_step(obs)
+        if memory > 1e-6:
+            unit = ((self.xyz[0] - here[0]) / memory, (self.xyz[1] - here[1]) / memory)
+        else:
+            unit = (math.cos(obs.pose.yaw), math.sin(obs.pose.yaw))
+        self.stop_approach = {"info": dict(info), "decided": int(obs.step), "step": -1, "from_xy": here,
+                              "near_xy": (here[0] + planar * unit[0], here[1] + planar * unit[1]),
+                              "measured": measured is not None, "steps": 0, "actions": 0, "blocked": False,
+                              "ended": None, "within": None, "range_m": None}
+        return self._stop_approach_step(obs)
 
-    def _overshoot_step(self, obs):
-        """One action of the overshoot: a forward step toward the memory, or the STOP that ends it."""
-        s, actions, o = self.settings, self.policy.episode.action_spec, self.overshoot
-        if o["step"] != obs.step:
-            o["actions"] += int(o["step"] >= 0)
-            o["step"] = int(obs.step)
+    def _stop_approach_step(self, obs):
+        """One action of the walk to the stop distance: a forward step toward the memory, or the STOP that ends it."""
+        s, actions, a = self.settings, self.policy.episode.action_spec, self.stop_approach
+        if a["step"] != obs.step:
+            a["actions"] += int(a["step"] >= 0)
+            a["step"] = int(obs.step)
         step_m = actions.forward_step_m
         here = (float(obs.pose.x), float(obs.pose.y))
-        walked = math.dist(here, o["from_xy"])
-        distance = math.dist(here, self.xyz[:2])
-        # The range the overshoot reads: the planar range lifted by the target's height (see ``elevation_overshoot``).
-        elevation = self.elevation_above_base(obs) if s.elevation_overshoot else 0.0
-        lifted = math.hypot(distance, elevation)
-        max_steps = s.stop_overshoot_elevated_max_steps if elevation > 0.0 else s.stop_overshoot_max_steps
-        near = None if o["near_m"] is None else o["near_m"] - walked
+        walked = math.dist(here, a["from_xy"])
+        memory = math.dist(here, self.xyz[:2])
+        planar = math.dist(here, a["near_xy"])
+        elevation = self.elevation_above_base(obs)
+        reading = stop_range_m(s.stop_measure, planar, elevation)
         bearing = math.atan2(self.xyz[1] - obs.pose.y, self.xyz[0] - obs.pose.x)
         error = normalize_angle(bearing - obs.pose.yaw)
-        ended = None
-        if o["blocked"]:
-            ended = "a step was blocked"
-        elif o["steps"] >= max_steps:
-            ended = "%d step(s) taken" % o["steps"]
-        elif o["steps"] >= s.stop_overshoot_steps and lifted <= s.stop_overshoot_within_m:
-            ended = ("%d step(s) taken and the memory stands %.2f m away%s, within %.2f m"
-                     % (o["steps"], distance, "" if elevation <= 0.0 else
-                        " (%.2f m in 3-D, %.2f m up)" % (lifted, elevation), s.stop_overshoot_within_m))
-        elif o["actions"] >= s.stop_overshoot_max_actions:
-            ended = "%d actions spent" % o["actions"]
-        elif distance - step_m < s.stop_overshoot_min_range_m:
-            ended = "the memory would stand %.2f m away after another step" % (distance - step_m)
-        elif near is not None and near - step_m < self.policy.settings.body_radius_m:
-            ended = "the measured near edge would stand %.2f m away after another step" % (near - step_m)
-        elif abs(error) > math.pi / 2:
-            ended = "the memory is %.0f degrees off the heading" % math.degrees(abs(error))
-        stage = {"decided_step": o["decided"], "steps": o["steps"], "actions": o["actions"], "blocked": o["blocked"],
-                 "walked_m": round(walked, 3), "memory_m": round(distance, 3), "elevation_m": round(elevation, 3),
-                 "lifted_m": round(lifted, 3), "near_m": None if near is None else round(near, 3), "ended": ended}
-        if ended is None and o["steps"] >= s.stop_overshoot_max_steps:
-            self.elevated_overshoot_steps += 1       # a step the planar rule would not have taken
+        raised = "" if s.stop_measure == PLANAR or elevation <= 0.0 else " (%.2f m in the plane, %.2f m up)" % (planar, elevation)
+        within = reading <= s.stop_within_m
+        ended = self._stop_approach_end(obs, reading, raised, memory, planar, error)
+        stage = {"decided_step": a["decided"], "steps": a["steps"], "actions": a["actions"], "blocked": a["blocked"],
+                 "walked_m": round(walked, 3), "memory_m": round(memory, 3), "near_m": round(planar, 3),
+                 "elevation_m": round(elevation, 3), "range_m": round(reading, 3), "measure": s.stop_measure,
+                 "stop_within_m": s.stop_within_m, "within": within, "ended": ended}
+        if s.stop_sidestep and not within:
+            side = a.get("sidestep")
+            if side is not None and a["steps"] > side["prior_steps"]:
+                ended = "the oblique step was blocked" if side["refused"] else "one oblique step taken"
+            elif (a["blocked"] or memory - step_m < s.stop_approach_min_range_m
+                  or (a["measured"] and planar - step_m < self.policy.settings.body_radius_m) or side is not None):
+                command = sidestep_command(self, obs, stage)
+                if command is not None:
+                    self.phase = "ADVANCE"
+                    return command
+                if side is not None:
+                    ended = "no safe oblique step remains"
+            stage["ended"] = ended
         if ended is not None:
             self.phase = "STOP"
-            o["ended"] = ended
-            return NavigationCommand.stop_here(info=dict(o["info"], phase="STOP", range_m=distance, stop_overshoot=stage))
+            a["ended"], a["within"], a["range_m"] = ended, within, round(reading, 3)
+            if a["steps"] or a["actions"]:
+                self.stop_approaches += 1
+                self.stop_approach_shortfalls += int(not within)
+            return NavigationCommand.stop_here(info=dict(a["info"], phase="STOP", range_m=memory, stop_approach=stage))
         self.phase = "ADVANCE"
-        self.overshoot_commands += 1
         # Within a turn of the memory the heading that put the object in the frame is the better
         # aim; farther off the converter turns toward the memory first (turns cost no path).
         aim = float(obs.pose.yaw) if abs(error) <= actions.turn_angle_rad else bearing
@@ -2861,122 +2964,75 @@ class TargetClosing:
         ahead = (here[0] + reach_m * math.cos(aim), here[1] + reach_m * math.sin(aim))
         return NavigationCommand.follow(
             [here, ahead], camera_pitch=None,          # the camera stays where it is (``camera_control`` holds it)
-            info=dict(o["info"], phase=self.phase, target_visible=self.last_seen == obs.step, range_m=distance,
-                      stop_overshoot=stage,
-                      reason="STOP decided at action %d (%s): step %d of at most %d toward the target before it%s"
-                             % (o["decided"], o["info"].get("reason"), o["steps"] + 1, max_steps,
-                                "" if o["steps"] < s.stop_overshoot_steps else
-                                "; the memory still stands %.2f m away%s, beyond %.2f m"
-                                % (distance, "" if elevation <= 0.0 else " (%.2f m in 3-D, %.2f m up)" % (lifted, elevation),
-                                   s.stop_overshoot_within_m))))
+            info=dict(a["info"], phase=self.phase, target_visible=self.last_seen == obs.step, range_m=memory,
+                      stop_approach=stage,
+                      reason="STOP decided at action %d (%s): the target stands %.2f m away%s, beyond the stop distance "
+                             "of %.2f m; step %d toward it before the STOP"
+                             % (a["decided"], a["info"].get("reason"), reading, raised, s.stop_within_m,
+                                a["steps"] + 1)))
 
-    def _note_face_normal(self, normal):
-        """Fold the facing normal a sighting measured into the lock's (``frontal_standoff``).
+    def _stop_approach_end(self, obs, reading, raised, memory, planar, error):
+        """Why the walk to the stop distance ends on this action, or None while it goes on (the settings give the reasons).
 
-        The lock's normal is the mean of its sightings' unit normals, trusted
-        while they agree (the mean's length at least half the count: a first
-        sighting whose fit was poor -- a towel folded over its rail, a frame
-        seen through a doorway -- is outvoted by the later ones, and a lock
-        whose sightings disagree has no normal). A sighting more than
-        ``frontal_refine_deg`` off the running mean is counted as a conflict.
+        Args:
+            obs: This action's frame.
+            reading: The range the stop criterion reads now, metres.
+            raised: The reading's two legs in words, for a raised target under the Euclidean measure; else empty.
+            memory: Planar range to the 3-D memory, metres.
+            planar: Planar range to the target's nearest measured point, metres.
+            error: The memory's bearing off the heading, radians.
         """
-        s = self.settings
-        if not s.frontal_standoff or normal is None:
-            return
-        nx, ny = float(normal[0]), float(normal[1])
-        if self.face_normal_xy is not None:
-            ox, oy = self.face_normal_xy
-            if math.degrees(abs(normalize_angle(math.atan2(ny, nx) - math.atan2(oy, ox)))) > s.frontal_refine_deg:
-                self.face_normal_conflicts += 1
-        self.face_normal_sum[0] += nx
-        self.face_normal_sum[1] += ny
-        self.face_normal_count += 1
-        length = math.hypot(*self.face_normal_sum)
-        if length >= 0.5 * self.face_normal_count and length > 0.0:
-            self.face_normal_xy = (self.face_normal_sum[0] / length, self.face_normal_sum[1] / length)
-        else:
-            self.face_normal_xy = None
+        s, a = self.settings, self.stop_approach
+        step_m = self.policy.episode.action_spec.forward_step_m
+        if reading <= s.stop_within_m:
+            return "the target stands %.2f m away%s, within %.2f m" % (reading, raised, s.stop_within_m)
+        if obs.step >= int(self.policy.episode.max_steps) - 1:
+            # The action decided now is the last the episode's budget holds: a step would leave no STOP at all.
+            return "the action budget ends with this action"
+        if a["blocked"]:
+            return "a step was blocked"
+        if a["steps"] >= s.stop_approach_max_steps:
+            return "%d step(s) taken" % a["steps"]
+        if a["actions"] >= s.stop_approach_max_actions:
+            return "%d actions spent" % a["actions"]
+        if memory - step_m < s.stop_approach_min_range_m:
+            return "the memory would stand %.2f m away after another step" % (memory - step_m)
+        if a["measured"] and planar - step_m < self.policy.settings.body_radius_m:
+            return "the measured near edge would stand %.2f m away after another step" % (planar - step_m)
+        if abs(error) > math.pi / 2:
+            return "the memory is %.0f degrees off the heading" % math.degrees(abs(error))
+        return None
 
-    def frontal_normal(self, obs):
-        """The facing normal the standoff ring and the STOP deferral use, or None: a planar target raised
-        ``frontal_min_elevation_m`` or more above the base (``frontal_standoff``)."""
-        s = self.settings
-        if not s.frontal_standoff or self.face_normal_xy is None or self.lowest_m is None:
-            return None
-        if float(self.lowest_m) - float(obs.pose.z) < s.frontal_min_elevation_m:
-            return None
-        return self.face_normal_xy
+    def elevation_above_base(self, obs):
+        """How far the target's lowest measured point stands above the floor under the agent, metres; 0 on the floor.
 
-    def off_normal_deg(self, obs):
-        """How far off the target's facing normal the agent stands, degrees; None without a normal."""
-        if self.face_normal_xy is None or self.xyz is None:
-            return None
-        to_agent = math.atan2(obs.pose.y - self.xyz[1], obs.pose.x - self.xyz[0])
-        return math.degrees(abs(normalize_angle(to_agent - math.atan2(self.face_normal_xy[1], self.face_normal_xy[0]))))
-
-    def _frontal_deferral(self, obs, world, distance):
-        """The approach command when an in-range frame from beside a planar target should not STOP yet, else None.
-
-        The agent stands more than ``frontal_off_normal_deg`` off the target's
-        facing normal, where a thin object has no view point; the frontal
-        standoff (``target_path``, about the normal) has a route and is not
-        reached; the lock's deferrals (``frontal_max_deferrals``) are not
-        spent. The command is the route's own; the inspection is not entered.
+        What the Euclidean stop measure lifts the planar range by
+        (``closing/stop_criterion.py``). The lowest point the lock measured
+        (``lowest_m``, world z) is the object's underside as far as the
+        camera saw it -- never lower than the truth, so the lift is never too
+        small. Under ``stop_elevation_min_m`` it is an object on the floor.
         """
-        s = self.settings
-        if self.inspection_started is not None or self.frontal_normal(obs) is None:
-            return None
-        off = self.off_normal_deg(obs)
-        if off is None or off <= s.frontal_off_normal_deg:
-            return None
-        if self.lock_deferrals >= s.frontal_max_deferrals:
-            if self.lock_deferrals == s.frontal_max_deferrals:
-                self.frontal_deferral_caps += 1
-                self.lock_deferrals += 1               # counted once per lock
-            return None
-        command = self.path.command(self, obs, world)
-        if command is None or not self.path.frontal or self.path.arrived:
-            return None
-        self.lock_deferrals += 1
-        self.frontal_deferrals += 1
-        visible = self.last_seen == obs.step
-        self.phase = "CLOSE" if visible else "CLOSE_OCCLUDED"
-        return replace(command, camera_pitch=self._approach_pitch(obs, distance),
-                       info=dict(command.info, target_confirmed=True, persistent_lock=True, target_visible=visible,
-                                 range_m=distance, phase=self.phase, frontal_deferral=self.lock_deferrals,
-                                 reason="in range but %.0f degrees off the target's facing normal, where a planar object "
-                                        "has no view point: on to the frontal standoff (%d of %d deferrals)"
-                                        % (off, self.lock_deferrals, s.frontal_max_deferrals)))
-
-    def elevation_above_base(self, obs, lowest_m=None):
-        """How far the target's lowest measured point stands above the agent's base, metres; 0 for an object on the floor.
-
-        A raised object's view points stand closer to it and, when it is
-        mounted, in front of it (``elevation_overshoot``, ``frontal_standoff``).
-        The lowest point the lock measured (``lowest_m``, world z) is the
-        object's underside as far as the camera saw it -- never lower than
-        the truth, so the lift is never too small. Under ``elevation_min_m``
-        it is an object on the floor. ``lowest_m`` given reads another
-        target's point (the pursuit's remembered one) instead of this lock's.
-        """
-        lowest = self.lowest_m if lowest_m is None else lowest_m
-        if lowest is None:
+        if self.lowest_m is None:
             return 0.0
-        elevation = float(lowest) - float(obs.pose.z)
-        return elevation if elevation >= self.settings.elevation_min_m else 0.0
+        elevation = float(self.lowest_m) - float(obs.pose.z)
+        return elevation if elevation >= self.settings.stop_elevation_min_m else 0.0
 
     def note_action(self, action):
         """The action the agent took on the closing's command (the policy's ``notify_action``)."""
         forward = getattr(action, "name", action) == "MOVE_FORWARD"
-        if self.overshoot is not None and forward:
-            self.overshoot["steps"] += 1
+        if self.stop_approach is not None and forward:
+            self.stop_approach["steps"] += 1
+            self.stop_approach_steps += 1
         if self.inspection_step_pending and not forward:
             self.inspection_step_pending = False       # the converter turned instead: no step was tried
 
     def note_blocked(self):
         """The converter reports the last MOVE_FORWARD did not move the agent (the policy's ``notify_blocked``)."""
-        if self.overshoot is not None:
-            self.overshoot["blocked"] = True
+        if self.stop_approach is not None:
+            self.stop_approach["blocked"] = True
+            side = self.stop_approach.get("sidestep")
+            if side is not None and self.stop_approach["steps"] > side["prior_steps"]:
+                side["refused"] = True
         if self.inspection_step_pending:
             self.inspection_blocked = True
             self.inspection_step_pending = False
@@ -3102,11 +3158,12 @@ class TargetClosing:
     def diagnostics(self):
         return {"active": self.active, "locked": self.locked, "phase": self.phase,
                 "bearing": None if self.bearing is None else {k: v for k, v in self.bearing.items() if k != "moves"},
+                "bearing_followups_started": self.followups_started,
                 "bearing_starts": self.bearing_starts, "bearing_resolved": self.bearing_resolved,
                 "bearing_abandoned": self.bearing_abandoned, "bearing_refusals": self.bearing_refusals,
                 "bearing_clipped_starts": self.bearing_clipped_starts,
                 "persistent_lock": self.locked, "visible": self.last_seen == self.processed,
-                "navmesh_goal_xyz": self.path.goal_xyz, "goal_refinements": self.path.refinements,
+                "standoff_goal_xyz": self.path.goal_xyz, "goal_refinements": self.path.refinements,
                 "occluded_path_steps": self.occluded_path_steps, "inspection_started_step": self.inspection_started,
                 "inspection_sighting_step": self.inspection_sighting, "observed_near_m": self.observed_near_m,
                 "consecutive_frames": self.count, "started_step": self.started,
@@ -3148,10 +3205,12 @@ class TargetClosing:
                 "verify_pauses": self.verify_pauses, "backoff_trusted_skips": self.backoff_trusted_skips,
                 "backoff_persistence_skips": self.backoff_persistence_skips,
                 "inspection_steps": self.inspection_steps, "dead_band_alignments": self.dead_band_alignments,
-                "through_unknown_routes": self.through_unknown_routes, "sweep_releases": self.sweep_releases,
+                "retry_standoffs": self.retry_standoffs, "standoffs_revoked": self.standoffs_revoked,
+                "sweep_releases": self.sweep_releases,
                 "widened_standoffs": self.widened_standoffs, "stale_standoffs_kept": self.stale_standoffs_kept,
                 "back_arc_standoffs": self.back_arc_standoffs, "history_stops_unseen": self.history_stops_unseen,
-                "standoff_detours": self.standoff_detours, "terminal_resightings": self.terminal_resightings,
+                "standoff_detours": self.standoff_detours, "far_side_standoffs": self.far_side_standoffs,
+                "terminal_resightings": self.terminal_resightings,
                 "step_out_inspections_kept": self.step_out_inspections_kept,
                 "closest_approach_stops": self.closest_approach_stops, "inspection_blocked": self.inspection_blocked,
                 "arrived_step_out_inspections": self.arrived_step_out_inspections,
@@ -3161,14 +3220,13 @@ class TargetClosing:
                 "nearest_routes": self.nearest_routes, "bound_releases": self.bound_releases,
                 "nearest_goal": None if self.nearest_goal is None else [round(v, 2) for v in self.nearest_goal],
                 "occluder_reads": self.occluder_reads,
-                "overshoot_commands": self.overshoot_commands,
-                "elevated_overshoot_steps": self.elevated_overshoot_steps,
-                "frontal_standoffs": self.frontal_standoffs, "frontal_deferrals": self.frontal_deferrals,
-                "frontal_reselections": self.frontal_reselections,
-                "frontal_deferral_caps": self.frontal_deferral_caps, "face_normal_conflicts": self.face_normal_conflicts,
-                "face_normal_xy": None if self.face_normal_xy is None else [round(v, 3) for v in self.face_normal_xy],
-                "stop_overshoot": None if self.overshoot is None else {
-                    key: self.overshoot[key] for key in ("decided", "steps", "actions", "blocked", "ended")},
+                "stop_approaches": self.stop_approaches, "stop_approach_steps": self.stop_approach_steps,
+                "stop_approach_shortfalls": self.stop_approach_shortfalls,
+                "stop_decision": self.stop_decision,
+                "stop_sidestep": self.stop_approach.get("sidestep") if self.stop_approach is not None else None,
+                "stop_approach": None if self.stop_approach is None else {
+                    key: self.stop_approach[key] for key in ("decided", "steps", "actions", "blocked", "ended", "within",
+                                                             "range_m")},
                 "standoff_arrived": self.path.arrived, "standoff_arrivals": self.path.arrivals,
                 "standoff_dropped": self.path.dropped, "standoff_widened": self.path.widened,
                 "boxed_in": [{"xy": [round(v, 2) for v in xy], "floor_id": floor, "step": step}

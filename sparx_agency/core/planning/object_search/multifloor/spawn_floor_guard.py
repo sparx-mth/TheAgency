@@ -1,7 +1,9 @@
 """Spawn-floor confinement when stair traversal is forbidden (``RPTSettings.allow_stair_traversal``).
 
-Standard ZSON benchmarks (Gibson, HM3D) score an episode on the storey the
-agent spawns on, so by default the search must never leave it. The guard
+The single-storey configuration of the method searches the storey the agent
+starts on and no other (multi-storey search is not part of it yet; a goal on
+another storey is then a failure the method owns, not one the benchmark
+excuses). So by default the search must never leave that storey. The guard
 does this at the one place every consumer shares -- the world the policy
 plans on -- rather than in each frontier, opening, peek and route module:
 
@@ -102,20 +104,31 @@ plans on -- rather than in each frontier, opening, peek and route module:
   the whole band from a provisional spawn storey, the atlas's
   ``departure_m`` from a storey walked level -- is free on the planning
   grid, never a drop, never a stair mask, and where the closing's standoffs
-  may lie. One bound for all four, and the atlas's own: from a storey walked
-  level, support further off than ``departure_m`` is where the atlas starts
-  a transition and the trail retreat walks the agent back, so it is not
-  offered (00835/000006 on the first cut, which freed the whole band: a
-  frontier route down a flight's treads toward a frontier 1.7 m below, 0.59 m
-  off the plane in one stride, then 18 actions of ``RETREAT``). Nothing
-  reachable is withheld by it: on habitat-sim's recomputed navmesh no
-  single-storey HM3D v1 val episode that starts on a level of floor size
-  (1,495 of 1,586) has a shortest path more than 0.45 m off the start
-  height, and every one whose goal lies 0.45-0.8 m off (20) starts on a
-  tread, a landing or a ramp -- the provisional spawn storey, whose
-  departure is walked as a traversal and rebased, not retreated from. The
-  GT-oracle sweep of 2026-10-28 solved 14 % of the single-storey episodes
-  whose shortest path changes height by 0.25-1.0 m. The step's verdict --
+  may lie. **Why the reach is bounded, and by what** -- three facts about the
+  agent itself, none about a benchmark. (1) *The body*: a step is support the
+  agent can walk onto, a riser of at most ``max_step_m`` with clearance to
+  body height (``StairTerrain.step_surfaces``); what it cannot climb is not
+  floor. (2) *Its own storey tracking*: from a storey walked level, support
+  further off the plane than the atlas's ``departure_m`` (0.45 m) is where
+  the atlas reads the agent as leaving the storey, starts a transition and
+  the trail retreat walks it back -- so the guard must not offer what the
+  agent's own storey rule will undo (00835/000006 on the first cut, which
+  freed the whole band: a frontier route down a flight's treads toward a
+  frontier 1.7 m below, 0.59 m off the plane in one stride, then 18 actions
+  of ``RETREAT``). One bound for the guard and the atlas. (3) *What a storey
+  is*: from a provisional spawn storey -- a tread, a landing or a ramp, never
+  walked level -- there is no storey yet to depart from, and the reach is the
+  whole band, which stays under the least separation of two storeys
+  (``min_floor_separation_m``, 1.5 m), so nothing within it is another
+  storey; a departure is walked as a traversal to the storey the agent
+  settles on, and rebased. The bound is the method's own and is NOT read
+  from, or sized by, an evaluator. (For the record: on 2026-10-31 it was
+  also CHECKED against the simulator's navigation mesh -- no single-storey
+  HM3D v1 val episode starting on a level of floor size has a shortest path
+  more than 0.45 m off its start height. That check used evaluation data
+  the agent never sees; it confirmed the bound and is not its reason, and
+  the paper lists it under development on the evaluation data.) The step's
+  verdict --
   within the reach of the plane or not -- is judged against the plane the
   camera last measured the cell under (:attr:`step_ref_z`, since
   2026-11-03; the plane in force at the cell's first terrain report while
@@ -143,14 +156,13 @@ carved out of the combined mask -- the agent was physically there, and
 nothing written for planning may outvote that (``walked_exempt_cells``).
 
 All of this is a constraint on what the agent may choose, not knowledge
-about the target. Under the default ``stair_source == "observed"`` (since
-2026-10-21) nothing here is privileged at all: the flights masked are the
+about the target, and nothing here is privileged: the flights masked are the
 ones the robot's own depth measured rising (``stair_terrain`` candidates,
 placed as portals by the coordinator), the drops are its own depth reads.
-Under the ``ground_truth`` ablation the one privileged input is the stair
-geometry the perfect detector hands the coordinator once a staircase is in
-frame. With ``allow_stair_traversal`` true the guard is inert and returns
-the world untouched.
+(Until 2026-11-15 a ``ground_truth`` stair source could hand the coordinator
+the simulator's stair geometry instead; it is removed.) With
+``allow_stair_traversal`` true the guard is inert and returns the world
+untouched.
 """
 from __future__ import annotations
 
@@ -323,9 +335,9 @@ class SpawnFloorGuard:
     # -- the provisional spawn storey -----------------------------------------
     @property
     def provisional(self) -> bool:
-        """Whether the spawn storey may be a tread: observed stairs, and the agent never walked it level (see the module docstring)."""
+        """Whether the spawn storey may be a tread: the agent never walked it level (see the module docstring)."""
         building = getattr(self.policy, "building", None)
-        return building is not None and building.ground_truth is None and not building.storey_confirmed
+        return building is not None and not building.storey_confirmed
 
     @property
     def step_reach_m(self) -> float:
@@ -386,6 +398,12 @@ class SpawnFloorGuard:
         match_m = float(self.policy.settings.multifloor.floor_match_m)
         known = [f for f in atlas.floors.values() if abs(f.elevation_m - float(height)) <= match_m]
         building = getattr(self.policy, "building", None)
+        if building is not None and building.confinement_only and building.transition is not None:
+            # Mid-flight, a momentarily level patch must not start frontier search. Keep the bounded return
+            # to the source tread for a failed attempt, but require the traversal's verified exit elsewhere.
+            at_source = known and abs(float(obs.pose.z) - atlas.elevation_m) <= atlas.params.stable_height_m
+            if not at_source and not building.transition.arrival_allowed:
+                return
         if building is not None and getattr(building.switch, "state", None) == "traverse":
             # The spawn switch arrives by its own rule (``spawn_switch.accept_arrival``) or retreats: every floor
             # known when it set off is one it left, and settling on the spawn's own tread on the way past took
@@ -564,7 +582,7 @@ class SpawnFloorGuard:
         if provisional and self.spawn_floor == int(mapping.floor_id):
             self.spawn_z = height
             building = getattr(self.policy, "building", None)
-            if building is not None and building.flights_seen_from_spawn:
+            if building is not None and building.flights_seen_from_spawn and building.switch is not None:
                 # A step off a flight onto the floor: the flight's other end is the switch's storey (spawn_switch.py).
                 building.switch.settled(obs, int(mapping.floor_id), plane, height, "remeasure")
         self._level_heights = []

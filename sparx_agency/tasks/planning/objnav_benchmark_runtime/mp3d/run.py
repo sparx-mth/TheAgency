@@ -13,17 +13,18 @@ is MP3D's is the label table and the protocol's body (height and radius).
 from __future__ import annotations
 
 import argparse
-from dataclasses import asdict
+from dataclasses import asdict, replace
 import json
 import os
 from pathlib import Path
 import subprocess
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
-    PERCEPTION_GROUND_TRUTH, add_detector_options)
+    DEFAULT_DETECTOR_BACKEND, PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR, add_detector_options)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import (  # noqa: F401  (StopDiagnostic re-exported for the sibling CLIs)
-    AGENT_CHOICES, AGENT_HELP, StopDiagnostic, build_policy)
+    AGENT_CHOICES, AGENT_HELP, StopDiagnostic, build_policy, detector_vocabulary)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import (
     episodes_of_category, explicit_episodes, gpu_plan_record, select_episodes)
 # Everything below the dataset is the Habitat benchmark family's, not MP3D's: the method's defaults, the
@@ -32,6 +33,7 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import (
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import (  # noqa: F401  (re-exported)
     RESUMABLE_CONFIG_CHANGES, RUNTIME_PACKAGES, geodesic_agreement_issue, gpu_gate, method_defaults, oracle_alive,
     run_main, runtime_record)
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.standard_inputs import STANDARD_INPUTS
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.dataset import CATEGORIES, MP3DDataset
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.env import MP3DEnv
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import (
@@ -41,11 +43,30 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import (
 #: tables share words but not their order (and MP3D's has 21 rows), and a
 #: YOLO-World service is pinned to the vocabulary it was started with.
 DEFAULT_DETECTOR_URL = "http://127.0.0.1:18093"
+ASCENT_PRESET = Path(__file__).resolve().parents[1] / "presets" / "ascent.json"
 
+
+class _MP3DParser(argparse.ArgumentParser):
+    def parse_known_args(self, args=None, namespace=None):
+        options, extra = super().parse_known_args(args, namespace)
+        if (options.agent == "rpt" and options.perception == PERCEPTION_SERVICE and not options.standard_inputs
+                and options.policy_config is None and options.detector_backend in (None, "ascent")):
+            options.detector_backend = "ascent"
+            options.policy_config = ASCENT_PRESET
+            options.segmenter_url = options.segmenter_url or "http://127.0.0.1:18096"
+        elif options.detector_backend is None:
+            options.detector_backend = DEFAULT_DETECTOR_BACKEND
+        # The shell launcher passes the preset explicitly; direct runs select it above.
+        if (options.clustering_block is None and options.detector_backend == "ascent"
+                and options.policy_config is not None and options.policy_config.resolve() == ASCENT_PRESET):
+            options.clustering_block = "cognav_cc"
+        if options.seed is None:
+            options.seed = 17 if options.detector_backend == "ascent" else 0
+        return options, extra
 
 
 def parser():
-    p = argparse.ArgumentParser(description=__doc__)
+    p = _MP3DParser(description=__doc__)
     p.add_argument("--version", choices=sorted(PROTOCOLS), default="v1",
                    help="Which published MP3D ObjectNav dataset to run (v1 is the only one)")
     p.add_argument("--split", default="val",
@@ -60,15 +81,18 @@ def parser():
     p.add_argument("--print-vocabulary", action="store_true")
     p.add_argument("--agent", choices=AGENT_CHOICES, default="rpt", help=AGENT_HELP)
     p.add_argument("--policy-config", type=Path,
-                   help="JSON object of RPTSettings overrides")
+                   help="JSON object of RPTSettings overrides (visual RPT service default: presets/ascent.json)")
+    p.add_argument("--clustering-block", choices=PARTITIONS, default=None,
+                   help="Frontier clustering for --agent rpt (ASCENT preset: cognav_cc; otherwise policy config or baseline)")
     p.add_argument("--explorer", choices=("frontier", "falcon"), default=None,
-                   help="Local exploration inside a room: the observed-map frontier "
-                        "sweep (default) or the planar FALCON adaptation. Must agree "
-                        "with local_exploration in --policy-config when both are given")
-    # The detector and the (off by default) segmenter: the same switches as gibson.run
-    # and hm3d.run, so a campaign forwards one set of perception flags to any benchmark.
-    add_detector_options(p, url_default=DEFAULT_DETECTOR_URL)
-    p.add_argument("--seed", type=int, default=0)
+                   help="rpt uses frontier; rpt_room_llm supports frontier or falcon; falcon-yolo uses falcon")
+    # Resolve the preset after parsing so explicit detector and policy choices take precedence.
+    add_detector_options(p, url_default=DEFAULT_DETECTOR_URL, backend_default=None)
+    p.add_argument("--standard-inputs", action="store_true",
+                   help="Only RGB, clipped depth, object category, episodic 2-D GPS and compass; "
+                        "no world pose, altitude, episode identity, oracle, YOLO or replay. "
+                        "Search requires --detector-backend %s" % STANDARD_DETECTOR)
+    p.add_argument("--seed", type=int, help="Navigation and VLM seed (ASCENT: 17, otherwise: 0)")
     p.add_argument("--gpu-device", type=int, default=0)
     p.add_argument("--limit", type=int)
     p.add_argument("--scenes", nargs="+", help="Scene hashes (e.g. 2azQ1b91cZZ), for a subset run")
@@ -93,6 +117,9 @@ def parser():
     p.add_argument("--shards", type=int, default=1)
     p.add_argument("--shard-index", type=int, default=0)
     p.add_argument("--record", action="store_true")
+    p.add_argument("--record-frontier-clusters", action="store_true",
+                   help="Capture the exact anchored RPT frontier cells/parts per decision; implies recording. "
+                        "Render the top-down PNGs and MP4 afterwards with frontier_cluster_video.")
     p.add_argument("--record-log-only", action="store_true",
                    help="Record every episode's log -- steps.jsonl (pose, action, the method's snapshot and the "
                         "command of every decision), trajectory.csv, the map journal, metrics.json -- under "
@@ -140,11 +167,10 @@ def _method(args, protocol, ground_truth=None):
     One builder for every benchmark (``policy_factory.build_policy``); the
     defaults below ``--policy-config`` are the shared Habitat
     :func:`~...habitat.entrypoint.method_defaults` -- the benchmark's own
-    agent (body height and radius) and, under its view-point evaluator, the
-    planar STOP overshoot off (since the 2026-11-11 merge; HM3D's finding, the
-    same scoring rule here) -- so every other method knob (clearance, stop
-    distance, closing, peeks, ...) is ``RPTSettings``' default here exactly as
-    it is on Gibson and HM3D. Nothing here came from an MP3D score.
+    agent (body height and radius) and its published success zone as the
+    STOP criterion (``protocol.goal_zone``) -- so every other method knob
+    (clearance, closing, peeks, ...) is ``RPTSettings``' default here
+    exactly as it is on Gibson and HM3D.
     ``ground_truth`` is the semantic-frame source under ``--perception
     ground-truth``, built by :func:`prepare` beside the environment.
     """
@@ -199,9 +225,26 @@ def prepare(args):
         even when ``issues`` is non-empty so the caller can close it.
     """
     issues = []
+    if args.record_frontier_clusters:
+        if args.agent != 'rpt':
+            raise ValueError('--record-frontier-clusters requires the visual rpt agent')
+        if not args.record:
+            args.record_log_only = True
     if args.record_log_only:
         args.record = True          # the log-only recording is a recording without its video
     protocol = protocol_for(args.version).with_split(args.split)
+    standard_inputs = getattr(args, "standard_inputs", False)
+    if standard_inputs:
+        # A zero raw return and a below-minimum depth have the same published depth value.
+        protocol = replace(protocol, depth_hole_fill=False)
+        if args.perception == PERCEPTION_GROUND_TRUTH or os.environ.get("LLM_ANSWERS_REPLAY"):
+            issues.append("--standard-inputs forbids ground-truth perception and answer replay")
+        if args.agent == "falcon-yolo" or (args.agent != "stop" and args.detector_backend != STANDARD_DETECTOR):
+            issues.append("--standard-inputs forbids YOLO; use --detector-backend %s for search" % STANDARD_DETECTOR)
+        if args.record or os.environ.get("OBJNAV_FRAME_LOG_DIR") or os.environ.get("LLM_ANSWERS_RECORD"):
+            issues.append("--standard-inputs uses anonymous episode IDs: use in-memory frames and no recordings")
+        if issues:
+            return None, None, mp3d_label_mapper(), {}, issues  # before opening a scene or probing any service
     development = protocol.split != "val"
     subset = bool(args.scenes or args.limit or args.shards > 1 or development
                   or args.episodes_per_scene or args.category or args.episode_ids)
@@ -259,7 +302,8 @@ def prepare(args):
                 if not annotation_issues:
                     from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.mp3d_categories import MP3D_TABLE
                     from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.source import GroundTruthSource
-                    ground_truth = GroundTruthSource(mp3d_label_mapper(), MP3D_TABLE)
+                    mapper = mp3d_label_mapper()
+                    ground_truth = GroundTruthSource(mapper, MP3D_TABLE, vocabulary=detector_vocabulary(args.agent, mapper))
             if not oracle or ground_truth is not None:
                 # habitat-sim matches gpu_device_id against the EGL devices' CUDA ids; -1 skips the match
                 # and takes EGL device 0, which the software-render launch makes Mesa's llvmpipe.
@@ -290,9 +334,6 @@ def prepare(args):
         if oracle and ground_truth is None:
             raise RuntimeError("ground-truth perception has no annotations to read (see the issues above)")
         policy, method = _method(args, protocol, ground_truth)
-        if args.agent in ("rpt", "falcon-yolo"):
-            policy.target_projector = getattr(env, "target_projector", None)
-            method["target_navmesh_projection"] = policy.target_projector is not None
     except Exception as exc:
         issues.append("Method services/configuration: %s" % exc)
     try:
@@ -352,6 +393,14 @@ def prepare(args):
             if env.navmesh_by_scene:
                 config["navmesh_by_scene"] = dict(sorted(env.navmesh_by_scene.items()))
     config["selected_episode_ids"] = list(ids)
+    if args.record_frontier_clusters:
+        config["recording"]["frontier_clusters"] = True
+        if policy is not None and policy.settings.frontier_lifecycle.mode == 'legacy':
+            issues.append('--record-frontier-clusters requires anchored frontier identities')
+    if standard_inputs:
+        from sparx_agency.core.planning.objnav.relative_height import RelativeHeight
+        config["policy_inputs"] = STANDARD_INPUTS
+        config["policy_height_estimator"] = RelativeHeight.NAME
     if oracle:
         # Only the oracle's record carries the key, as on HM3D: a service run's config stays what it was.
         config["perception"] = PERCEPTION_GROUND_TRUTH

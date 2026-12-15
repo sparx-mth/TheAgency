@@ -1,48 +1,37 @@
 """Building scheduling around floor-local LLM/RPT* search: which stairs, when, up or down.
 
-Two sources of stairs, chosen by ``MultiFloorParams.stair_source``:
+**The stairs are the ones the robot has seen** (``MultiFloorParams.stair_source``,
+``observed`` -- the default since 2026-10-21 and the only source since
+2026-11-15): the RGB-D support-surface discovery (:mod:`stair_terrain`). A
+reachable run of measured treads rising ``stair_min_rise_m`` or more within
+5 m is a portal of the storey, placed from the measurement, and its path is
+what the planning grid masks (:mod:`world_model.peek_stairs`, the spawn-floor
+guard). No simulator geometry is read -- the footing of the published
+baselines. With stair traversal forbidden (the benchmark default) that mask,
+the observed drops and the observed map's own obstacle band are the whole of
+the stair handling; with it allowed, a floor change is decided by the
+``floor_search_actions`` allowance and look-down inspections
+(:meth:`MultiFloorSearch._select`, :meth:`MultiFloorSearch._inspect`) and
+walked on measured tread support (:mod:`stair_traversal`) -- which once
+started a "traversal" on a 13 cm raised bathroom floor.
 
-* ``observed`` (the default since 2026-10-21) -- the RGB-D support-surface
-  discovery (:mod:`stair_terrain`): a reachable run of measured treads
-  rising ``stair_min_rise_m`` or more within 5 m is a portal of the storey,
-  placed from the measurement, and its path is what the planning grid masks
-  (:mod:`world_model.peek_stairs`, the spawn-floor guard). No simulator
-  geometry is read -- the footing of the published baselines. With stair
-  traversal forbidden (the benchmark default) that mask, the observed drops
-  and the observed map's own obstacle band are the whole of the stair
-  handling; with it allowed the mode still decides floor changes by the
-  ``floor_search_actions`` allowance and look-down inspections, and once
-  started a "traversal" on a 13 cm raised bathroom floor.
-* ``ground_truth`` (the ablation) -- the connectors the evaluator read from the
-  simulator's navmesh and attached to the episode metadata, **known to the
-  policy only once seen**: a perfect detector (:mod:`stair_sightings`) hands
-  the coordinator a bounding box for a staircase when, and only when, its
-  surface is in the current frame. A staircase never seen is not a portal,
-  not a node of the search and never the explanation of a change of height
-  -- a raised bathroom floor stays a bathroom floor. A seen staircase is
-  placed on the map from that sighting, becomes a portal of the storey it
-  touches, and is climbed by :mod:`ground_truth_traversal` along the
-  connector's centreline. No look-down inspections, no depth stair
-  candidates, no terrain veto on the committed route. Its footprint is the
-  navmesh centreline, which in Darden begins 0.45 m before the first riser
-  on a sloped threshold, so the drawn flight stood lower on the grid than
-  the stairs do -- the reason the observed source is the default.
+Until 2026-11-15 there was a second source, ``ground_truth``: stair
+connectors and storey levels the evaluator read from the simulator's navmesh
+and attached to the episode metadata, sighted by a "perfect detector" and
+climbed along the connector's centreline. That was privileged scene geometry
+-- no published zero-shot baseline is told where the stairs are or how many
+storeys the building has -- and it is removed with everything that read it;
+asking for it raises (``floor_atlas.REMOVED_STAIR_SOURCES``). It was also
+the only source that told a portal which storey its flight leads to, which
+the room-search loop needed to offer a staircase to the oracle and RPT* as a
+node beside the rooms; that side -- ``rooms/stair_nodes.py``,
+``stair_approach.py``, the commitment API here and the two parameters that
+priced it -- lay dormant from then and was deleted on 2026-11-16, until the
+multi-storey work brings it back. No staircase is a node of the search, and
+nothing but the allowance decides a floor change.
 
-The floor atlas, the per-floor contexts and the portal bookkeeping are the
-same in both modes.
-
-**In ground-truth mode nothing here decides WHEN to change floors.** Every
-SEEN portal on the floor in force is a node of the room-search loop's RPT*
-instance (:mod:`stair_nodes`): the LLM values it beside the rooms -- the
-storey beyond it against the unknown room down the hall -- and the solver
-charges it for the climb. When the order puts a staircase first, the loop
-calls :meth:`MultiFloorSearch.commit` and this coordinator approaches the
-foot of the flight, starts the traversal there, and tells the loop the node
-was taken (:meth:`~room_search_loop.RoomSearchLoop.stairs_taken`), so the
-floor's supervisor is left clean for the way back. The old explicit rule in
-:mod:`floor_decision` survives as the exploration fallback's last resort --
-the room LLM is away, or no node on the floor is worth anything -- and a
-floor change it makes is recorded with ``rule: fallback``.
+The floor atlas, the per-floor contexts and the portal bookkeeping are as
+they were.
 
 **A spawn on the stairs** (since 2026-10-26). The atlas makes a storey of
 the first pose, and the spawn-floor guard confines the search to it; when
@@ -71,7 +60,7 @@ succeeded 9 % of the time, and most failures never left the start height):
   ``spawn_leave_after_actions``, with a flight seen from it and less than
   ``min_floor_area_m2`` of level support under the agent, walks that flight to
   the nearer storey.
-* **One switch to the flight's other end** (``spawn_switch.py``): once the
+* **One switch to the flight's other end** (room policy only, ``spawn_switch.py``): once the
   nearer storey is searched out, the agent walks back along the flight to the
   storey at its far end -- once, and that storey is final. Two storeys at
   most, never back: the agent cannot go up and down between floors.
@@ -79,24 +68,16 @@ succeeded 9 % of the time, and most failures never left the start height):
 from __future__ import annotations
 
 import math
-from sparx_agency.core.localization.floor_atlas import STAIR_SOURCE_GROUND_TRUTH
 from sparx_agency.core.planning.exploration.room_costs import build_instance
 from sparx_agency.core.planning.exploration.room_search_policy import RoomCandidate
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost_grid
-from sparx_agency.core.planning.object_search.multifloor.floor_decision import approach_points, decide_floor_change
 from sparx_agency.core.planning.object_search.multifloor.floor_departure import FloorDepartureGuard
-from sparx_agency.core.planning.object_search.multifloor.stair_ground_truth import GroundTruthStairs
-from sparx_agency.core.planning.object_search.multifloor.stair_sightings import (
-    GroundTruthStairDetector, StairSightings)
 from sparx_agency.core.planning.object_search.world_model.stair_terrain import StairTerrain
 from sparx_agency.core.planning.object_search.multifloor.stair_traversal import StairTraversal
 from sparx_agency.core.planning.object_search.multifloor.spawn_switch import SpawnStairsSwitch
 
-#: Who chose the active portal: the loop's RPT* order, or the fallback rule.
-SELECTED_BY_LOOP = "rpt_star"
-SELECTED_BY_FALLBACK = "floor_decision"
 #: A flight's far end must lie this much (half a riser) farther from the storey plane than the mask geometry's before
 #: the mask takes the newer path.
 MASK_PATH_GROWTH_M = 0.08
@@ -116,24 +97,16 @@ def _flight_extent(path, anchor_z) -> float:
 
 
 class MultiFloorSearch:
-    def __init__(self, policy):
+    def __init__(self, policy, *, confinement_only=False):
         self.policy, self.params = policy, policy.settings.multifloor
+        self.confinement_only = confinement_only
         s = policy.settings
         #: ``RPTSettings.allow_stair_traversal``: False confines the search to the spawn
         #: storey -- stairs are still SEEN and placed (the guard masks them), never taken.
         self.allowed = s.allow_stair_traversal
         self.terrain = StairTerrain(self.params, s.map_resolution_m, s.body_radius_m, s.body_height_m, s.depth_stride)
-        self.ground_truth = None
-        self.detector = None
-        #: Every staircase seen so far -- the only stairs the coordinator knows.
-        self.sightings = StairSightings()
-        if self.params.stair_source == STAIR_SOURCE_GROUND_TRUTH:
-            self.ground_truth = GroundTruthStairs.from_metadata(getattr(policy.episode, "metadata", None))
-            self.detector = GroundTruthStairDetector(self.ground_truth)
-        else:
-            # Observed mode confirms a storey by depth-measured flat support; with
-            # the storey heights known, the atlas's separation rule is enough.
-            policy.mapping.atlas.plateau_observer = self.terrain.plateau_area
+        # A storey is confirmed by depth-measured flat support of floor size: nobody tells the atlas the storey heights.
+        policy.mapping.atlas.plateau_observer = self.terrain.plateau_area
         self.portals = []
         self.active = None
         self.entered_step = 0
@@ -157,16 +130,16 @@ class MultiFloorSearch:
         self._departures = 0                   # deliberate departures from a stair spawn started (bounded)
         self._departure_ended = None           # the action the last one ended back at the spawn storey's height
         self._last_decision = None
-        #: Connector id of the stairs the agent last came up or down, and the action it arrived on.
+        #: ``stairs_id`` of the stairs the agent last came up or down (None when its portal carries none -- every
+        #: portal of the observed discovery), and the action it arrived on. For the record.
         self.arrived_by = None
         self.arrived_step = None
         self._departure_ignored = False  # one event per off-level excursion, not one per action
-        self._approach_failures = 0      # consecutive actions the approach to the active portal failed to plan
         #: The forbidden-mode retreat in force (:meth:`_retreat_to_storey`), or None.
         self._retreat = None
-        self.departure = FloorDepartureGuard(self)
+        self.departure = None if confinement_only else FloorDepartureGuard(self)
         #: The one switch to the other storey of the flight a stair spawn settled off (``spawn_switch.py``).
-        self.switch = SpawnStairsSwitch(self)
+        self.switch = None if confinement_only else SpawnStairsSwitch(self)
 
     @property
     def phase(self):
@@ -187,64 +160,21 @@ class MultiFloorSearch:
 
     @property
     def traversing(self):
-        if self.ground_truth is not None:
-            # A height departure away from every known staircase is a step or a
-            # threshold, not a traversal; the atlas alone decides what it was.
-            return self.transition is not None
         return self.transition is not None or self.policy.mapping.atlas.in_transition
 
     @property
     def committed(self):
         return self.active is not None or self.traversing
 
-    def portal_by_id(self, portal_id):
-        """The portal record with this id, or None."""
-        return next((q for q in self.portals if q["id"] == portal_id), None)
-
     def can_leave_floor(self, obs=None):
         """Pending unknown rooms block departure; classified or attempted rooms do not."""
-        return self.departure.ready(obs)
-
-    # -- the loop's decision --------------------------------------------------
-    def commit(self, obs, portal, approach_xy):
-        """The room-search loop's order put this staircase first: approach it and climb.
-
-        Idempotent for the portal already active. Clears the committed route
-        so the approach is planned afresh, and records who chose the portal
-        -- the recording can then tell an RPT* floor change from a fallback
-        one, and :meth:`_start` knows to end the node's turn in the loop.
-        """
-        if not self.allowed:
-            self.events.append({"action": obs.step, "event": "stairs_refused", "portal_id": portal["id"],
-                                "reason": "allow_stair_traversal is false"})
-            return False
-        if not self.can_leave_floor(obs):
-            return False
-        if self.active is portal and portal.get("selected_by") == SELECTED_BY_LOOP:
-            return True
-        self.active = portal
-        portal["approach_xy"] = list(approach_xy)
-        portal["selected_by"] = SELECTED_BY_LOOP
-        self._approach_failures = 0
-        self.policy.route_memory.clear("stairs chosen by the room-search loop")
-        self.events.append({"action": obs.step, "event": "portal_selected", "portal_id": portal["id"],
-                            "direction": "up" if portal["direction"] > 0 else "down",
-                            "solver_source": SELECTED_BY_LOOP})
-        return True
+        return self.departure is not None and self.departure.ready(obs)
 
     def prepare_observation(self, obs):
-        """Current depth before atlas settlement; never previous-view support.
-
-        Ground truth: the perfect stair detector runs on this frame first, so
-        a staircase in view is known before anything this action decides --
-        the departure test below, the portals :meth:`observe` lists, the
-        nodes the loop offers.
-        """
+        """Current depth before atlas settlement; never previous-view support."""
         if obs.step == self._observed_step:
             return
         self._observed_step = obs.step
-        if self.detector is not None:
-            self._see_stairs(obs)
         atlas = self.policy.mapping.atlas
         height = atlas.elevation_m if atlas.floors else obs.pose.z
         floor_world = self.policy.mapping.worlds.get(self.floor_id)
@@ -263,11 +193,9 @@ class MultiFloorSearch:
                 self._confirm_storey(obs)
         if self.transition is None and atlas.floors and abs(obs.pose.z - height) > self.params.stable_height_m:
             if not self.allowed:
-                if self.storey_confirmed or self.ground_truth is not None:
+                if self.storey_confirmed:
                     self._forbid_departure(obs, height)
                 # A provisional spawn storey: the atlas's own departure test decides, in ``observe``.
-            elif self.ground_truth is not None:
-                self._start_unplanned(obs, height)
             else:
                 direction = 1 if obs.pose.z > height else -1
                 if self.active is None:
@@ -287,7 +215,7 @@ class MultiFloorSearch:
         to the spawn storey's height is tried again ``spawn_leave_after_actions`` later, from wherever the agent
         then stands, up to ``spawn_departure_attempts`` in all.
         """
-        if self.allowed or self.ground_truth is not None or self.storey_confirmed:
+        if self.allowed or self.storey_confirmed:
             return False
         if self._departures >= self.params.spawn_departure_attempts or not self.flights_seen_from_spawn:
             return False
@@ -301,12 +229,45 @@ class MultiFloorSearch:
             return False
         return float(self.terrain.plateau_area(obs.pose)) < self.params.min_floor_area_m2
 
-    def _leave_spawn(self, obs):
+    def visual_spawn_pending(self, obs):
+        """A measured flight on a small provisional platform, or a departure before the first floor walk."""
+        if not self.confinement_only or self.storey_confirmed:
+            return False
+        if self.transition is not None:
+            return True
+        if self.retreating:
+            return False
+        atlas = self.policy.mapping.atlas
+        departed = (self._departures < self.params.spawn_departure_attempts and atlas.floors
+                    and abs(obs.pose.z - atlas.elevation_m) > self.params.departure_m)
+        return bool(departed or (self.flights_seen_from_spawn
+                                 and self.terrain.plateau_area(obs.pose) < self.params.min_floor_area_m2))
+
+    def visual_spawn_command(self, obs):
+        """Own motion until the first supported floor; never select a portal from a confirmed floor."""
+        if self.transition is not None:
+            return self.transition.plan(obs)
+        if not self.visual_spawn_pending(obs):
+            # The guard or atlas settled during this observation. The next frame uses the destination grid.
+            return NavigationCommand.hold(info={"kind": "spawn_handoff"})
+        if self._departures >= self.params.spawn_departure_attempts:
+            return NavigationCommand.stop_here(info={"kind": "SAFE_HALT", "target_confirmed": False,
+                                                      "reason": "stair spawn: no supported floor after bounded attempts"})
+        delta = obs.pose.z - self.policy.mapping.atlas.elevation_m
+        since = obs.step if self._departure_ended is None else obs.step - self._departure_ended
+        if abs(delta) <= self.params.departure_m and since < self.params.spawn_leave_after_actions:
+            self.policy.camera_control.begin_inspection(obs, self.floor_id)
+            return (self.policy.camera_control.inspection_command(obs)
+                    or NavigationCommand.hold(final_yaw=obs.pose.yaw + self.policy.episode.action_spec.turn_angle_rad,
+                                              info={"kind": "spawn_survey"}))
+        return self._leave_spawn(obs, departed=1 if delta >= 0 else -1)
+
+    def _leave_spawn(self, obs, departed=1):
         """Walk the flight seen from a stair spawn toward the nearer storey; at most ``spawn_departure_attempts`` times."""
         self._departures += 1
         self._departure_ended = None
         flights = sorted(self._spawn_flights, key=lambda c: float(c["rise_m"]))
-        direction = int(flights[0]["direction"]) if flights else 1
+        direction = int(flights[0]["direction"]) if flights else departed
         height = self.policy.mapping.atlas.elevation_m
         # The flight seen is the traversal's guide: from where the agent stands the terrain may no longer
         # see it (00802/000008 turned in place for 18 actions and retreated without a tread climbed).
@@ -442,114 +403,40 @@ class MultiFloorSearch:
         self._retreat = None
         self.policy.route_memory.clear("retreat ended")
 
-    def _see_stairs(self, obs):
-        """Run the perfect detector on this frame and record what it saw; the first sighting of a staircase is an event."""
-        try:
-            sightings = self.detector.detect(obs)
-        except Exception as exc:  # a malformed frame must not end the search; the detector is a sensor
-            self.events.append({"action": obs.step, "event": "stair_detector_failed", "error": "%s: %s" % (type(exc).__name__, exc)})
-            self.sightings.latest = []
-            return
-        for sighting in self.sightings.observe(sightings):
-            connector = self.ground_truth.by_id(sighting.connector_id)
-            self.events.append({"action": obs.step, "event": "stairs_seen", "connector_id": sighting.connector_id,
-                                "bbox": list(sighting.bbox), "distance_m": round(sighting.distance_m, 2),
-                                "visible_points": sighting.visible, "height_m": round(obs.pose.z, 3),
-                                "traversable": connector is None or connector.traversable})
-
-    @property
-    def last_sightings(self):
-        """This frame's ground-truth stair detections, as labelled boxes for the overlay and the trace."""
-        return [s.as_detection() for s in self.sightings.latest]
-
-    def _start_unplanned(self, obs, height):
-        """Ground truth: a height departure starts a traversal only ON a known staircase.
-
-        Known means seen: the 13 cm bathroom step that the observed mode
-        took for a first tread never reaches ``departure_m``; a real flight
-        walked onto by the frontier sweep does, lies on a connector's
-        polyline, and -- having been in front of the camera on the way -- is
-        a seen staircase, so the climb is completed in the direction already
-        taken instead of dithering. A departure on stairs never seen is left
-        to the atlas: the agent does not assume stairs it has not looked at.
-        """
-        if abs(obs.pose.z - height) <= self.params.departure_m:
-            return
-        connector = self.ground_truth.nearest(obs.pose.x, obs.pose.y, height, self.params.floor_match_m,
-                                              self.params.near_connector_m, among=self.sightings.seen)
-        if connector is None:
-            if not self._departure_ignored:
-                self._departure_ignored = True
-                unseen = self.ground_truth.nearest(obs.pose.x, obs.pose.y, height, self.params.floor_match_m,
-                                                   self.params.near_connector_m)
-                reason = ("no ground-truth connector within %.2f m" % self.params.near_connector_m if unseen is None
-                          else "connector %d underfoot has never been seen" % unseen.id)
-                self.events.append({"action": obs.step, "event": "height_departure_ignored",
-                                    "height_m": round(obs.pose.z - height, 3), "reason": reason})
-            return
-        if self.active is None or self.active.get("connector_id") != connector.id:
-            self.active = self._portal_for(obs, connector, height)
-        self._start(obs)
-
-    def _pin_storey_height(self, obs, atlas):
-        """A storey first reached by a ground-truth traversal takes the connector's navmesh height.
-
-        The atlas measures a new storey's elevation as the mean of the first
-        settled poses after the climb, which lie on the eased last treads,
-        not on the storey: Hanson 2026-10-05 created its upper storey at
-        0.277 m where the navmesh says 0.108 m and 218 of 300 poses read
-        0.10 m. The ground-truth discovery then never saw the agent "at the
-        storey's height" (``stable_height_m`` 0.12), so no staircase seen on
-        that storey ever became a portal, the floor-clear mask of the map
-        never fired, and the oracle was told the wrong storey rank. The
-        traversal knows the height the navmesh reported; a freshly created
-        storey within ``floor_match_m`` of it is pinned to it. A storey
-        matched to an existing floor keeps that floor's elevation.
-        """
-        transition = self.transition
-        expected = getattr(transition, "destination_height", None)
-        floor = atlas.floors.get(self.floor_id) if atlas.floors else None
-        if expected is None or floor is None or floor.visits != 1:
-            return
-        measured, expected = float(floor.elevation_m), float(expected)
-        if abs(measured - expected) > self.params.floor_match_m or abs(measured - expected) <= 1e-6:
-            return
-        floor.elevation_m = expected
-        self.policy.mapping._anchor = expected
-        self.events.append({"action": obs.step, "event": "storey_height_pinned", "floor_id": self.floor_id,
-                            "measured_m": round(measured, 3), "navmesh_m": round(expected, 3)})
-
     def observe(self, obs):
         atlas = self.policy.mapping.atlas
-        self.switch.accept_arrival(obs)
-        if atlas.active_id != self.floor_id:
+        if self.switch is not None:
+            self.switch.accept_arrival(obs)
+        # A floor one riser from the start matches the atlas's original id.
+        # Finishing the verified exit there is an arrival, not a failed return to the tread.
+        settled_spawn = False
+        t = self.transition
+        if (self.confinement_only and t is not None and t.retreat_path is None and t.arrival_allowed
+                and not atlas.in_transition and atlas.active_id == self.floor_id
+                and atlas.completion_reason == "source_platform_returned"):
+            settled_spawn = atlas.remeasure(t.destination_height_m)
+            if settled_spawn:
+                self.policy.floor_guard.rebase(obs, self.floor_id, atlas.elevation_m, "verified floor beside the spawn tread")
+        if atlas.active_id != self.floor_id or settled_spawn:
             old = self.floor_id
             self.floor_id, self.entered_step = atlas.active_id, obs.step
             was_provisional = not self.storey_confirmed
             self.storey_confirmed = True              # the atlas settled on it: a storey, whatever the spawn was
             old_height = atlas.floors[old].elevation_m if old in atlas.floors else obs.pose.z
             new_height = atlas.floors[self.floor_id].elevation_m
-            self.switch.arrived(obs, self.floor_id, new_height)
-            if was_provisional and not self.allowed and self.ground_truth is None:
+            if self.switch is not None:
+                self.switch.arrived(obs, self.floor_id, new_height)
+            if was_provisional and not self.allowed and not self.confinement_only:
                 self.switch.settled(obs, self.floor_id, old_height, new_height, "arrival")
             reason = self.transition.completion_reason if self.transition else atlas.completion_reason
             self.events.append({"action": obs.step, "event": "floor_arrival", "source": old,
                                 "destination": self.floor_id, "reason": reason})
-            self._pin_storey_height(obs, atlas)
             if self.active is not None:
                 self.active["destination"] = self.floor_id
-                if self.ground_truth is None:
-                    # Observed mode's rest for a portal just walked. In ground-truth mode the
-                    # way back is held by the arrival grace and the rooms left on this storey
-                    # (``stair_options``); a 100-action cooldown on top hid the stairs from the
-                    # loop AND the fallback on a round trip shorter than that.
-                    self.active["cooldown_until"] = obs.step + self.params.portal_cooldown_actions
+                self.active["cooldown_until"] = obs.step + self.params.portal_cooldown_actions   # a rest for a portal just walked
                 self.active["edge_id"] = atlas.last_connection
                 self.active.pop("selected_by", None)
-                self.arrived_by, self.arrived_step = self.active.get("connector_id"), obs.step
-                if self.arrived_by is not None:
-                    # A staircase just walked is known from both ends, whatever the camera saw of it.
-                    self.sightings.mark_seen(self.arrived_by, obs.step, self.active.get("path", ()))
+                self.arrived_by, self.arrived_step = self.active.get("stairs_id"), obs.step
             if self.transition:
                 self.completed.append(dict(self.transition.diagnostics(), destination=self.floor_id, action=obs.step))
             self.active = None
@@ -568,15 +455,12 @@ class MultiFloorSearch:
             self._end_retreat(obs, atlas.completion_reason or "atlas settled")
         if not self.traversing:
             if not atlas.floors or abs(obs.pose.z - atlas.elevation_m) <= self.params.stable_height_m:
-                if self.ground_truth is not None:
-                    self._discover_ground_truth(obs)
-                else:
-                    self._discover(obs)
+                self._discover(obs)
         if atlas.in_transition and self.transition is None:
-            if not self.allowed and (self.storey_confirmed or self.ground_truth is not None):
+            if self.visual_spawn_pending(obs):
+                return  # visual_spawn_command owns this departure, without a room-coverage gate
+            if not self.allowed and (self.storey_confirmed or self.confinement_only):
                 self._forbid_departure(obs, atlas.elevation_m)
-            elif self.ground_truth is not None:
-                self._start_unplanned(obs, atlas.elevation_m)
             else:
                 direction = 1 if obs.pose.z > atlas.elevation_m else -1
                 if not self.allowed:
@@ -645,57 +529,6 @@ class MultiFloorSearch:
         if _flight_extent(path, anchor) > _flight_extent(current, anchor) + MASK_PATH_GROWTH_M:
             portal["mask_path"] = list(path)
 
-    def _portal_for(self, obs, connector, height):
-        """The portal record of a ground-truth connector as seen from the floor in force.
-
-        Carries where the stairs were SEEN (``seen_step``) and the visible
-        surface the sightings accumulated (``footprint``), which is what the
-        map draws: the staircase is placed from the sighting, not from a
-        file. A connector never seen has no portal, and this is not called.
-        """
-        for portal in self.portals:
-            if portal["floor_id"] == self.floor_id and portal.get("connector_id") == connector.id:
-                return portal
-        direction, entry, _, destination_z, path = connector.oriented(height, self.params.floor_match_m)
-        portal = self._portal(obs, direction, [tuple(p) for p in path])
-        record = self.sightings.records.get(connector.id, {})
-        far_exit = connector.far_exit(height, self.params.floor_match_m)
-        portal.update(entry=list(entry), connector_id=connector.id, destination_z=destination_z,
-                      exit_xyz=None if far_exit is None else list(far_exit),
-                      observations=2, stair_source="ground_truth",
-                      seen_step=record.get("first_step", obs.step), seen_from_m=record.get("nearest_m"),
-                      footprint=[list(p) for p in self.sightings.footprint(connector.id)])
-        self.events.append({"action": obs.step, "event": "portal_placed", "portal_id": portal["id"],
-                            "connector_id": connector.id, "direction": "up" if direction > 0 else "down",
-                            "seen_step": portal["seen_step"], "footprint_points": len(portal["footprint"])})
-        return portal
-
-    def _discover_ground_truth(self, obs):
-        """Every SEEN connector touching this storey is a portal here, once.
-
-        Seen is the whole test: the connector list is the detector's
-        instrument, and a staircase the camera has never had in frame is not
-        on this floor's list, whatever the navmesh says. The stairs the agent
-        just arrived by are a portal like any other: the LLM is told it
-        arrived by them and how long ago (``arrived_by`` in the node's facts)
-        and values the way back accordingly. No clock keeps the way back off
-        the list -- a search that just came up finds the unexplored rooms up
-        here worth more, or it was wrong to come.
-        """
-        atlas = self.policy.mapping.atlas
-        height = atlas.elevation_m if atlas.floors else obs.pose.z
-        for connector in self.ground_truth.touching(height, self.params.floor_match_m, among=self.sightings.seen):
-            known = any(p["floor_id"] == self.floor_id and p.get("connector_id") == connector.id for p in self.portals)
-            if not known:
-                self._portal_for(obs, connector, height)
-        # A staircase seen again from this floor has more of its surface on record: keep the map's footprint current.
-        for portal in self.portals:
-            cid = portal.get("connector_id")
-            if portal["floor_id"] == self.floor_id and cid is not None and cid in self.sightings.records:
-                footprint = self.sightings.footprint(cid)
-                if len(footprint) != len(portal.get("footprint", ())):
-                    portal["footprint"] = [list(p) for p in footprint]
-
     def _discover(self, obs):
         for candidate in self.terrain.candidates:
             path = candidate["path"]
@@ -724,20 +557,26 @@ class MultiFloorSearch:
                 portal.update(destination=destination, edge_id=edge.id, observations=2,
                               cooldown_until=obs.step + self.params.floor_search_actions)
 
-    def plan(self, obs, world, exhausted=False, trigger=None):
+    def plan(self, obs, world, exhausted=False):
         """The building's command for this action, or None when the floor's search owns it.
 
-        Ground truth: a committed portal is approached and climbed; nothing
-        else is decided here. ``exhausted`` is the exploration fallback
-        asking for a last-resort floor change by the explicit rule, when the
-        loop has nothing to offer. Observed mode keeps its allowance-based
-        selection and look-down inspections.
+        A portal is selected once the floor's ``floor_search_actions``
+        allowance is spent, or at once when ``exhausted`` (the exploration
+        fallback saying the floor has nothing left), by RPT* over the seen
+        portals (:meth:`_select`); an active portal is approached and its
+        flight walked; otherwise a look-down inspection may be due.
 
         With stair traversal forbidden nothing is selected, approached or
-        climbed here -- not by the loop's order, not by the fallback rule,
-        not by the observed-mode allowance -- and a portal somehow left
-        active is deferred.
+        climbed here, and a portal somehow left active is deferred.
         """
+        if self.confinement_only:
+            if self.visual_spawn_pending(obs):
+                return self.visual_spawn_command(obs)
+            if self.traversing:
+                return self._retreat_to_storey(obs)
+            if self.semantic_stair_hint or self.stair_hint_pending:
+                return self._inspect(obs, exhausted=False)
+            return None
         if not self.allowed and not self.traversing:
             # The one exception: the switch to the other storey of the flight a stair spawn came off (spawn_switch.py).
             if self.active is not None and not self.switch.owns(self.active):
@@ -752,7 +591,7 @@ class MultiFloorSearch:
             return self.switch.plan(obs, world)
         if self.traversing:
             if self.transition is None:
-                # Observed mode, traversal forbidden: the atlas alone says the agent is off its
+                # Traversal forbidden: the atlas alone says the agent is off its
                 # storey (``_forbid_departure`` started nothing). Until 2026-10-25 this line
                 # dereferenced the missing traversal on every action for the rest of the
                 # episode (00814, 00873 x2: three treads down, then 400+ recorded crashes).
@@ -763,124 +602,20 @@ class MultiFloorSearch:
             # staircase. Recheck before taking even the first tread.
             self._abandon(obs, "new room needs a peek before floor departure")
             return None
-        if self.active is None:
-            if self.ground_truth is not None:
-                if exhausted:
-                    self._decide(obs, world, trigger or "floor_exhausted")
-            elif exhausted or obs.step - self.entered_step >= self.params.floor_search_actions:
-                self._select(obs, world)
+        if self.active is None and (exhausted or obs.step - self.entered_step >= self.params.floor_search_actions):
+            self._select(obs, world)
         if self.active is not None:
             entry = tuple(self.active["entry"][:2])
             here = (obs.pose.x, obs.pose.y)
             kind = "portal/%d" % self.active["id"]
             arrived = self.policy.route_memory.kind == kind and self.policy.route_memory.arrived(obs)
-            if math.dist(here, entry) <= 0.65:
+            if math.dist(here, entry) <= 0.65 or arrived:
                 return self.transition.plan(obs) if self._start(obs) else None
-            if arrived and self.ground_truth is not None:
-                # The approach ended short of the entry. The map has grown on the way here: if it
-                # now reaches nearer the entry, go on to that point; the flight is walked from as
-                # close to its foot as the observed map allows, not from wherever the first snap fell.
-                before = math.dist(here, entry)
-                if self._reapproach(obs, world) and math.dist(tuple(self.active["approach_xy"]), entry) < before - world.resolution:
-                    command = self.policy._navigate(obs, world, tuple(self.active["approach_xy"]), kind)
-                    if command is not None:
-                        self.events.append({"action": obs.step, "event": "approach_extended", "portal_id": self.active["id"],
-                                            "entry_distance_m": round(before, 2),
-                                            "approach_distance_m": round(math.dist(tuple(self.active["approach_xy"]), entry), 2)})
-                        return command
-                return self.transition.plan(obs) if self._start(obs) else None
-            if arrived:
-                return self.transition.plan(obs) if self._start(obs) else None
-            approach = tuple(self.active.get("approach_xy", entry))
-            command = self.policy._navigate(obs, world, approach, kind)
-            if command is None and self.ground_truth is not None and self._reapproach(obs, world):
-                # The map moved under the approach point: re-snap the entry onto
-                # the passable map as it stands now and plan again, once.
-                command = self.policy._navigate(obs, world, tuple(self.active["approach_xy"]), kind)
+            command = self.policy._navigate(obs, world, entry, kind)
             if command is not None:
-                self._approach_failures = 0
                 return command
-            self._approach_failures += 1
-            if self._approach_failures >= self.params.approach_failures or self.ground_truth is None:
-                self._approach_failures = 0
-                self._abandon(obs, "portal approach unavailable")
-        if self.ground_truth is not None:
-            return None                          # no look-down sweeps: the stairs are known
+            self._abandon(obs, "portal approach unavailable")
         return self._inspect(obs, exhausted)
-
-    def _reapproach(self, obs, world):
-        """Re-snap the active connector's approach point onto the observed passable map. True if it landed.
-
-        Geometry only: the connector was chosen already (by the loop's order
-        or the fallback rule), so the fallback rule's worth-it verdict is not
-        re-asked here -- it refused to re-snap a loop-chosen return to a
-        storey it deemed searched out, and the approach was abandoned.
-        """
-        p = self.policy
-        cost = assemble_cost_grid(p.planner.fields_for(world), p.planner_params, p.planner_params.inflate_floor_m)[0]
-        approaches = approach_points([self.active], obs, world, cost)
-        approach = None if approaches is None else approaches.get(int(self.active["id"]))
-        if approach is None:
-            return False
-        moved = math.dist(tuple(self.active.get("approach_xy", self.active["entry"][:2])), approach.xy) > 1e-6
-        self.active["approach_xy"] = list(approach.xy)
-        return moved
-
-    def way_back_held(self, step) -> bool:
-        """Whether the staircase the agent arrived by is still withheld from the search's choices.
-
-        True for :attr:`MultiFloorParams.arrival_grace_actions` after an
-        arrival: the storey has to be looked at before "not here" means
-        anything. Read by :func:`stair_nodes.stair_options` (the loop's
-        node list) and by the fallback rule alike; an unplanned walk onto
-        the stairs is not a choice and is not held.
-        """
-        return (self.arrived_by is not None and self.arrived_step is not None
-                and step - self.arrived_step < self.params.arrival_grace_actions)
-
-    def _decide(self, obs, world, trigger):
-        """The fallback rule: an explicit up/down choice, recorded with every candidate's verdict.
-
-        The staircase the agent has just arrived by is not a candidate while
-        :meth:`way_back_held`: a floor whose map is two frames old has no
-        frontier yet, the rule reads it as exhausted, and the agent stands at
-        the very stair head -- Pomaria's first climb was undone two actions
-        after it was confirmed.
-        """
-        if not self.can_leave_floor(obs):
-            return
-        p = self.policy
-        cost = assemble_cost_grid(p.planner.fields_for(world), p.planner_params, p.planner_params.inflate_floor_m)[0]
-        portals = [q for q in self.portals if q["floor_id"] == self.floor_id and q.get("connector_id") is not None]
-        if self.way_back_held(obs.step):
-            held = [q for q in portals if q.get("connector_id") == self.arrived_by]
-            portals = [q for q in portals if q.get("connector_id") != self.arrived_by]
-            if held and not any(e.get("event") == "way_back_held" and e.get("arrived_step") == self.arrived_step
-                                for e in self.events):
-                self.events.append({"action": obs.step, "event": "way_back_held", "connector_id": self.arrived_by,
-                                    "arrived_step": self.arrived_step, "until": self.arrived_step + self.params.arrival_grace_actions,
-                                    "reason": "the stairs just climbed are not the fallback's answer on a storey not yet searched"})
-        choice, record = decide_floor_change(
-            portals, obs, world, cost, p.mapping.atlas, p.floors.save(), obs.step,
-            self.params.floor_match_m, self.params.portal_cooldown_actions,
-            floor_change_cost_m=self.params.floor_change_cost_m)
-        record["trigger"] = trigger
-        summary = (record["chosen"], record["reason"], record["trigger"])
-        if summary != self._last_decision:          # one record per distinct verdict, not one per action
-            self._last_decision = summary
-            self.events.append(record)
-        if choice is None:
-            return
-        self.active = choice.portal
-        self.active["approach_xy"] = list(choice.approach_xy)
-        self.active["selected_by"] = SELECTED_BY_FALLBACK
-        self._approach_failures = 0
-        p.route_memory.clear("ground-truth floor decision")
-        self.events.append({"action": obs.step, "event": "portal_selected", "portal_id": self.active["id"],
-                            "direction": record["direction"], "solver_source": SELECTED_BY_FALLBACK,
-                            "destination_visited": choice.destination_visited,
-                            "distance_m": round(choice.distance_m, 2), "score": round(choice.score, 4),
-                            "trigger": record["trigger"]})
 
     def _inspect(self, obs, exhausted):
         """Start a look-down sweep only at a natural pause, and say what asked for it.
@@ -950,25 +685,15 @@ class MultiFloorSearch:
         if not allowed and not force and abs(obs.pose.z - height) <= self.params.stable_height_m:
             self._abandon(obs, "rooms still need interior peeks")
             return False
-        if self.ground_truth is not None:
-            from sparx_agency.core.planning.object_search.multifloor.ground_truth_traversal import GroundTruthTraversal
-            self.transition = GroundTruthTraversal(self, obs)
-        else:
-            self.transition = StairTraversal(self, obs)
-        if not allowed:
+        self.transition = StairTraversal(self, obs, first_floor=self.confinement_only)
+        if not allowed and self.departure is not None:
             self.departure.recover_unplanned(obs)
         self.policy.route_memory.clear("stair traversal")
         self.events.append({"action": obs.step, "event": "traversal_started", "portal_id": self.active["id"],
                             "direction": self.active["direction"],
-                            "stair_source": self.active.get("stair_source", "observed"),
+                            "stair_source": self.params.stair_source,
                             "selected_by": self.active.get("selected_by", "unplanned"),
                             "room_coverage_complete": allowed})
-        if allowed and self.active.get("selected_by") == SELECTED_BY_LOOP:
-            # The climb has begun: the stair node's turn in the room-search loop is
-            # over, and the floor's supervisor is left in SELECT for the way back.
-            loop = getattr(self.policy, "loop", None)
-            if loop is not None:
-                loop.stairs_taken(obs, self.active)
         h = self.policy.hierarchy
         if h is not None:
             if h.regions.mask is not None:
@@ -985,7 +710,7 @@ class MultiFloorSearch:
             raise RuntimeError("Cannot abandon a committed transition before verified source return")
         self.events.append({"action": obs.step, "event": "portal_deferred", "reason": reason,
                             "portal_id": self.active["id"] if self.active else None})
-        if self.switch.owns(self.active):
+        if self.switch is not None and self.switch.owns(self.active):
             self.switch.abandoned(obs, reason)
         if self.active and self.active.get("selected_by") == "spawn_departure":
             self._departure_ended = obs.step
@@ -1002,19 +727,16 @@ class MultiFloorSearch:
 
     def blocked(self, obs):
         if self.transition:
-            if self.ground_truth is not None:
-                self.transition.blocked(obs)
-            else:
-                self.transition.failures += 1
-                self.transition.path = []
-                self.transition.surface_goal = None
+            self.transition.failures += 1
+            self.transition.path = []
+            self.transition.surface_goal = None
         elif self.retreating:
             self._retreat["index"] -= 1      # this heading is refused: aim at the next trail point back
             self._retreat["blocked"] += 1
         self.terrain.blocked(obs.pose, self.policy.episode.action_spec.forward_step_m)
 
     def filter_action(self, obs, action):
-        guarded = self.departure.filter_action(obs, action)
+        guarded = self.departure.filter_action(obs, action) if self.departure else action
         if guarded != action:
             return guarded
         if not self.traversing:
@@ -1024,9 +746,8 @@ class MultiFloorSearch:
                 if not h.motion.permits(obs, action):
                     return DiscreteAction.TURN_LEFT
             return action
-        if self.ground_truth is not None or self.transition is None:
-            # The connector is navmesh ground truth, or the trail retreat walks ground the body
-            # stood on this episode: depth cannot veto either.
+        if self.transition is None:
+            # The trail retreat walks ground the body stood on this episode: depth cannot veto it.
             return action
         if action == DiscreteAction.MOVE_FORWARD and not self.terrain.permits(obs.pose, self.policy.episode.action_spec.forward_step_m):
             self.safety_vetoes += 1
@@ -1036,23 +757,19 @@ class MultiFloorSearch:
     def diagnostics(self):
         return {"phase": self.phase, "stair_source": self.params.stair_source,
                 "allow_stair_traversal": self.allowed, "storey_confirmed": self.storey_confirmed,
-                "spawn_switch": self.switch.diagnostics(),
-                "ground_truth": self.ground_truth.diagnostics() if self.ground_truth is not None else None,
-                "stairs_seen": self.sightings.diagnostics(),
+                "spawn_switch": self.switch.diagnostics() if self.switch else None,
                 "atlas": self.policy.mapping.atlas.diagnostics(),
                 "transition": self.transition.diagnostics() if self.transition else None,
                 "trail_retreat": ({k: self._retreat[k] for k in ("started", "index", "given_up", "blocked")}
                                   if self._retreat is not None else None),
                 "completed_transitions": list(self.completed), "safety_vetoes": self.safety_vetoes,
-                "room_coverage": self.policy.peek.diagnostics()["coverage"],
-                "coverage_vetoes": self.departure.vetoes,
-                "floor_contexts": self.policy.floors.diagnostics(), "events": list(self.events),
-                "portals": [dict({k: v for k, v in q.items() if k not in ("path", "footprint")},
-                                 footprint_points=len(q.get("footprint", ()))) for q in self.portals],
+                "room_coverage": None if self.confinement_only else self.policy.peek.diagnostics()["coverage"],
+                "coverage_vetoes": self.departure.vetoes if self.departure else 0,
+                "floor_contexts": self.policy.floors.diagnostics() if not self.confinement_only else [],
+                "events": list(self.events),
+                "portals": [{k: v for k, v in q.items() if k != "path"} for q in self.portals],
                 "active_portal": self.active["id"] if self.active else None,
                 "selected_by": self.active.get("selected_by") if self.active else None,
                 "entered_step": self.entered_step, "arrived_by": self.arrived_by, "arrived_step": self.arrived_step,
-                "floor_change_cost_m": self.params.floor_change_cost_m,
-                "decides_floor_changes": "room-search loop (RPT* stair nodes, seen stairs only)" if self.ground_truth is not None
-                else "allowance (%d actions) + RPT* over portals" % self.params.floor_search_actions}
-
+                "decides_floor_changes": "provisional stair spawn only; confined after settlement" if self.confinement_only else
+                                      "allowance (%d actions) + RPT* over portals" % self.params.floor_search_actions}

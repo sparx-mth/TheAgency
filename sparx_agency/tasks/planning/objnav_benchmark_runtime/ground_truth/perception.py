@@ -40,6 +40,16 @@ What "ideal" means here, exactly:
   hand-off that is missing is visible in the record rather than inferred
   from a score.
 
+The on-object filter is the oracle's alone. It runs inside
+:meth:`GroundTruthDetector.detect`, on the semantic sensor's pixels and the
+annotations' boxes, and :class:`GroundTruthSegmenter` -- which refuses any
+other detector -- reuses the pixels it judged. A service run (YOLO-World or
+Grounding DINO boxes, Segment Anything masks, the strict standard inputs)
+builds neither class and has no source to read a box from, so its detections
+and masks reach the method exactly as the services returned them. The
+launcher, the policy factory and ``--standard-inputs`` refuse every mix of the
+two (``tests/test_ground_truth_filter_scope.py``).
+
 What stays the method's: the alias folding and duplicate suppression
 (``deduplicate_detections``), the confidence gates, the door finder, the
 projection, the landmark map and everything after. The oracle changes the
@@ -85,14 +95,20 @@ class GroundTruthDetector:
             (``DEFAULT_ON_OBJECT_M``); 0 reports every pixel the sensor paints, as before 2026-11-10.
     """
 
+    #: What the policy's run record reads (``object_search.interfaces.GROUND_TRUTH_SEMANTICS``): these labels are
+    #: the simulator's annotations, not a detector's inference.
+    ground_truth_semantics = True
+
     def __init__(self, source: GroundTruthSource, min_pixels: int = DEFAULT_MIN_PIXELS,
-                 on_object_m: float = DEFAULT_ON_OBJECT_M):
+                 on_object_m: float = DEFAULT_ON_OBJECT_M, *, episode_scoped=False):
         if type(min_pixels) is not int or min_pixels < 1:
             raise ValueError("min_pixels must be a positive integer, got %r" % (min_pixels,))
         if isinstance(on_object_m, bool) or not math.isfinite(float(on_object_m)) or float(on_object_m) < 0.0:
             raise ValueError("on_object_m must be finite and non-negative (0 disables the filter), got %r" % (on_object_m,))
         self.source = source
         self.vocabulary = tuple(source.vocabulary)
+        self.episode_scoped = episode_scoped
+        self._prompts = None
         self.min_pixels = min_pixels
         self.on_object_m = float(on_object_m)
         #: ``instance -> HxW bool`` of the last frame's on-box pixels, for the segmenter (filter on only).
@@ -122,14 +138,23 @@ class GroundTruthDetector:
                                                  "on_object_m": self.on_object_m,
                                                  "label_table": self.source.label_mapper.name}}}
 
+    def set_episode_prompts(self, prompts):
+        self.episode_scoped = True
+        self._prompts = frozenset(prompts)
+
     def detect(self, rgb: np.ndarray) -> List[Detection]:
         """Detections for one ``HxWx3`` RGB frame -- the simulator's current one, or the run ends."""
         started = time.monotonic()
         self.last_detections, self.last_diagnostics, self.last_instances_by_box = (), {}, {}
         self.last_consistent = {}
         ids = self.source.lookup(rgb)
-        extents = instance_extents(ids, min_pixels=1)
         labels = self.source.labels
+        include = None
+        if self.episode_scoped:
+            if not self._prompts:
+                raise ObjNavInternalError("Target-scoped GT detector used before episode reset")
+            include = {i for i, label in labels.items() if label in self._prompts}
+        extents = instance_extents(ids, min_pixels=1, include=include)
         points = self._world_points(ids) if self.on_object_m > 0.0 else None
         detections, by_box, below_floor, off_object, trimmed, unjudged = [], {}, 0, 0, 0, 0
         for instance, extent in extents.items():
@@ -225,9 +250,21 @@ class GroundTruthSegmenter:
             today: the perception cycle prompts the detector's own boxes) is
             resolved to the reported instance with the most pixels inside it, or
             an empty mask when there is none.
+
+    Raises:
+        TypeError: ``detector`` is not a :class:`GroundTruthDetector`. The masks are the
+            oracle's own instances -- their on-box pixels when the on-object filter trimmed
+            them -- and exist for no other detector's boxes; a service detector (YOLO-World,
+            Grounding DINO) pairs with a service segmenter.
     """
 
+    #: As the detector's: these masks are the simulator's annotations.
+    ground_truth_semantics = True
+
     def __init__(self, detector: GroundTruthDetector):
+        if not isinstance(detector, GroundTruthDetector):
+            raise TypeError("GroundTruthSegmenter masks the ground-truth detector's own instances; it cannot follow %s "
+                            "(a service detector pairs with a service segmenter)" % type(detector).__name__)
         self.detector = detector
         self.timeout_s = math.inf
         self.last_masks: Sequence[np.ndarray] = ()

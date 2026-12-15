@@ -140,6 +140,19 @@ def test_the_client_refuses_a_service_that_is_not_the_sam_service(service):
         HttpSegmenter(url, expected_model="sam2.1_t.pt").health()
 
 
+def test_large_frame_batches_all_boxes_or_publishes_no_masks(service):
+    url, ctx, fake = service
+    ctx.metadata = dict(METADATA, segmenter_config={"max_boxes": 2})
+    client, rgb = HttpSegmenter(url), frame()
+    boxes = [(i, 1, i + 6, 9) for i in range(5)]
+    masks = client.segment(rgb, boxes)
+    assert [len(batch) for _, batch in fake.calls] == [2, 2, 1]
+    assert len(masks) == 5 and all(mask[1, i] for i, mask in enumerate(masks))
+    with pytest.raises(ObjNavInternalError):
+        client.segment(rgb, boxes[:2] + [(0, 0, 100, 8)])
+    assert not client.last_masks
+
+
 def test_identity_drift_mid_run_ends_the_run_without_a_transport_cause(service):
     url, ctx, _ = service
     client = HttpSegmenter(url)

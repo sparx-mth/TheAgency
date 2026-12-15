@@ -101,7 +101,7 @@ class _SegmentationHandler(BaseHTTPRequestHandler):
             body = json.loads(raw.decode("utf-8"))
         except (UnicodeDecodeError, json.JSONDecodeError) as exc:
             raise ValueError("segment body is not JSON: %s" % exc)
-        bgr, jpeg, boxes = parse_segment_request(body)
+        bgr, jpeg, boxes = parse_segment_request(body, native_arm=ctx.metadata.get("native_reference"))
         rgb = np.ascontiguousarray(bgr[:, :, ::-1])
         t0 = time.perf_counter()
         with ctx.lock:

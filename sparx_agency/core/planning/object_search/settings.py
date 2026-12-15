@@ -7,9 +7,11 @@ import math
 from sparx_agency.core.planning.exploration.falcon.params import FalconParams
 from sparx_agency.core.localization.floor_atlas import MultiFloorParams
 from sparx_agency.core.planning.object_search.exploration.doorway_candidates import PeekSettings
+from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings
 from sparx_agency.core.planning.object_search.closing.target_closing import TargetClosingSettings
 from sparx_agency.core.planning.object_search.navigation.settings import (KinematicSettings, LookDownSettings,
                                                                            ScrapeSettings)
+from sparx_agency.core.planning.planners.astar.params import WeightedAStarParams
 
 
 @dataclass(frozen=True)
@@ -58,15 +60,16 @@ class RPTSettings:
             True}`` restores them; the floor-departure gate they fed is a
             further option of their own (``gate_floor_departure``).
         allow_stair_traversal: Whether the search may change storeys. OFF
-            by default: the standard ZSON benchmarks (Gibson SemExp v1.1,
-            HM3D) score an episode on the spawn storey, so a staircase is
-            never a node of the room-search loop, never the exploration
-            fallback's last resort, never committed or climbed, and an
-            unplanned height departure starts no traversal; every seen
+            by default: the single-storey configuration searches the storey
+            the agent starts on (multi-storey search is not part of it yet),
+            so a staircase is never the exploration
+            fallback's last resort on a confirmed storey. A provisional stair
+            spawn may first walk off its flight to establish that storey;
+            the visual policy never switches to the opposite end later. Every seen
             staircase and every observed drop below the storey plane is
             impassable for frontiers, openings, peeks and routes, and no goal
             off the spawn plane is accepted (``core/planning/object_search/multifloor/spawn_floor_guard.py``).
-            ``True`` restores the multi-storey search exactly as before.
+            ``True`` enables multi-storey search in the room policy only.
         floor_plane_bound_m: With stair traversal forbidden, how far the
             storey the agent stands on may lie from the spawn height before
             every goal on it is refused -- the ``Z_spawn +/- 0.5 m`` plane.
@@ -98,12 +101,16 @@ class RPTSettings:
             (``SpawnFloorGuard.step_reach_m``). The map's
             fixed bands -- free within 0.10 m of the plane, obstacle from
             0.15 m above it, drop beyond ``step_down_m`` below it -- painted
-            every step occupied: of the single-storey HM3D v1 val episodes
-            whose shortest path changes height by 0.25-1.0 m the GT-oracle
-            sweep solved 14 %, and a spawn on a tread boxed the agent in from
-            the first action. 0.8 m: the goals 0.45-0.8 m off a spawn on
-            such a level there (20 of 1,586, the evaluator's navmesh); a
-            storey is 1.5 m and more away.
+            every step occupied, and a spawn on a tread boxed the agent in
+            from the first action. The band is bounded by what a storey is,
+            not by a benchmark: above the atlas's ``departure_m`` (0.45 m),
+            under which a level storey's own reach lies, and under the least
+            separation of two storeys (``multifloor.min_floor_separation_m``,
+            1.5 m), so that nothing within it is another storey. 0.8 m is a
+            hand-set value inside those limits, about half a storey's
+            separation. (Its value was looked at against validation goals on
+            2026-10-31; see ``spawn_floor_guard.py`` for what that check was
+            and was not.)
         stair_margin_m: The preferred half-width of the capsule written
             impassable around a SEEN staircase's centreline
             (``world_model/peek_stairs.stair_peek_mask``): a flight's
@@ -242,6 +249,7 @@ class RPTSettings:
     stair_margin_m: float = 0.45
     segmentation: bool = False
     geometric_glances: bool = False
+    frontier_lifecycle: LifecycleSettings = field(default_factory=LifecycleSettings)
     centreline_weight: float = 4.0
     channel_half_width_m: float = 0.6
     kinematic: KinematicSettings = field(default_factory=KinematicSettings)
@@ -306,7 +314,7 @@ class RPTSettings:
         if (isinstance(self.channel_half_width_m, bool) or not math.isfinite(self.channel_half_width_m)
                 or self.channel_half_width_m <= self.body_radius_m):
             raise ValueError("channel_half_width_m must be finite and wider than the body radius")
-        for name, cls in (("kinematic", KinematicSettings), ("doorway_scrape", ScrapeSettings),
+        for name, cls in (("frontier_lifecycle", LifecycleSettings), ("kinematic", KinematicSettings), ("doorway_scrape", ScrapeSettings),
                           ("doorway_look_down", LookDownSettings)):
             value = getattr(self, name)
             if isinstance(value, dict):
@@ -320,6 +328,9 @@ class RPTSettings:
             object.__setattr__(self, "target_closing", TargetClosingSettings(**self.target_closing))
         if not isinstance(self.target_closing, TargetClosingSettings):
             raise ValueError("target_closing must be TargetClosingSettings or parameter overrides")
+        retry = self.target_closing.standing_retry_clearance_m
+        if retry is not None and not self.body_radius_m <= retry <= self.min_clearance_m:
+            raise ValueError("target_closing.standing_retry_clearance_m must lie between body_radius_m and min_clearance_m")
         if isinstance(self.doorway_peek, dict):
             object.__setattr__(self, "doorway_peek", PeekSettings(**self.doorway_peek))
         if not isinstance(self.doorway_peek, PeekSettings):
@@ -336,3 +347,36 @@ class RPTSettings:
             value = getattr(self, name)
             if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
                 raise ValueError("%s must be a JSON object of setting overrides" % name)
+
+    def validate_frontier_method(self):
+        """Reject settings for a different experiment rather than quietly ignoring them on a visual run."""
+        if self.local_exploration != "frontier":
+            raise ValueError("rpt uses VLM-scored frontiers; choose rpt_room_llm or falcon-yolo for FALCON")
+        if self.room_labels or self.room_search or self.doorway_peek.enabled or self.doorway_peek.gate_floor_departure:
+            raise ValueError("room options and doorway peeks require --agent rpt_room_llm")
+        if self.allow_stair_traversal:
+            raise ValueError("--agent rpt avoids stairs; allow_stair_traversal requires a different agent")
+
+    def planner_params(self) -> WeightedAStarParams:
+        """The route planner as these settings configure it -- the one definition the policy and every replay of it share.
+
+        A ground agent squeezes rather than detours: a route at the preferred
+        standoff more than ``detour_factor`` times the squeeze route is a
+        detour, and the squeeze is walked -- down to ``min_clearance_m``, not
+        the body radius (HM3D refuses any contact). The medial-axis layer
+        (``centreline_weight``) threads doorways through their middle; the
+        lattice follower then walks the route on the benchmark's own step and
+        turn (``navigation/``).
+
+        The cost grids every count, entry and distance is read from come out
+        of a planner built on this (``RPTSearchPolicy.navigation_cost``,
+        ``preferred_cost``); an offline tool that rebuilds the frontier
+        inventory of a recorded action (``frontier_view_replay``) builds it
+        from here too, so the two cannot disagree on what is passable.
+        """
+        return WeightedAStarParams(
+            inflate_radius_m=self.preferred_clearance_m, inflate_floor_m=self.min_clearance_m,
+            detour_factor=self.detour_factor,
+            unknown_blocked=True, goal_snap_radius_m=0.3, waypoint_spacing_m=0.25,
+            start_skip_m=0.0, search_margin_m=self.map_size_m,
+            centreline_weight=self.centreline_weight, channel_half_width_m=self.channel_half_width_m)

@@ -4,6 +4,9 @@ High-level direction only — no implementation detail here. Each line becomes a
 entry under `entries/` when work actually starts on it.
 
 ## Now
+- [ ] MP3D household ObjectNav: recover visible boxes and close on the verified instance; measure paired gains **and losses** → [entry 058](entries/058-mp3d-ascent-instance-closing.md)
+- [ ] Full stable ZSON validation, four fresh VLM arms on MP3D followed by four on HM3D → [entry 054](entries/054-zson-weekend-validation.md)
+- [ ] Four-model, two-policy MP3D hard-400 campaign and target-switching audit → `entries/052-mp3d-hard400.md`
 - [ ] Native grounded-only Gibson evaluation: three buildings, three episodes each, all videos and failures retained → `entries/009-grounded-vlm-gibson-evaluation.md`
 - [ ] ObjectNav exploration efficiency: no redundant spinning, no route-interrupting camera inspections, frontiers ranked by worth → `entries/010-objnav-exploration-efficiency.md`
 - [ ] ObjectNav room-search loop: bounded in-room exploration, then re-classify → re-estimate → re-order → transit to the next room's nearest frontier → `entries/011-objnav-room-search-loop.md`
@@ -37,8 +40,19 @@ entry under `entries/` when work actually starts on it.
 
 ## Later / ideas
 - Long-tail migration of remaining DA3-consumer scripts/launch files to the model registry (explicitly deprioritized for now)
+- Visual ObjectNav: compare the eight frontier partitions (baseline, four published, three local) on paired starts, the reference `opening_visit` against the baseline first (not part of [058](entries/058-zson-frontier-partitions.md) or [059](entries/059-local-frontier-partitions.md)).
 
 ## Done
+- [x] Run baseline and all seven frontier clustering blocks with GT perception on the same locked 500 MP3D episodes as the detector campaign → [entry 061](entries/061-clustering-ablation-gt-500.md)
+- [x] Complete the locked 500-episode MP3D benchmark for baseline and all seven frontier clustering blocks, with checkpoint recovery and a verified final comparison → [entry 060](entries/060-clustering-ablation-500.md)
+- [x] Design local frontier partitions for the visual question, measure them on recorded maps and routes, and make them selectable beside the published ones → [entry 059](entries/059-local-frontier-partitions.md)
+- [x] Audit HM3D/MP3D frontier assignment and port reproducible paper kernels without changing the visual baseline → [entry 058](entries/058-zson-frontier-partitions.md)
+- [x] Audit PIGEON and ASCENT on MP3D; smoke both, preflight the frozen 50 starts, leave the office campaign unrun → [entry 056](entries/056-mp3d-preset-audit.md)
+- [x] Add an independently selectable ASCENT detector and closing to the MP3D comparison; validate one start only → [entry 055](entries/055-mp3d-ascent-closing.md)
+- [x] Full stable ZSON validation: four VLMs on MP3D and HM3D, all 16,780 episode scores verified → [entry 054](entries/054-zson-weekend-validation.md)
+- [x] Soft visual frontier commitment tested on all 64 matched MP3D starts; rigid had the best 8B SR/SPL → `entries/053-soft-frontier-commitment.md`
+- [x] Anchor visual ObjectNav frontiers, bound evidence upgrades, and compare five profiles on 64 paired MP3D starts → `entries/051-anchored-visual-frontiers.md`
+- [x] Compare three frontier VLMs on the full MP3D GT split against the frozen Qwen2.5-VL 7B policy → `entries/050-mp3d-vlm-sequence.md`
 - [x] Selectable YOLO / Grounding DINO + BLIP-2 perception for Gibson, with auditable visual verification → `entries/008-grounded-vlm-perception.md`
 - [x] GPU hardware-detection consolidation, model/engine registry, x86 dev container for Sphera/ROBOTICAN (commit `55f96e33`)
 - [x] Rooster/Sphera takeoff, video streaming, depth `.npy` output, closed-loop altitude hold

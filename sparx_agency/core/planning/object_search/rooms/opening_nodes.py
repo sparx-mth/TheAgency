@@ -19,13 +19,12 @@ opens from, whether a door frame was seen there, and the objects glimpsed
 through it.
 
 **Room-level since 2026-10-21.** An exit is an ATTRIBUTE of the room it
-opens from, not a node: the room's line to the oracle carries its exits
-(:func:`room_exits` -> ``SearchNode.exits`` / ``doorways`` / ``glimpsed``,
-rendered ``exits=2 (1 doorway)  glimpsed through its exits: toilet``), the
-model values the room by its type AND what its exits may lead to (a
-bathroom's unlooked door raises it for a toilet; a living room's gaps do
-not), and the room's visit -- the explore visit's frontier walk -- walks the
-exits itself. The global decision is over rooms; the look through a doorway
+opens from, not a node: the room's node carries its exits
+(:func:`room_exits` -> ``SearchNode.exits`` / ``doorways`` / ``glimpsed``;
+its line to the oracle showed them until 2026-11-17 -- ``exits=2 (1
+doorway)  glimpsed through its exits: toilet`` -- and now holds the room's
+type, mapped floor, frontiers and effort alone), and the room's visit --
+the explore visit's frontier walk -- walks the exits itself. The global decision is over rooms; the look through a doorway
 is a step of the room's local exploration. Standalone opening NODES --
 valued by the oracle beside the rooms, offered to RPT* at the threshold and
 visited by a **peek** (walk to the threshold, look in -- straight, one turn
@@ -62,6 +61,8 @@ scales the model's number down for a gap onto a strip -- never for a
 """
 from __future__ import annotations
 
+from sparx_agency.core.planning.exploration.spatial_ids import SpatialIds, merge_near_seed
+
 from dataclasses import dataclass
 import math
 from typing import Dict, List, Optional, Sequence, Tuple
@@ -75,8 +76,10 @@ from sparx_agency.core.planning.exploration.view_gain import UnknownView, cone_f
 from sparx_agency.core.planning.object_search.perception.doors import DOOR_LABELS
 from sparx_agency.core.planning.object_search.exploration.exploration_fallback import (
     goal_rooms, shadow_exemption, split_exits)
+from sparx_agency.core.planning.object_search.exploration.frontier_gaps import unknown_heading
 
-#: Opening node ids start here, above the stair band (100 000 - 199 999).
+#: Opening node ids start here, far above every room pid (the band below, 100 000 - 199 999, was the stair
+#: nodes' until 2026-11-16 and is left free for them).
 OPENING_NODE_BASE = 200_000
 #: Within the opening band, target landmarks take indices from here: ``OPENING_NODE_BASE + 50 000 + landmark id``.
 LANDMARK_INDEX_BASE = 50_000
@@ -89,7 +92,7 @@ def opening_node_id(index: int) -> int:
 
 
 def is_opening_node(node_id) -> bool:
-    """Whether a supervisor room id names an opening rather than a room or a staircase."""
+    """Whether a supervisor room id names an opening rather than a room."""
     return node_id is not None and int(node_id) >= OPENING_NODE_BASE
 
 
@@ -105,7 +108,7 @@ class OpeningSettings:
     Attributes:
         enabled: Read the floor's openings at all (the default). Off, the
             openings are the exploration fallback's business alone: no
-            room carries an ``exits=`` count and no exit is a node.
+            room carries a count of exits and no exit is a node.
         exits_as_nodes: **Deprecated (2026-10-21).** Offer the floor's
             exits to the oracle and to RPT* as nodes of their own beside
             the rooms, visited by a peek -- the 2026-10-04 design. A
@@ -114,10 +117,9 @@ class OpeningSettings:
             a toilet, while the room-level prior said bathroom. Off (the
             default): under the ``explore`` visit every exit is folded into
             the room it opens from (:meth:`RoomSearchLoop._fold_openings`),
-            the room's node line carries its exits as attributes
-            (``exits=2 (1 doorway)``, the objects glimpsed through them),
-            the model raises a room for its exits only where its type fits
-            the target, and the room's own visit walks the exits; a room
+            the room's node carries its exits as attributes (on its
+            prompt line until 2026-11-17), and the room's own visit walks
+            the exits; a room
             the ledger has finished but with GAPs still left to walk is
             offered again for what lies behind them
             (:attr:`RoomSearchLoop._reopened`). The ``scan`` and ``sweep``
@@ -377,7 +379,7 @@ class Opening:
 
 @dataclass(frozen=True)
 class OpeningOption:
-    """One opening as the loop offers it to the supervisor and the solver (mirrors ``StairOption``)."""
+    """One opening as the loop offers it to the supervisor and the solver."""
 
     node_id: int
     opening: Opening
@@ -430,7 +432,7 @@ def room_exits(openings: Sequence) -> Dict[int, RoomExits]:
             for pid, (n, doors, seen, unseen) in counts.items()}
 
 
-class OpeningRegistry:
+class OpeningRegistry(SpatialIds):
     """Sticky opening ids per storey, and the openings already looked into.
 
     Lives on the policy for the episode: ids are unique across the building,
@@ -438,26 +440,9 @@ class OpeningRegistry:
     """
 
     def __init__(self, match_m: float = 1.0, done_m: float = 1.0):
-        self.match_m, self.done_m = float(match_m), float(done_m)
-        self._known: Dict[int, Dict[int, Tuple[float, float]]] = {}
+        super().__init__(match_m)
+        self.done_m = float(done_m)
         self._peeked: Dict[int, List[Dict]] = {}
-        self._next = 0
-
-    def identify(self, floor: int, xy: Tuple[float, float]) -> int:
-        """The id of the known opening within ``match_m`` of ``xy`` (moved to it), else a new id."""
-        known = self._known.setdefault(int(floor), {})
-        best = None
-        for index, where in known.items():
-            distance = math.dist(where, xy)
-            if distance <= self.match_m and (best is None or distance < best[0]):
-                best = (distance, index)
-        if best is not None:
-            known[best[1]] = (float(xy[0]), float(xy[1]))
-            return best[1]
-        index = self._next
-        self._next += 1
-        known[index] = (float(xy[0]), float(xy[1]))
-        return index
 
     def peeked(self, floor: int, xy: Tuple[float, float]) -> bool:
         """Whether a completed peek already covers ``xy``: within ``done_m`` of its threshold, or inside what it looked at.
@@ -498,34 +483,6 @@ class OpeningRegistry:
                                          heading=None if r.get("heading") is None else round(r["heading"], 3))
                                     for r in records]
                            for f, records in self._peeked.items()}}
-
-
-def unknown_heading(world, cell: Tuple[int, int], radius_cells: int = 6) -> Optional[float]:
-    """Which way the unknown lies from a frontier cell: from the known floor around it toward the unknown.
-
-    The direction from the centroid of the known FREE cells in the window to
-    the centroid of its UNKNOWN cells. The mean direction to the unknown
-    alone is not it: a frontier cell has unknown on several sides -- the
-    strip behind a bed beside it, the gap it stands in -- and Ranchester
-    attempt 8 read the stair passage's heading as pointing back into the
-    hallway, three times in sixty actions. The known floor is the one side
-    the agent came from, so away from it is through the opening. None when
-    the window holds no unknown or no free cell.
-    """
-    gx, gy = int(cell[0]), int(cell[1])
-    h, w = world.grid.shape
-    x0, x1 = max(0, gx - radius_cells), min(w, gx + radius_cells + 1)
-    y0, y1 = max(0, gy - radius_cells), min(h, gy + radius_cells + 1)
-    window = world.grid[y0:y1, x0:x1]
-    unknown_ys, unknown_xs = np.nonzero(window == world.values.unknown)
-    free_ys, free_xs = np.nonzero(window == world.values.free)
-    if not len(unknown_xs) or not len(free_xs):
-        return None
-    dx = float(np.mean(unknown_xs) - np.mean(free_xs))
-    dy = float(np.mean(unknown_ys) - np.mean(free_ys))
-    if math.hypot(dx, dy) < 1e-6:
-        return None
-    return math.atan2(dy, dx)
 
 
 def glimpsed_through(threshold: Tuple[float, float], heading: float, landmarks, settings: OpeningSettings) -> Tuple[str, ...]:
@@ -630,8 +587,8 @@ def detect_openings(policy, obs, world, settings: OpeningSettings, registry: Ope
     without its type rule -- a hallway named after the toilet glimpsed from
     it must still offer its doors), merged within ``merge_m``, at least
     ``min_cells`` wide, not yet peeked, and not at the foot or head of a
-    seen staircase -- the stairs are a node of their own, and the unknown
-    beyond a flight is the other storey, not a room of this one.
+    seen staircase -- the unknown beyond a flight is the other storey, not a
+    room of this one.
     """
     p = policy
     inventory = getattr(p.graph, "frontier_inventory", None)
@@ -643,7 +600,7 @@ def detect_openings(policy, obs, world, settings: OpeningSettings, registry: Ope
     # A frontier with a room's floor right behind it is nobody's shadow (``shadow_exemption``, since
     # 2026-10-14): the strip behind a bed has the wall behind it, and the 2.9 m frontier onto
     # Collierville/000023's toilet room was dropped as the refrigerator's.
-    exits, _ = split_exits(goals, landmarks, world.resolution, p.fallback.settings, type_rule=False,
+    exits, _ = split_exits(goals, landmarks, world.resolution, p.fallback.settings,
                            exempt=shadow_exemption(view, p.fallback.settings))
     stairs = stair_points(p)
     # The stairs' test is directional (since 2026-10-14 evening): a frontier beside a flight
@@ -655,14 +612,7 @@ def detect_openings(policy, obs, world, settings: OpeningSettings, registry: Ope
     if not exits:
         return []
     room_of = goal_rooms(inventory)
-    clusters: List[List] = []
-    for goal in exits:                                  # utility order: the seed is the best exit of its cluster
-        for cluster in clusters:
-            if math.dist(cluster[0].xy, goal.xy) <= settings.merge_m:
-                cluster.append(goal)
-                break
-        else:
-            clusters.append([goal])
+    clusters = merge_near_seed(exits, settings.merge_m)   # utility order: the seed is the best exit of its cluster
     floor = p.mapping.floor_id
     doors = list(p.doors.confirmed()) if getattr(p, "doors", None) is not None else []
     rooms = p.graph.registry.rooms
@@ -802,4 +752,3 @@ def opening_options(policy, openings: Sequence[Opening]) -> List[OpeningOption]:
         node = SearchNode(id=opening.node_id, kind=OPENING, label=opening.label, objects=tuple(opening.glimpsed), via=via)
         out.append(OpeningOption(node_id=opening.node_id, opening=opening, node=node))
     return out
-

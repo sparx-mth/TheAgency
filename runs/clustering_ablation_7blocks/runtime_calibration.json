@@ -1,0 +1,30 @@
+{
+  "mode": "5_episode_measured_calibration",
+  "workers": 3,
+  "calibration_episodes": 0,
+  "measured_worker_vram_mib": 1400,
+  "measured_worker_ram_mib": 5120,
+  "hardware_snapshot": {
+    "gpu_name": "NVIDIA GeForce RTX 4090",
+    "vram_total_mib": 24564,
+    "vram_used_mib": 15961,
+    "vram_free_mib": 8098,
+    "ram_total_mib": 63927,
+    "ram_used_mib": 16641,
+    "ram_available_mib": 47286,
+    "cpu_cores": 24
+  },
+  "sizing": {
+    "workers": 3,
+    "by_vram": 3,
+    "by_ram": 8,
+    "by_cpu": 11,
+    "max_workers_cap": 8,
+    "usable_vram_mib": 4514,
+    "usable_ram_mib": 43190,
+    "effective_worker_vram_mib": 1400,
+    "effective_worker_ram_mib": 5120,
+    "vram_headroom_mib": 3584,
+    "ram_headroom_mib": 4096
+  }
+}

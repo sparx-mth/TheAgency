@@ -1,0 +1,8 @@
+# Optional model-side environment ONLY; never install into the core/test venv.
+# What the `pigeon` detector backend (YOLOv7-E6E + OWLv2) needs on top of
+# requirements-llmdet.txt (transformers, huggingface-hub, safetensors, tokenizers)
+# and the torch/torchvision wheels of the actual device.
+#
+# The YOLOv7 source tree imports its plotting module on import; nothing is plotted.
+# Install with --no-deps: numpy, pandas and matplotlib are already present and must not move.
+seaborn==0.13.2

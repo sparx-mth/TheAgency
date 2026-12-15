@@ -17,11 +17,12 @@ import os
 from pathlib import Path
 import subprocess
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.planning.objnav.labels.datasets.hm3d import hm3d_label_mapper
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
     PERCEPTION_GROUND_TRUTH, add_detector_options)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import (  # noqa: F401  (StopDiagnostic re-exported for the sibling CLIs)
-    AGENT_CHOICES, AGENT_HELP, StopDiagnostic, build_policy)
+    AGENT_CHOICES, AGENT_HELP, StopDiagnostic, build_policy, detector_vocabulary)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import (
     episodes_of_category, explicit_episodes, gpu_plan_record, select_episodes)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import (  # noqa: F401  (re-exported: the sibling CLIs and the tests read them here)
@@ -50,10 +51,10 @@ def parser():
     p.add_argument("--agent", choices=AGENT_CHOICES, default="rpt", help=AGENT_HELP)
     p.add_argument("--policy-config", type=Path,
                    help="JSON object of RPTSettings overrides")
+    p.add_argument("--clustering-block", choices=PARTITIONS, default=None,
+                   help="Frontier clustering block for --agent rpt (default: baseline; omitted keeps default)")
     p.add_argument("--explorer", choices=("frontier", "falcon"), default=None,
-                   help="Local exploration inside a room: the observed-map frontier "
-                        "sweep (default) or the planar FALCON adaptation. Must agree "
-                        "with local_exploration in --policy-config when both are given")
+                   help="rpt uses frontier; rpt_room_llm supports frontier or falcon; falcon-yolo uses falcon")
     # The detector and the (off by default) segmenter: the same switches as gibson.run,
     # so a campaign forwards one set of perception flags to either benchmark.
     add_detector_options(p, url_default="http://127.0.0.1:18092")
@@ -82,6 +83,12 @@ def parser():
     p.add_argument("--shards", type=int, default=1)
     p.add_argument("--shard-index", type=int, default=0)
     p.add_argument("--record", action="store_true")
+    p.add_argument("--record-log-only", action="store_true",
+                   help="Record every episode's log -- steps.jsonl (pose, action, the method's snapshot and the "
+                        "command of every decision), trajectory.csv, the map journal, metrics.json -- under "
+                        "recordings/<key>/ and render no dashboard frame: no video, no stills, no FFmpeg. "
+                        "The record of a full-split run that must stay reviewable (MP3D's flag, 2026-11-11; here "
+                        "since 2026-11-17); a video of any episode can be re-made by replaying it")
     p.add_argument("--video-fps", type=int, default=6)
     p.add_argument("--save-frames", action="store_true",
                    help="With --record, also keep every dashboard frame as a JPEG still under "
@@ -179,6 +186,8 @@ def prepare(args):
         even when ``issues`` is non-empty so the caller can close it.
     """
     issues = []
+    if args.record_log_only:
+        args.record = True          # the log-only recording is a recording without its video (as mp3d.run)
     protocol = protocol_for(args.version).with_split(args.split)
     development = protocol.split != "val"
     subset = bool(args.scenes or args.limit or args.shards > 1 or development
@@ -197,9 +206,11 @@ def prepare(args):
         issues.append("--video-fps must be between 1 and 60")
     if args.save_frames and not args.record:
         issues.append("--save-frames keeps the recorder's frames and so needs --record")
+    if args.save_frames and args.record_log_only:
+        issues.append("--save-frames keeps the dashboard frames; --record-log-only renders none")
     if args.exclude_unreachable and not args.validate_starts:
         issues.append("--exclude-unreachable needs --validate-starts to find them")
-    if args.record:
+    if args.record and not args.record_log_only:
         try:
             from sparx_agency.tasks.planning.objnav_benchmark_runtime.recording import (
                 ffmpeg_executable)
@@ -235,7 +246,8 @@ def prepare(args):
                 issues.extend("Ground-truth perception: %s" % issue for issue in annotation_issues)
                 if not annotation_issues:
                     from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.source import GroundTruthSource
-                    ground_truth = GroundTruthSource(hm3d_label_mapper())
+                    mapper = hm3d_label_mapper()
+                    ground_truth = GroundTruthSource(mapper, vocabulary=detector_vocabulary(args.agent, mapper))
             if not oracle or ground_truth is not None:
                 # habitat-sim matches gpu_device_id against the EGL devices' CUDA ids; -1 skips the match
                 # and takes EGL device 0, which the software-render launch makes Mesa's llvmpipe.
@@ -266,9 +278,6 @@ def prepare(args):
         if oracle and ground_truth is None:
             raise RuntimeError("ground-truth perception has no annotations to read (see the issues above)")
         policy, method = _method(args, protocol, ground_truth)
-        if args.agent in ("rpt", "falcon-yolo"):
-            policy.target_projector = getattr(env, "target_projector", None)
-            method["target_navmesh_projection"] = policy.target_projector is not None
     except Exception as exc:
         issues.append("Method services/configuration: %s" % exc)
     try:
@@ -299,7 +308,8 @@ def prepare(args):
         "episode_ids": list(args.episode_ids) if args.episode_ids else None,
         "lean_records": bool(args.lean),
         "allow_shared_gpu": args.allow_shared_gpu,
-        "recording": {"enabled": args.record, "fps": args.video_fps, "frames": bool(args.save_frames)},
+        "recording": {"enabled": args.record, "video": bool(args.record and not args.record_log_only),
+                      "fps": args.video_fps, "frames": bool(args.save_frames)},
         "split": protocol.split,
         "published_split": not development,
         "starts_validated": bool(args.validate_starts),

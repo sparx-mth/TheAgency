@@ -1,0 +1,72 @@
+{
+  "adjustment": "Holm across three contrasts times two primary endpoints",
+  "contrasts": [
+    {
+      "CI95_SPL": [
+        -0.021899102377483964,
+        0.04969392799397159
+      ],
+      "CI95_SR": [
+        -0.0859375,
+        0.0703125
+      ],
+      "delta_SPL": 0.013823219607564613,
+      "delta_SR": -0.0078125,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "baseline",
+      "losses": 13,
+      "p_SPL": 0.4652553474465255,
+      "p_SR": 1.0,
+      "pairs": 128,
+      "right": "rigid",
+      "wins": 12
+    },
+    {
+      "CI95_SPL": [
+        -0.024655527027187898,
+        0.04197579762202871
+      ],
+      "CI95_SR": [
+        -0.078125,
+        0.0625
+      ],
+      "delta_SPL": 0.00893251212348305,
+      "delta_SR": -0.0078125,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "baseline",
+      "losses": 14,
+      "p_SPL": 0.6325036749632503,
+      "p_SR": 1.0,
+      "pairs": 128,
+      "right": "soft",
+      "wins": 13
+    },
+    {
+      "CI95_SPL": [
+        -0.03649849377709148,
+        0.025317640827698128
+      ],
+      "CI95_SR": [
+        -0.0703125,
+        0.0703125
+      ],
+      "delta_SPL": -0.004890707484081563,
+      "delta_SR": 0.0,
+      "holm_SPL": 1.0,
+      "holm_SR": 1.0,
+      "left": "rigid",
+      "losses": 13,
+      "p_SPL": 0.7852421475785242,
+      "p_SR": 1.0,
+      "pairs": 128,
+      "right": "soft",
+      "wins": 13
+    }
+  ],
+  "pairs": 128,
+  "permutations": 100000,
+  "primary_tests": 6,
+  "seed": 17
+}

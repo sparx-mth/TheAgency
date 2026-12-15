@@ -27,29 +27,26 @@ raised, it produces a command that MOVES, in this order:
      6 cm of where it started -- while the passage to the stairs stood two
      metres away as a frontier the whole time, outranked because the strips
      were nearer;
-   * a frontier of a room the **target cannot be in** (the loop's
-     ``type:`` exclusion, :mod:`room_priors`): even a large unexplored
-     bathroom is not where a couch is;
    * a **sliver** (since 2026-10-14): a frontier from whose cell a look
      round would reveal less than ``min_gain_m2`` of unknown floor (the
      loop's ``explore_min_gain_m2`` by default) -- the strip beside a wall,
      the gap behind a chair. The exits that remain are ranked by that gain
      over the walk to them, as the explore visit ranks a room's frontiers,
      not by the length of their boundary;
-2. the building coordinator, when the floor is exhausted: the ground-truth
-   stairs by the explicit fallback rule (up or down, ``floor_decision``).
-   The NORMAL way to the stairs is not this: the room-search loop offers
-   every staircase to the oracle and to RPT* as a node beside the rooms,
-   and climbs when the order says so. This rung is for the floor where that
-   machinery has nothing left -- the room LLM is away, or no node is worth
-   anything and the frontier is gone;
+2. the building coordinator, when the floor is exhausted and stair
+   traversal is allowed: the flights the robot has seen, chosen by RPT* over
+   those portals (``MultiFloorSearch._select``), or the one switch along the
+   flight a stair spawn came off. With traversal forbidden (the benchmark
+   default) only that switch is ever taken here;
 2b. the exits of rung 1 again at the BODY radius (since 2026-10-28, the
    ``exits_only`` form of the squeeze below): a doorway the map draws
    0.5 m wide is still the way to the rooms not yet seen, and it comes
    before any shadow or sliver that happens to be reachable at the floor
    standoff;
 3. the demoted frontiers of rung 1 -- a shadow is still unknown space once
-   every exit is spent, and so is the bathroom;
+   every exit is spent (until 2026-11-15 a frontier of a room whose type a
+   hand-written table ruled out for the target was demoted here too; that
+   rule went with ``room_priors.py``);
 4. frontiers already retired -- a goal retired for a transient plan failure
    is still unknown space;
 4b. a **squeeze** (since 2026-10-25, :meth:`ExplorationFallback._squeeze`):
@@ -132,8 +129,8 @@ class FallbackSettings:
             detector) is left alone after its first failure; doubles per
             consecutive failure.
         service_backoff_max_actions: Cap on that wait.
-        exits_first: Rank exits before object shadows and the frontiers of
-            rooms the target cannot be in (rung 1 vs rung 3). False restores
+        exits_first: Rank exits before object shadows, blind-radius frontiers
+            and slivers (rung 1 vs rung 3). False restores
             the plain utility order.
         shadow_margin_m: A frontier goal within a confirmed object's footprint
             radius plus this margin is beside the object.
@@ -301,13 +298,11 @@ def shadow_exemption(view, settings):
     return exempt
 
 
-def split_exits(goals, landmarks, resolution_m, settings, excluded=None, room_of=None, type_rule=True, exempt=None):
+def split_exits(goals, landmarks, resolution_m, settings, exempt=None):
     """Split ranked frontier goals into exits and demoted frontiers, order kept.
 
     Demoted, with the reason: inside the camera's blind radius
-    (``settings.near_blind_m``); credited to a room the loop withheld as
-    ``type:`` (when ``type_rule``; ``room_of`` maps a goal to its pid and
-    ``excluded`` a pid to the reason); or an object's shadow
+    (``settings.near_blind_m``), or an object's shadow
     (:func:`object_shadow`) -- unless ``exempt(goal)`` says too much unknown
     lies right behind it to be one (:func:`shadow_exemption`, since
     2026-10-14: a strip behind a bed has the wall behind it; a 2.9 m
@@ -316,16 +311,11 @@ def split_exits(goals, landmarks, resolution_m, settings, excluded=None, room_of
     room as "the shadow of refrigerator 0").
     Returns ``(exits, [(goal, why), ...])``.
     """
-    excluded = excluded or {}
-    room_of = room_of or {}
     exits, demoted = [], []
     for goal in goals:
         why = None
-        pid = room_of.get(goal)
         if goal.geodesic_m < settings.near_blind_m:
             why = "inside the camera's blind radius (%.2f m)" % goal.geodesic_m
-        elif type_rule and pid is not None and str(excluded.get(pid, "")).startswith("type:"):
-            why = "room %d is %s" % (pid, excluded[pid])
         else:
             landmark = object_shadow(goal, landmarks, resolution_m, settings.shadow_margin_m,
                                      settings.shadow_default_radius_m, settings.shadow_length_factor,
@@ -359,7 +349,7 @@ class ExplorationFallback:
         self.stats = {"invocations": 0, "frontier": 0, "stairs": 0, "frontier_demoted": 0, "frontier_retired": 0,
                       "frontier_squeeze": 0,
                       "room_peek": 0, "relocation": 0, "footing": 0, "escape": 0, "hold": 0, "failures": 0,
-                      "shadows_demoted": 0, "type_demoted": 0, "blind_demoted": 0, "slivers_demoted": 0,
+                      "shadows_demoted": 0, "blind_demoted": 0, "slivers_demoted": 0,
                       "goal_kept": 0, "goal_switched": 0, "goal_outranked": 0,
                       ROOM_LLM + "_failures": 0, DETECTOR + "_failures": 0, SEGMENTER + "_failures": 0}
         self._logged = set()
@@ -420,11 +410,12 @@ class ExplorationFallback:
         if cost is None:
             cost = assemble_cost_grid(p.planner.fields_for(world), p.planner_params, p.planner_params.inflate_floor_m)[0]
         ids, graph = passable_graph(cost)                    # one graph for the ranking and the relocation
-        inventory = p.graph.frontier_inventory
+        inventory = self._inventory()
         ranked = (list(inventory.goals) if inventory is not None else
-                  ranked_frontier_goals(world, cost, np.ones(world.grid.shape, bool),
+                  ranked_frontier_goals(self._frontier_world(world), cost, np.ones(world.grid.shape, bool),
                                         (obs.pose.x, obs.pose.y), obs.pose.yaw, p.sweep.settings.ranking,
                                         ids=ids, graph=graph))
+        ranked = self._unblocked(ranked)
         admissible = p.sweep.admissible(obs, world, ranked)
         if self.goal is not None and obs.step - self.goal_step > self.settings.goal_memory_actions:
             self.goal = self.goal_stage = None                # the loop walked the agent elsewhere: no stale pull
@@ -433,22 +424,13 @@ class ExplorationFallback:
         # chosen (2026-10-04, actions 262-316), and the first treads into the storey's map.
         # Taking the stairs is the coordinator's rung below, on the plain world.
         planning = peek_planning_world(p, world) if p.building is not None else world
-        exits, demoted = self._exits(world, admissible, inventory, obs=obs)
+        exits, demoted = self._exits(world, admissible, obs=obs)
         command = self._frontiers(obs, planning, exits, "frontier")
         if command is not None:
             return self._tag(command, "frontier", reason)
-        if p.building is not None:
-            if not p.building.can_leave_floor(obs):
-                # No frontier does not prove a room was entered. Complete a
-                # reachable outstanding peek, even outside the local trigger
-                # radius or when opportunistic inspections were disabled.
-                command = p.peek.plan(obs, world, force=True)
-                if command is not None:
-                    p._action_owner = "doorway_peek"
-                    return self._tag(command, "room_peek", reason)
-            command = p.building.plan(obs, world, exhausted=True)
-            if command is not None:
-                return self._tag(command, "stairs", reason)
+        command = self._floor_exit(obs, world, reason)
+        if command is not None:
+            return command
         # An EXIT reachable at the body radius before any shadow, sliver or retired goal at the floor
         # rung (since 2026-10-28): the doorway the map draws 0.5 m wide is still the way to the rooms
         # not yet seen, and the GT-oracle sweep of 2026-10-26 walked to the strips behind beds first.
@@ -494,6 +476,26 @@ class ExplorationFallback:
         return NavigationCommand.hold(info={"kind": "fallback_hold", "fallback": reason,
                                             "reason": "off the observed passable map; the idle turn is the only move"})
 
+    def _inventory(self):
+        return self.policy.graph.frontier_inventory
+
+    def _frontier_world(self, world):
+        """Extraction only. Costs, clearance and motion always use the real grid."""
+        return world
+
+    def _floor_exit(self, obs, world, reason):
+        p = self.policy
+        if p.building is not None:
+            if not p.building.can_leave_floor(obs):
+                command = p.peek.plan(obs, world, force=True)
+                if command is not None:
+                    p._action_owner = "doorway_peek"
+                    return self._tag(command, "room_peek", reason)
+            command = p.building.plan(obs, world, exhausted=True)
+            if command is not None:
+                return self._tag(command, "stairs", reason)
+        return None
+
     def _try_goals(self, obs, world, goals):
         """The first goal the planner accepts, as ``(command, goal_xy)``; ``(None, None)`` when none is."""
         p = self.policy
@@ -502,6 +504,11 @@ class ExplorationFallback:
             if command is not None:
                 return command, tuple(goal)
         return None, None
+
+    def _unblocked(self, ranked):
+        """The retired-goal rung may retry bumps, but not a frontier the visual ledger has declared blocked."""
+        blocked = getattr(getattr(self.policy, "frontiers", None), "blocked_cells", None)
+        return [g for g in ranked if g.cell not in blocked] if blocked else ranked
 
     def _squeeze(self, obs, planning, world, exits_only=False):
         """Rung 4b (since 2026-10-25): the frontier goals reachable at the BODY radius only, through the squeeze planner.
@@ -530,10 +537,10 @@ class ExplorationFallback:
             return None
         cost = assemble_cost_grid(p.planner.fields_for(world), planner.params, planner.params.inflate_floor_m)[0]
         ids, graph = passable_graph(cost)
-        ranked = ranked_frontier_goals(world, cost, np.ones(world.grid.shape, bool),
+        ranked = ranked_frontier_goals(self._frontier_world(world), cost, np.ones(world.grid.shape, bool),
                                        (obs.pose.x, obs.pose.y), obs.pose.yaw, p.sweep.settings.ranking,
                                        ids=ids, graph=graph)
-        admissible = p.sweep.admissible(obs, world, ranked)
+        admissible = p.sweep.admissible(obs, world, self._unblocked(ranked))
         if exits_only:
             if not self.settings.exits_first:
                 return None
@@ -552,11 +559,7 @@ class ExplorationFallback:
         if not goals:
             return []
         landmarks = list(p.landmarks.confirmed()) if getattr(p, "landmarks", None) is not None else []
-        excluded = getattr(getattr(p, "loop", None), "excluded", None) or {}
-        inventory = p.graph.frontier_inventory
-        exits, _ = split_exits(goals, landmarks, world.resolution, s, excluded=excluded,
-                               room_of=goal_rooms(inventory), type_rule=True,
-                               exempt=self._reveals_a_room(obs, world))
+        exits, _ = split_exits(goals, landmarks, world.resolution, s, exempt=self._reveals_a_room(obs, world))
         return exits
 
     def _frontiers(self, obs, world, goals, stage):
@@ -594,18 +597,17 @@ class ExplorationFallback:
             return list(goals)
         return [in_force] + [g for g in goals if g is not in_force]
 
-    def _exits(self, world, goals, inventory, obs=None):
+    def _exits(self, world, goals, obs=None):
         """Split the admissible goals, utility order kept, into exits and demoted frontiers.
 
         Demoted: an object's shadow (:func:`object_shadow`, against this
         storey's confirmed landmarks), a frontier inside the camera's blind
-        radius, a frontier the inventory credits to a room the loop
-        withheld as ``type:`` -- one the target cannot be in -- or, with
+        radius, or, with
         the pose given, a frontier that reveals less than ``min_gain_m2``
         of unknown floor from its cell (the loop's ``explore_min_gain_m2``
         by default); the exits that remain are then ordered by that gain
         over the walk to them, as the explore visit orders a room's
-        frontiers (:meth:`_by_view_gain`). ``scanned:`` exclusions do not
+        frontiers (:meth:`_by_view_gain`). The loop's ``scanned:`` exclusions do not
         demote: a finished room's opening is how the next room is found.
         """
         p, s = self.policy, self.settings
@@ -613,9 +615,7 @@ class ExplorationFallback:
         if not s.exits_first or not goals:
             return list(goals), []
         landmarks = list(p.landmarks.confirmed()) if getattr(p, "landmarks", None) is not None else []
-        excluded = getattr(getattr(p, "loop", None), "excluded", None) or {}
-        exits, demoted = split_exits(goals, landmarks, world.resolution, s, excluded=excluded,
-                                     room_of=goal_rooms(inventory), type_rule=True,
+        exits, demoted = split_exits(goals, landmarks, world.resolution, s,
                                      exempt=self._reveals_a_room(obs, world))
         if obs is not None and exits:
             ranked, slivers = self._by_view_gain(obs, world, exits)
@@ -632,8 +632,6 @@ class ExplorationFallback:
                     visited.append(tuple(float(v) for v in goal.xy))
                 if self.goal is not None and math.dist(goal.xy, self.goal) <= s.goal_match_m:
                     self.goal = self.goal_stage = None
-            elif why.startswith("room "):
-                self.stats["type_demoted"] += 1
             elif why.startswith("reveals under"):
                 self.stats["slivers_demoted"] += 1
             else:
@@ -644,17 +642,18 @@ class ExplorationFallback:
 
     def _reveals_a_room(self, obs, world):
         """The shadow exemption: ``goal -> bool`` (:func:`shadow_exemption`), or None without the pose or the ray caster."""
-        loop = getattr(self.policy, "loop", None)
-        if obs is None or loop is None or not hasattr(loop, "_unknown_view"):
+        gain = getattr(self.policy, "loop", None)
+        if obs is None or not hasattr(gain, "_unknown_view"):
             return None
-        return shadow_exemption(loop._unknown_view(obs, world), self.settings)
+        return shadow_exemption(gain._unknown_view(obs, world), self.settings)
 
     def _min_gain_m2(self):
         """The significance threshold in force: the setting, else the loop's ``explore_min_gain_m2``."""
         if self.settings.min_gain_m2 is not None:
             return float(self.settings.min_gain_m2)
         loop = getattr(self.policy, "loop", None)
-        return float(getattr(getattr(loop, "settings", None), "explore_min_gain_m2", 0.0) or 0.0)
+        settings = getattr(loop, "settings", getattr(self.policy, "loop_settings", None))
+        return float(getattr(settings, "explore_min_gain_m2", 0.0) or 0.0)
 
     def _by_view_gain(self, obs, world, goals):
         """``(ranked, slivers)``: the exits re-scored by the unknown floor a look from each would reveal, best first.
@@ -741,13 +740,10 @@ class ExplorationFallback:
                 "goal_stage": self.goal_stage, "goal_step": self.goal_step,
                 "demoted": list(self.last_demoted),
                 "stats": {k: self.stats[k] for k in ("frontier", "frontier_demoted", "frontier_retired", "relocation",
-                                                     "shadows_demoted", "type_demoted", "blind_demoted",
+                                                     "shadows_demoted", "blind_demoted",
                                                      "goal_kept", "goal_switched", "goal_outranked")}}
 
     def diagnostics(self):
         return {"settings": asdict(self.settings), "stats": dict(self.stats),
                 "failures": list(self.failures), "retry_step": dict(self.retry_step),
                 "last_demoted": list(self.last_demoted)}
-
-
-

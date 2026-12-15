@@ -1,0 +1,15 @@
+{
+  "ASCENT": {
+    "episodes": 100,
+    "successes": 39,
+    "SR": 0.39,
+    "mean_SPL": 0.15518579197150204
+  },
+  "GT": {
+    "episodes": 100,
+    "successes": 54,
+    "SR": 0.54,
+    "mean_SPL": 0.24444901832688157
+  },
+  "gt_source": "runs/gt_oracle_mp3d_2195ep_20261105T141854Z"
+}

@@ -24,6 +24,10 @@ on it, ``segmentation`` is on unless the policy config says otherwise (the
 instance masks are the point), and the run is **non-publishable**: it is the
 method's upper bound under ideal perception, not a benchmark result.
 
+RPT's frontier VLM reads from its episode frame log. ``OBJNAV_FRAME_LOG_DIR=<dir>``
+puts the frames on disk instead of in RAM. With another agent the disk override
+is refused, not ignored.
+
 Importing this module loads no service client, model or simulator; the HTTP
 clients are imported when a policy is built.
 """
@@ -31,14 +35,19 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import json
+import os
 
+from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
+from sparx_agency.core.planning.object_search.perception.target_prompts import target_mask_floor, target_stair_prompts
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
-    PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE)
+    PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR)
+from sparx_agency.tasks.planning.objnav_benchmark_runtime import preset_services
 
 #: The ``--agent`` choices every adapter CLI offers, and what each is.
-AGENT_CHOICES = ("rpt", "falcon-yolo", "stop")
-AGENT_HELP = ("rpt: the room-search method (LLM + RPT* + frontier/FALCON + closing). falcon-yolo: the "
+AGENT_CHOICES = ("rpt", "rpt_room_llm", "falcon-yolo", "stop")
+AGENT_HELP = ("rpt: target/stair detector and VLM-scored geometric frontiers. "
+              "rpt_room_llm: full detector vocabulary, watershed rooms and text LLM + RPT*. falcon-yolo: the "
               "exploration baseline -- goal-free planar FALCON, the same YOLO perception and the same "
               "closing, no LLM (core/planning/object_search/baselines/falcon_yolo.py). stop: the plumbing diagnostic")
 
@@ -52,6 +61,13 @@ class StopDiagnostic:
 
     def plan(self, observation):
         return NavigationCommand.stop_here()
+
+
+def detector_vocabulary(agent, mapper):
+    """Server vocabulary: a prompt allowlist for visual RPT, the fixed inference vocabulary otherwise."""
+    if agent != "rpt":
+        return mapper.vocabulary()
+    return tuple(dict.fromkeys(prompt for c in mapper.categories() for prompt in target_stair_prompts(mapper.target_labels(c))))
 
 
 def build_policy(args, label_mapper, defaults=None, ground_truth=None):
@@ -79,11 +95,20 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         identities, ``publishable``).
 
     Raises:
-        ValueError: Options that contradict each other or the policy config.
+        ValueError: Options that contradict each other or the policy config; or ``OBJNAV_FRAME_LOG_DIR`` set
+            for an agent that keeps no frame log.
         RuntimeError: A service is unreachable, misconfigured or hides the detections the
             method needs; or ground-truth perception was asked of an adapter that cannot
             publish semantic frames.
     """
+    from sparx_agency.core.planning.object_search.frame_log.episode_frame_log import FRAME_LOG_DIR_ENV, EpisodeFrameLog
+    frame_log = EpisodeFrameLog.from_env()             # disk override; RPT supplies episode RAM otherwise
+    if args.agent not in AGENT_CHOICES:
+        raise ValueError("Unknown ObjectNav agent: %r" % args.agent)
+    visual = args.agent == "rpt"
+    if frame_log is not None and args.agent not in ("rpt", "rpt_room_llm"):
+        raise ValueError("%s is set, but only rpt and rpt_room_llm keep a frame log; this run asked for --agent %s; "
+                         "unset it for this run" % (FRAME_LOG_DIR_ENV, args.agent))
     if args.agent == "stop":
         return StopDiagnostic(), {"method": "diagnostic-stop", "publishable": False}
     baseline = args.agent == "falcon-yolo"
@@ -100,6 +125,22 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     overrides = json.loads(args.policy_config.read_text()) if args.policy_config else {}
     if not isinstance(overrides, dict):
         raise ValueError("--policy-config must hold a JSON object")
+    if not visual and 'frontier_lifecycle' in overrides:
+        raise ValueError('frontier_lifecycle is only supported by --agent rpt')
+    clustering_block = getattr(args, "clustering_block", None)
+    if clustering_block is not None:
+        if clustering_block not in PARTITIONS:
+            raise ValueError("unknown frontier partition %r; choose from %s" % (clustering_block, ", ".join(PARTITIONS)))
+        if not visual:
+            raise ValueError("--clustering-block is only supported by --agent rpt")
+        lifecycle_overrides = overrides.get("frontier_lifecycle")
+        if lifecycle_overrides is not None and not isinstance(lifecycle_overrides, dict):
+            raise ValueError("--policy-config frontier_lifecycle must be a JSON object")
+        existing_partition = (lifecycle_overrides or {}).get("partition")
+        if existing_partition is not None and existing_partition != clustering_block:
+            raise ValueError("--clustering-block (%r) disagrees with --policy-config frontier_lifecycle.partition (%r)"
+                             % (clustering_block, existing_partition))
+        overrides["frontier_lifecycle"] = dict(lifecycle_overrides or {}, partition=clustering_block)
     baseline_overrides = overrides.pop("baseline", None)
     if baseline_overrides is not None and not baseline:
         raise ValueError("--policy-config holds a \"baseline\" object, which only --agent falcon-yolo reads")
@@ -127,21 +168,31 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         else:
             merged[key] = value
     settings = RPTSettings(**merged)
+    pigeon_arm = preset_services.check_selection(settings, args, label_mapper, oracle)
     config = client = answers = exclusive = None
     services = []
     if not baseline:
+        if visual:
+            settings.validate_frontier_method()
         from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
-        from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient
+        from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
+        from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
         from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
         from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
-        config = LLMConfig.from_env()
+        config = LLMConfig.from_env(vision=visual)
+        # Direct MP3D runs bypass the launcher's fixed698 defaults.
+        if getattr(args, "detector_backend", None) == "ascent":
+            if "LLM_MODEL" not in os.environ:
+                config.model = config.reasoning_model = "qwen3-vl:8b-instruct"
+            if "LLM_NUM_CTX" not in os.environ:
+                config.num_ctx = config.reasoning_num_ctx = int(os.getenv("OLLAMA_CONTEXT_LENGTH") or 8192)
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
-        llm = LLMClient(config, answers=answers)
+        llm = LLMClient(config, answers=answers, validate_answer=frontier_probability if visual else None)
         llm.exclusive = exclusive
-        client = VerifiedLLMClient(llm)
-        services.append(("LLM", client))
+        client = VerifiedLLMClient(llm) if visual else VerifiedRoomClient(llm)
+        services.append(("VLM" if visual else "LLM", client))
     segmenter = None
     if oracle:
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.perception import (
@@ -149,7 +200,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         min_pixels = getattr(args, "ground_truth_min_pixels", None)
         on_object = getattr(args, "ground_truth_on_object_m", None)
         detector = GroundTruthDetector(ground_truth, DEFAULT_MIN_PIXELS if min_pixels is None else min_pixels,
-                                       on_object_m=DEFAULT_ON_OBJECT_M if on_object is None else on_object)
+                                       on_object_m=DEFAULT_ON_OBJECT_M if on_object is None else on_object,
+                                       episode_scoped=visual)
         services.append(("detector", detector))
         if settings.segmentation:
             segmenter = GroundTruthSegmenter(detector)
@@ -160,9 +212,14 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             raise ValueError("--ground-truth-min-pixels is the oracle's; --perception is %r" % (args.perception,))
         if getattr(args, "ground_truth_on_object_m", None) is not None:
             raise ValueError("--ground-truth-on-object-m is the oracle's; --perception is %r" % (args.perception,))
-        detector = HttpDetector(public_service_url(args.detector_url), label_mapper.vocabulary(),
+        scoped_backends = ((STANDARD_DETECTOR,) if getattr(args, "standard_inputs", False)
+                           else ("yolo_world", "grounding_dino", "llmdet", "closed_open", "pigeon", "ascent"))
+        if visual and args.detector_backend not in scoped_backends:
+            raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode"
+                             % (" or ".join(scoped_backends),))
+        detector = HttpDetector(public_service_url(args.detector_url), detector_vocabulary(args.agent, label_mapper),
                                 expected_backend=args.detector_backend,
-                                timeout_s=getattr(args, "detector_timeout_s", 30.0))
+                                timeout_s=getattr(args, "detector_timeout_s", 30.0), **({"episode_scoped": True} if visual else {}))
         services.append(("detector", detector))
         if settings.segmentation:
             from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_segmenter import HttpSegmenter
@@ -182,6 +239,11 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             problems.append("%s: %s" % (name, exc))
     if problems:
         raise RuntimeError("; ".join(problems))
+    backend = identities["detector"]["metadata"].get("backend")
+    if pigeon_arm:
+        preset_services.check_pigeon_services(identities, detector, settings.target_closing)
+    if visual and settings.target_closing.method == "pigeon":
+        preset_services.probe_pigeon(client, llm, settings)
     if baseline:
         from sparx_agency.core.planning.object_search.baselines.falcon_yolo import BaselineSettings, FalconYoloBaseline
         if baseline_overrides is not None and not isinstance(baseline_overrides, dict):
@@ -189,18 +251,44 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         policy = FalconYoloBaseline(detector, settings, segmenter=segmenter,
                                     baseline=BaselineSettings(**(baseline_overrides or {})))
         floor = settings.detection_confidence
-    else:
+    elif visual:
         from sparx_agency.core.planning.object_search.policy import RPTSearchPolicy
-        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter)
+        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
+        floor = target_mask_floor(settings)
+    else:
+        from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy
+        policy = LegacyRoomSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
         floor = min(settings.detection_confidence, policy.door_settings.confidence)
-    emitted = float(identities["detector"]["metadata"]["detector_config"]["conf_thresh"])
+    emitted = preset_services.detector_emission_floor(identities["detector"]["metadata"])
+    if backend == "ascent":
+        floor = preset_services.check_ascent_services(identities, floor)
     if emitted > floor:
-        raise RuntimeError("Detector emission threshold hides door candidates; restart with --conf 0.05")
+        raise RuntimeError("Detector emission threshold hides required detections; use --conf <= %.2f" % floor)
     info = policy.configuration()
+    if pigeon_arm:
+        preset_services.configure_pigeon(policy, info)
+    elif backend == "ascent":
+        preset_services.configure_ascent(policy, info)
+    if not visual:
+        info.get('adaptation', {}).pop('frontier_lifecycle', None)
+    info["pipeline_variant"] = args.agent
+    if frame_log is not None:
+        info["frame_log"] = frame_log.describe()
     if config is not None:
         llm_config = asdict(config)
         llm_config.pop("api_key", None)
-        info.update(llm=llm_config, llm_identity=identities["LLM"])
+        if llm_config.get("vision_think") is None:
+            llm_config.pop("vision_think", None)  # unchanged frozen configuration on resume
+        identity = identities["VLM" if visual else "LLM"]
+        info.update(llm=llm_config, llm_identity=identity)
+        if visual:
+            info["frontier_search"]["model"] = identity["model"]
+            info["episode_detector_prompts"] = {c: policy.episode_prompts(label_mapper.target_labels(c))
+                                                for c in label_mapper.categories()}
+        else:
+            name = identity.get("reasoning_model", config.reasoning_model)
+            info["node_oracle"]["model"] = {"name": name, "digest": identity.get("models", {}).get(name, {}).get("digest"),
+                                             "prompt_tuned_on_it": info["node_oracle"]["prompt"]["tuned_on"] == name}
         # Only when set, so a run recorded before they existed still resumes against its frozen config.
         if answers is not None:
             info.update(llm_answers=answers.describe())
@@ -217,7 +305,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
                     ground_truth={"bypassed": ["detector", "segmenter"] if segmenter is not None else ["detector"],
                                   "min_pixels": detector.min_pixels, "on_object_m": detector.on_object_m, "confidence": 1.0,
                                   "goal_instances": "the publisher's goal object ids per scene and category",
-                                  "context_labels": ground_truth.categories.context_labels,
+                                  "context_labels": "stairs only" if visual else ground_truth.categories.context_labels,
                                   "category_table_sha256": identities["detector"]["metadata"]["checkpoint_sha256"]})
         if segmenter is not None:
             info.update(segmenter=identities["segmenter"], segmenter_url=None)
