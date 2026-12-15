@@ -148,3 +148,31 @@ apart in a large building and, in 300 s, rarely work the same area, so there is
 little duplicated effort for claims and merged maps to remove. Stuck events add
 noise to every run. The next useful experiment starts both drones in one region
 (or runs much longer) so their areas overlap, and reduces stuck events first.
+
+### Overlap campaign, overnight (2026-12-15, code `4e4a4341`)
+
+Both drones start 1.5-4.5 m apart in one region so their work overlaps. 3 spawn pairs
+(P1 (1,1)+(2.4,-1.1); P2 (5,10)+(3.9,11); P3 (7.9,-8.7)+(5.2,-12.2)) x 5 repeats x
+2 arms, 600 s per run, 30 runs, arm order alternating, run under `systemd-inhibit`.
+Four candidate starts were rejected by 60 s checks first ((-4.5,-12) sometimes
+`start_not_safe`, (10.7,4.5) pins under furniture).
+
+| | coverage (union) | travel | overlap | time to 400 m² |
+|---|---|---|---|---|
+| sharing on | 652 ± 302 m² | 150 ± 97 m | 0.40 | 144 ± 77 s (reached in 10/15) |
+| sharing off | 615 ± 223 m² | 155 ± 70 m | 0.40 | 170 ± 79 s (reached in 12/15) |
+
+Paired (n = 15): coverage +37 ± 345 m², sharing ahead in 9 of 15. Without P2, which
+fails for a reason below: +137 m² mean, sharing ahead in 8 of 10 pairs (P1 and P3).
+
+**P2 exposes a sharing bug, not noise.** With sharing, 4 of 5 P2 runs ended near
+265 m² after 15-30 m of flight: the two drones converged within ~0.5 m, then d2 sat in
+`start_not_safe` for the rest of the run and d1 in `waiting`/`exhausted`. Each drone's
+depth camera maps the other drone as an obstacle; merged with occupied winning ties, a
+drone's own cell becomes occupied in its own planning map, so it refuses to plan, and
+the stale "drone-shaped wall" stays in the peer's layer after the drone moves. Without
+sharing a drone never receives the map in which it appears as a wall.
+
+Fix to make before the next campaign: erase the cells around every known drone pose
+(own and peers, from `PoseReport`) from each drone's own layer before it is shared,
+and keep peers out of the plan as a moving cost around their current pose instead.
