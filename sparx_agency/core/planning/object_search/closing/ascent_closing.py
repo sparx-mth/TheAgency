@@ -228,9 +228,9 @@ class AscentClosing:
             self.motion = ApproachMotion()
             self.tried_view, self.min_view_step = True, obs.step + 1
             self.failed_position = (obs.pose.x, obs.pose.y)
+            self.view = alternative_view(self, obs, world)
             self.track.invalidate()
             self.locked = False
-            self.view = alternative_view(self, obs, world)
         if self.view is not None:
             view = self.view
             yaw = math.atan2(self.goal_xy[1] - obs.pose.y, self.goal_xy[0] - obs.pose.x)
@@ -239,7 +239,7 @@ class AscentClosing:
             if command is not None:
                 return replace(command, info=dict(command.info, **info))
             self.view = None
-            if view.finished != "observed alternative view" or self.track.seen < self.min_view_step:
+            if view.finished != "observed alternative view" or not self.locked:
                 self.trace["recovery"] = view.finished
                 self._reject("alternate_view_failed")
                 return None

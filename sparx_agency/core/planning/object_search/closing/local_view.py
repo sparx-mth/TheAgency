@@ -21,13 +21,14 @@ class LocalView:
         self.walked = 0.0
         self.goal = None
         self.finished = None
+        self.planner = None
 
-    def choose(self, closing, obs, world, points, acceptable, focus=None):
+    def choose(self, closing, obs, world, points, acceptable, focus=None, *, planner=None, standoff=None):
         p = closing.policy
         if (self.floor_id != p.mapping.floor_id or obs.step - self.start >= self.max_actions
                 or obs.step >= p.episode.max_steps - 1):
             return False
-        floor = closing.standing_floor(obs, world)
+        floor = closing.standing_floor(obs, world, standoff)
         options = []
         for point in points:
             xy = floor.nearest(point, world.resolution)
@@ -35,11 +36,12 @@ class LocalView:
                 continue
             if focus is not None and not map_sight_clear(world, xy, focus, skip_to_m=MEMORY_SIGHT_MARGIN_M):
                 continue
-            route = p._plan_to(obs, world, xy, exact_goal=True)
+            route = p._plan_to(obs, world, xy, exact_goal=True, planner=planner)
             if route is not None and route.length() <= self.max_walk:
                 options.append((route.length(), xy))
         if options:
             self.goal = min(options)[1]
+            self.planner = planner
         return self.goal is not None
 
     def end(self, p, why):
@@ -69,7 +71,7 @@ class LocalView:
                 or not closing.standing_floor(obs, world).standable_at(self.goal)):
             self.end(p, "walk limit or endpoint invalid")
             return None
-        command = p._navigate(obs, world, self.goal, self.kind, exact_goal=True)
+        command = p._navigate(obs, world, self.goal, self.kind, exact_goal=True, planner=self.planner)
         if command is None:
             self.end(p, "route unavailable")
             return None

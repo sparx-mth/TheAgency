@@ -5,6 +5,7 @@ import math
 
 from sparx_agency.core.common.types import normalize_angle
 from sparx_agency.core.planning.object_search.closing.local_view import LocalView
+from sparx_agency.core.planning.object_search.closing.map_sight import map_sight_clear
 from sparx_agency.core.planning.objnav.camera_geometry import world_T_camera_optical
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 
@@ -99,11 +100,29 @@ def box_bearing(obs, box):
 
 
 def alternative_view(closing, obs, world):
-    """One short lateral route, reachable on this floor, with sight back to THIS candidate."""
+    """Prefer a lateral view. A verified object may also justify a shorter look along its ray."""
     xy = obs.pose.x, obs.pose.y
     goal = closing.goal_xy
     yaw = math.atan2(goal[1] - xy[1], goal[0] - xy[0])
     points = [(xy[0] - offset * math.sin(yaw), xy[1] + offset * math.cos(yaw)) for offset in (.65, -.65, .9, -.9)]
     view = LocalView(obs, closing.floor, "target_alternate_view", max_walk=1.5, max_actions=8)
-    view.choose(closing.walk.target, obs, world, points, lambda p: math.dist(p, xy) >= .3, focus=goal)
+    target = closing.walk.target
+    if view.choose(target, obs, world, points, lambda p: math.dist(p, xy) >= .3, focus=goal):
+        return view
+    step = closing.policy.episode.action_spec.forward_step_m
+    track = closing.track
+    if (not closing.locked or track.checked != track.seen or math.dist(track.view_xy, xy) > step / 2
+            or closing.distance <= closing.near_m):
+        return view
+    # A high surface can be visible over an occupied footprint. Never plan through
+    # that footprint. Walk only on our side, then require a displaced recheck.
+    for planner, clearance in target.standing_planners():
+        for length in (3 * step, 2 * step):
+            point = xy[0] + length * math.cos(yaw), xy[1] + length * math.sin(yaw)
+            if view.choose(target, obs, world, [point], lambda p: (
+                    math.dist(p, xy) >= .3 and math.dist(p, goal) > closing.stop_m
+                    and map_sight_clear(world, xy, p)), planner=planner, standoff=clearance):
+                closing.trace['view_kind'] = 'observed_approach'
+                closing.counts['approach_views'] += 1
+                return view
     return view

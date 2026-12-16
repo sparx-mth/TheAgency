@@ -5,6 +5,8 @@ import math
 import numpy as np
 
 from sparx_agency.core.mapping.objects.ascent_cloud import AscentCloud
+from sparx_agency.core.planning.environment import OccupancyGrid2D
+from sparx_agency.core.planning.object_search.closing.ascent_motion import alternative_view
 from sparx_agency.core.planning.object_search.closing.ascent_observation import mask_cluster
 from sparx_agency.core.planning.object_search.closing.ascent_verifier import candidate_view
 from sparx_agency.core.planning.object_search.frontier_views.scoring import WIRE_CODEC
@@ -108,3 +110,33 @@ def test_pruned_steering_point_cannot_survive_hysteresis():
     cloud.prune(origin, 0., math.pi / 2, 5.)
     assert cloud.select(origin)[0] == (2.05, 0.)
     assert cloud.goal_source == cloud.terminal_source == {'step': 1}
+
+
+def test_no_side_view_uses_only_reachable_observed_progress_after_verification(monkeypatch):
+    """GdvgFV5R1Z5/83: a cabinet is visible across a deep occupied footprint. O(grid)."""
+    p, ep, _, _ = build(.99)
+    p.plan(at(ep, 1))
+    obs = at(ep, 2)
+    p.plan(obs)
+    c, original = p.closing, p.last_world
+    assert c.locked
+    grid = np.full_like(original.grid, original.values.unknown)
+    x, y = original.world_to_grid(0., 0.)
+    grid[y-3:y+4, x-3:x+13] = original.values.free
+    grid[y-4:y+5, x+13:x+21] = original.values.occupied
+    world = OccupancyGrid2D(grid, original.params, values=original.values)
+    monkeypatch.setattr(p.floor_guard, 'goal_allowed', lambda *a: True)
+    c.locked = False
+    assert alternative_view(c, obs, world).goal is None
+    c.locked = True
+    monkeypatch.setattr(p.floor_guard, 'goal_allowed', lambda *a: False)
+    assert alternative_view(c, obs, world).goal is None
+    monkeypatch.setattr(p.floor_guard, 'goal_allowed', lambda *a: True)
+    c.motion.no_routes = c.motion.no_route_limit
+    cmd = c.plan(obs, world)
+    assert cmd is not None and cmd.waypoints and not cmd.stop
+    assert c.view and .35 < c.view.goal[0] < 1.1 and abs(c.view.goal[1]) <= world.resolution
+    assert c.walk.target.standing_floor(obs, world).contains(c.view.goal)
+    assert c.min_view_step == obs.step + 1 and not c.locked and not c.track.verified
+    assert not p.route_memory.kind.startswith('frontier')
+
