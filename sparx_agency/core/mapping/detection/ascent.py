@@ -13,7 +13,7 @@ from sparx_agency.core.mapping.detection.ascent_releases import DFINE, GROUNDING
 from sparx_agency.core.mapping.detection.ascent_vocabulary import (
     CAPTION, COCO, COCO_SCORE, GOALS, LABELS, OPEN_SCORE, STAIR_SCORE)
 from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig, ClosedOpenDetector
-from sparx_agency.core.mapping.detection.dfine import DFineConfig
+from sparx_agency.core.mapping.detection.dfine import DFineConfig, coco_label_for_prompt
 from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConfig
 from sparx_agency.core.mapping.detection.llmdet_postprocess import validate_prompts
 
@@ -77,21 +77,27 @@ class AscentDetector(ClosedOpenDetector):
         retried = False
         filters = {}
         retry_log = {"called": False, "cues": len(hints)}
+        below = getattr(self.closed_detector, 'below_gate', {})  # canonical D-FINE names, not wire prompts
         for category, (aliases, allowed) in self._scope.items():
-            has_closed = any(n in COCO for n in aliases)
+            canonical = {coco_label_for_prompt(n) for n in aliases if n in COCO}
+            has_closed = bool(canonical)
             selected = [d for d in closed if d.label in aliases and d.score >= COCO_SCORE] if has_closed else []
-            gate = filters[category] = {"closed_below": sum(getattr(self.closed_detector, "below_gate", {}).get(n, 0)
-                                                           for n in aliases), "open_below": 0}
+            gate = filters[category] = {"closed_below": sum(below.get(n, 0) for n in canonical), "open_below": 0}
+            sources = ['closed'] * len(selected)
             if not selected and any(n not in COCO for n in aliases):
                 candidates = self._open_query(rgb, LABELS) if has_closed else opened
                 retried |= has_closed
                 gate["open_below"] = sum(d.label in aliases and d.score < OPEN_SCORE for d in candidates)
-                selected = [d for d in candidates if d.label in aliases and d.score >= OPEN_SCORE]
+                indices = [i for i, d in enumerate(candidates) if d.label in aliases and d.score >= OPEN_SCORE]
+                selected = [candidates[i] for i in indices]
+                direct = set(main_log.get('photograph_indices', ())) if category == 'picture' else set()
+                sources = ['photograph_alias' if i in direct else 'mixed_retry' if has_closed else 'open' for i in indices]
                 if category == "picture" and len(self._scope) == 1 and not selected and hints:
                     selected = self._picture_retry(rgb, closed, opened, hints, retry_log)
+                    sources = ['picture_retry'] * len(selected)
                 if has_closed:
                     gate["mixed_decode"] = getattr(self.open_detector, "decode_log", {})
-            gate["accepted"] = len(selected)
+            gate.update(accepted=len(selected), sources=sources)
             returned.extend(replace(d, label=d.label if d.label in allowed else allowed[0]) for d in selected)
         stair = next((p for p in ("stairs", "staircase") if p in self._prompts), None)
         if stair:

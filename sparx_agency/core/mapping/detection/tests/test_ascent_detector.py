@@ -4,6 +4,7 @@ import pytest
 
 from sparx_agency.core.common.types.perception import Detection2D
 from sparx_agency.core.mapping.detection.ascent import AscentDetector
+from sparx_agency.core.mapping.detection.ascent_dfine import _LABELS
 from sparx_agency.core.mapping.detection.ascent_grounding import BOX_GATE, TEXT_GATE, phrase_boxes
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION, COCO, GOALS, LABELS
 from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig
@@ -73,6 +74,30 @@ def test_closed_miss_is_not_replaced_by_an_open_box_except_for_mixed_table():
     assert detector.detect(RGB) == []
 
 
+@pytest.mark.parametrize('category,index', [('sofa', 57), ('plant', 58), ('table', 60), ('tv_monitor', 62),
+                                           ('sink', 71), ('chair', 56)])
+def test_rejected_native_indices_count_once_per_output_prompt(category, index):
+    """Match D-FINE canonical names even for the mixed table route. O(aliases)."""
+    detector, closed, _ = pair(closed=.799, opened=.399)
+    detector.set_prompts(target_stair_prompts(mp3d_label_mapper().target_labels(category)))
+    closed.below_gate = {_LABELS[index]: 7, 'unmapped': 4}
+    assert detector.detect(RGB) == []
+    gate = detector.diagnostics()['goal_filter'][category]
+    assert gate['closed_below'] == 7 and gate['accepted'] == 0
+
+
+def test_picture_sources_track_surviving_boxes_not_frame_alias_count():
+    """One weak alias in a frame is not the source of every accepted box. O(proposals)."""
+    detector, _, opened = pair()
+    opened.decode_log = {}
+    proposals = phrase_boxes(['photograph', 'framed photograph', 'photograph'], [.37, .65, .77],
+                             [(0, 0, 2, 2), (1, 1, 4, 4), (4, 4, 8, 8)], LABELS, 10, 10, log=opened.decode_log)
+    opened.detect = lambda rgb: proposals
+    detector.set_prompts(('picture', 'stairs'))
+    assert [d.score for d in detector.detect(RGB)] == [.65, .77]
+    assert detector.diagnostics()['goal_filter']['picture']['sources'] == ['open', 'photograph_alias']
+
+
 def test_photograph_is_a_picture_not_a_substring_rule():
     phrases = ["photograph.", "framed photograph", "framed", "shower photograph", "photograph. seating", "seat", "chair stool"]
     log, cues = {}, []
@@ -108,6 +133,7 @@ def test_only_picture_retries_a_local_cue_and_never_reroutes_stairs(category, ex
     if category == "picture":
         retry = detector.diagnostics()["picture_retry"]
         assert retry["below"] == retry["accepted"] == retry["off_cue"] == 1
+        assert detector.diagnostics()['goal_filter']['picture']['sources'] == ['picture_retry']
 
 
 @pytest.mark.parametrize('distractor', ['shower', 'seating'])

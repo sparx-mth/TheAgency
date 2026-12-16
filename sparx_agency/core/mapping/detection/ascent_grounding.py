@@ -85,7 +85,7 @@ def phrase_boxes(phrases, scores, boxes, labels, width, height, *, log=None, pic
     """Never interpret mixed phrases, furniture names, or the adjective 'framed' as a goal."""
     out = []
     rejected = Counter()
-    invalid = aliases = 0
+    invalid, aliases = 0, []
     for phrase, score, box in zip(phrases, scores, boxes):
         label = phrase.strip().rstrip(".").strip()
         bound = tuple(round(v) for v in clip_xyxy(box, width, height))
@@ -94,7 +94,7 @@ def phrase_boxes(phrases, scores, boxes, labels, width, height, *, log=None, pic
             continue
         if label == "photograph" and "framed photograph" in labels:
             label = "framed photograph"
-            aliases += 1
+            aliases.append(len(out))
         if label == "framed" and "framed photograph" in labels and picture_hints is not None:
             picture_hints.append(bound)  # may ask again; this is NOT a detection
         if label not in labels:
@@ -102,6 +102,7 @@ def phrase_boxes(phrases, scores, boxes, labels, width, height, *, log=None, pic
             continue
         out.append(Detection2D(label, float(score), bound, width, height))
     if log is not None:
-        log.update(raw=len(phrases), invalid_box=invalid, photograph_alias=aliases, rejected_labels=dict(rejected))
+        log.update(raw=len(phrases), invalid_box=invalid, photograph_alias=len(aliases),
+                   photograph_indices=aliases, rejected_labels=dict(rejected))
     return out
 
