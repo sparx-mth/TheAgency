@@ -1,0 +1,43 @@
+# 063 — MP3D ASCENT: convert evidence into efficient successes
+
+**Branch:** `exp/mp3d-ascent-conversion`  
+**Status:** in progress  
+**Roadmap item:** [Joint SR/SPL](../ROADMAP.md#now)
+
+## Goal
+Improve both metrics on MP3D v1 (878 / 922 / 977 successes; reference requires
+≥977 **and** ≥15.50% SPL). Preserve official starts, sensors, agent navmesh,
+actions, 500-action limit and scoring. Never run the discontinued pruning arm.
+
+## Why
+`23798488` OFF (including the documented recorder transition) is the measured
+control. `a4dca7d2` differs only in progress notes. A detection, veto, avoided
+timeout or counterfactual is not an additional successful episode.
+
+## Steps
+- [x] Verify primary journals, episode identity and pre-action STOP estimate.
+- [ ] Test and dispatch a distinct budget STOP, including spawn and safety precedence.
+- [ ] Separate negative evidence from fresh permission; bound relooks and switched pursuit.
+- [ ] Check candidate, mask, verifier and terminal-point ownership, including recent views.
+- [ ] Validate detector counters, vocabulary and routing with positive and negative views.
+- [ ] Check observed depth, occlusion, association, expiry and reachable approaches.
+- [ ] Separate MobileSAM implementation from frontier partition on fixed starts.
+- [ ] Diagnose remaining observed-map navigation losses and test evidenced repairs.
+- [ ] Compare frozen candidates; report paired gains/losses, category, scene and cost.
+
+## Open questions
+How much survives closed-loop execution? Use training scenes for tuning, selected
+regressions **and wins** for checks, not for an estimate of full validation SR.
+Reject regressions in either metric or keep the treatment isolated. Reserve full
+validation for a frozen configuration. No annotation or scoring inputs to policy.
+
+## Notes
+- 2026-12-16: Primary `off/<scene>/shard_*/episodes.jsonl` only (112 shards),
+  keyed by scene/content index: 819/2,195, **37.3121% / 14.6080%**; 816 limits,
+  540 failed target STOPs. Offline only: substitute STOP at trajectory row 499
+  using that row's path, strict distance <0.1, not the action-500 endpoint:
+  +65 (44 seating, 43 in pLe4wQe7qrG), **40.2733% / 14.8046%** hypothetical.
+  Independent outputs under `runs/mp3d_conversion_063/`. No historical writes.
+
+## Result
+Pending. Track the best fully measured run separately from every subset.
