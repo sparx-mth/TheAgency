@@ -15,7 +15,7 @@ from sparx_agency.core.mapping.detection.ascent_vocabulary import GOALS, target_
 from sparx_agency.core.common.types import normalize_angle
 from sparx_agency.core.planning.object_search.closing.ascent_motion import (
     ApproachMotion, PursuitBudget, alternative_view, box_bearing)
-from sparx_agency.core.planning.object_search.closing.ascent_observation import observe_boxes
+from sparx_agency.core.planning.object_search.closing.ascent_observation import observe_boxes, range_visibility
 from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
 from sparx_agency.core.planning.object_search.closing.ascent_verifier import AscentVerifier
 from sparx_agency.core.planning.object_search.closing.map_sight import MEMORY_SIGHT_MARGIN_M, map_sight_clear
@@ -144,16 +144,32 @@ class AscentClosing:
                 self.trace["stop"] = "veto_unverified"
                 self._reject("unverified")
                 return
-            world = self.policy.last_world
-            if self.terminal and t.cloud.terminal_source['step'] != obs.step and world is not None and not map_sight_clear(
-                    world, (obs.pose.x, obs.pose.y), t.cloud.terminal_xyz[:2], skip_to_m=MEMORY_SIGHT_MARGIN_M):
-                self.trace["stop"] = "veto_occluded_memory"
-                self._reject("occluded_memory")
+            if self.terminal and t.cloud.terminal_source['step'] != obs.step:
+                self._check_memory(obs, t)
                 return
         if not self.terminal and pause:
             self._release(pause)
         elif not self.terminal and self.motion.exhaustion() and self.tried_view:
             self._reject(self.motion.exhaustion())
+
+    def _check_memory(self, obs, track):
+        """Trust a recent view unless depth or the observed map disagrees. O(points + ray length)."""
+        point = track.cloud.terminal_xyz
+        visibility = range_visibility(obs, point)
+        self.trace['range_visibility'] = visibility
+        world = self.policy.last_world
+        if visibility == 'contradicted':
+            del self.bank.tracks[track.id]
+            reason = 'contradicted_memory'
+        elif visibility == 'occluded' or (world is not None and not map_sight_clear(
+                world, self.observer_xy, point[:2], skip_to_m=MEMORY_SIGHT_MARGIN_M)):
+            track.suspend()
+            reason = 'occluded_memory'
+        else:
+            return
+        self.trace['stop'] = 'veto_' + reason
+        self.counts[reason] += 1
+        self._release(reason)
 
     def _terminal_in_reach(self, selected, obs, origin):
         """A budget limits walking, not verification of a possible immediate STOP. O(1)."""
@@ -172,8 +188,10 @@ class AscentClosing:
         if due and t.seen != t.checked and t.seen >= self.min_view_step and displaced:
             t.checked, t.score = t.seen, self.verifier.score_view(t.jpeg)
             if t.verified:
+                t.confirmed = True
                 t.rejected_views = 0
             elif t.score is not None:
+                t.confirmed = False
                 t.rejected_views += 1
             result = "error" if t.score is None else "accepted" if t.verified else "rejected"
             self.counts["verification_" + result] += 1

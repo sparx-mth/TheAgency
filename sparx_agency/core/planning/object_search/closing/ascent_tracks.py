@@ -27,6 +27,9 @@ class Candidate:
     checked: int = -1             # capture step, NOT the step at which the stored view was queried
     score: Optional[float] = None
     rejected_views: int = 0
+    trusted_views: int = 0
+    confirmed: bool = False  # history only, never STOP permission
+    dormant: bool = False
     retry_after: int = -1
     retired_from: Optional[tuple] = None
 
@@ -37,6 +40,16 @@ class Candidate:
     def invalidate(self):
         """Revoke permission, not the instance's votes or capture identity. O(1)."""
         self.score = None
+
+    def suspend(self):
+        """Keep only a local footprint for association; no old goal or image. O(points)."""
+        recent = np.rint(self.support[:, :2] * self.cloud.pixels_per_m).astype(np.int64)
+        footprint = self.cloud.marked.intersection(map(tuple, recent))
+        self.cloud = AscentCloud()
+        self.cloud.marked = footprint
+        self.jpeg = self.support = None
+        self.dormant = True
+        self.invalidate()
 
     def select(self, origin, tolerance):
         """Require older steering and terminal points to agree with the verifier's surface. O(points)."""
@@ -69,9 +82,17 @@ class AscentTracks:
 
     def expire(self, step):
         for key, t in list(self.tracks.items()):
-            if t.retired_from is None and step - t.seen > self.max_gap:
+            if t.retired_from is not None:
+                continue
+            age = step - t.seen
+            if age > self.cooldown:
                 del self.tracks[key]
-            else:
+            elif age > self.max_gap and not t.dormant:
+                if t.confirmed and t.trusted_views >= 2 and not t.rejected_views:
+                    t.suspend()
+                else:
+                    del self.tracks[key]
+            elif not t.dormant:
                 t.cloud.forget_before(step - self.max_gap)
 
     def _associate(self, centre, obs, box):
@@ -79,9 +100,11 @@ class AscentTracks:
         for distance, t in sorted(near, key=lambda pair: (pair[0], pair[1].id)):
             if distance > self.association_m:
                 break
+            if t.dormant and distance > self.surface_m:
+                continue
             pixels, z = project_to_image(t.anchor[None, :], obs.camera, obs.pose)
             u, v = pixels[0]
-            if z[0] <= 0 or not (box[0] <= u <= box[2] and box[1] <= v <= box[3]):
+            if z[0] <= 0 or not (box[0] <= u < box[2] and box[1] <= v < box[3]):
                 continue
             if t.seen != obs.step or (distance <= .15 and iou(t.bbox, box) >= .85):
                 return t
@@ -118,6 +141,10 @@ class AscentTracks:
             record['admission'] = 'associated_view_only'
         else:
             record['admission'] = 'admitted'
+            t.trusted_views += int(not provisional.all())
+        if t.dormant:
+            t.dormant = False
+            record['reacquired'] = True
         if t.id not in self.tracks:
             self.next_id += 1
         self.tracks[t.id] = t
@@ -129,7 +156,7 @@ class AscentTracks:
     def choices(self, origin, step, current):
         choices = []
         for t in self.tracks.values():
-            if t.retired_from is not None or step - t.seen > self.max_gap:
+            if t.retired_from is not None or t.dormant or step - t.seen > self.max_gap:
                 continue
             selected = t.select(origin, self.surface_m)
             if selected is not None:

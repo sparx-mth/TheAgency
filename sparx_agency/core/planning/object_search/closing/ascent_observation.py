@@ -14,7 +14,7 @@ from sparx_agency.core.mapping.objects.pointcloud_fusion.extraction import erode
 from sparx_agency.core.mapping.objects.pointcloud_fusion.voxels import random_subset
 from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
 from sparx_agency.core.planning.object_search.perception.cycle import PerBoxTargetStairCycle
-from sparx_agency.core.planning.objnav.camera_geometry import backproject_depth, world_T_camera_optical
+from sparx_agency.core.planning.objnav.camera_geometry import backproject_depth, project_to_image, world_T_camera_optical
 
 
 __all__ = ["AscentPerception", "add_mask", "at_image_edge"]
@@ -103,6 +103,30 @@ def add_mask(cloud, obs, mask, rng):
     return cluster is not None and cloud.add(*cluster)
 
 
+def range_visibility(obs, point):
+    """Reproject one measured point; only valid unfilled depth can refute it. O(1)."""
+    pixels, depth = project_to_image(np.asarray([point]), obs.camera, obs.pose)
+    expected = depth[0]
+    camera = obs.camera
+    if not camera.min_depth_m < expected < camera.max_depth_m:
+        return 'unknown'
+    u, v = np.rint(pixels[0]).astype(int)
+    h, w = obs.depth_m.shape
+    if not (1 <= u < w - 1 and 1 <= v < h - 1):
+        return 'unknown'
+    patch = np.s_[v-1:v+2, u-1:u+2]
+    samples = obs.depth_m[patch]
+    valid = (samples > camera.min_depth_m) & (samples < camera.max_depth_m)
+    if obs.depth_filled is not None:
+        valid &= ~obs.depth_filled[patch]
+    delta = samples[valid] - expected
+    if np.count_nonzero(delta > AscentTracks.surface_m) >= 5:
+        return 'contradicted'
+    if np.count_nonzero(delta < -AscentTracks.surface_m) >= 5:
+        return 'occluded'
+    return 'supported' if np.count_nonzero(np.abs(delta) <= AscentTracks.surface_m) >= 5 else 'unknown'
+
+
 def _accepted(closing, detection, gate, record):
     """A secondary route requires explicit agreement on this very detection. O(1)."""
     if record['branch'] != 'agreement':
@@ -147,12 +171,13 @@ def observe_boxes(closing, obs, origin):
             closing.counts['label'] += 1
             continue
         record['branch'] = next(sources, 'unspecified')
+        needs_anchor = _needs_anchor(record, obs.depth_m.shape)
         if not _accepted(closing, d, gate, record):
             record["drop"] = "threshold"
-        elif _needs_anchor(record, obs.depth_m.shape) and closing.track is None:
+        elif needs_anchor and closing.track is None:
             record['drop'] = 'unlocalized_alias'
         else:
-            if _needs_anchor(record, obs.depth_m.shape):
+            if needs_anchor:
                 record['requires_track'] = closing.track.id
             mask = owned_mask((cycle.masks or {}).get(d), d.xyxy, obs.depth_m.shape, record)
             missing |= mask is None
