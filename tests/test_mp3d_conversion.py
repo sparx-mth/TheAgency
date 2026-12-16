@@ -49,6 +49,9 @@ def test_primary_only_even_with_merged_copies(tmp_path):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.touch()
     assert list(report.primary(tmp_path)) == [tmp_path / name for name in names[1:4]]
+    (tmp_path / 'A/shard_2').mkdir()
+    with pytest.raises(ValueError, match='Missing shard'):
+        list(report.primary(tmp_path))
 
 
 def test_paired_flips_and_mismatched_starts():
@@ -61,6 +64,9 @@ def test_paired_flips_and_mismatched_starts():
     result = report.paired(before, after)
     assert result['gains'] == ['b'] and result['losses'] == ['a']
     assert result['before']['spl'] == .25 and result['after']['spl'] == .125
+    assert result['shared_wins'] == 0 and result['shared_spl_delta'] is None
+    common = report.paired({'same': row}, {'same': dict(row, spl=.75)})
+    assert common['shared_wins'] == 1 and common['shared_spl_delta'] == .25
     for invalid in ({'a': row}, dict(after, a=dict(row, category='bed')),
                     dict(after, b=dict(row, start=[1, 2, 4, 0, 0]))):
         with pytest.raises(ValueError):
@@ -77,6 +83,25 @@ def test_replay_not_last_endpoint_or_forgiven_boundary():
     assert report.replay_gain(poses, 4.) is None
     with pytest.raises(ValueError):
         report.replay_gain(poses[1:], 4.)
+
+
+def test_receipt_requires_final_stop_but_never_relabels_a_limit():
+    """Legacy step limits are valid historical records, not new budget wins. O(1)."""
+    row = dict(episode_id='scene/000000', steps=500, action_counts={'STOP': 0}, stop_called=False)
+    c = dict(counts={'stops': 0}, phase='SEARCH')
+    assert report.stop_kind(row, c, False) == 'limit'
+    with pytest.raises(ValueError):
+        report.stop_kind(row, c, True)
+    c['counts']['last_step_stops'] = 1
+    c['phase'] = 'LAST_STEP'
+    row.update(stop_called=True, action_counts={'STOP': 1})
+    assert report.stop_kind(row, c, True) == 'budget'
+    for changed in (dict(row, steps=499), dict(row, action_counts={'STOP': 0})):
+        with pytest.raises(ValueError):
+            report.stop_kind(changed, c, True)
+    c['counts']['stops'] = 1
+    with pytest.raises(ValueError):
+        report.stop_kind(row, c, True)
 
 
 def test_ambiguous_views_and_duplicate_detections_are_not_hits():

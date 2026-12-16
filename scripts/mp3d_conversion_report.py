@@ -13,9 +13,11 @@ from statistics import mean
 
 import numpy as np
 
+from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 from sparx_agency.core.planning.objnav.camera_geometry import project_to_image
 from sparx_agency.core.planning.objnav.types.pose import AgentPose
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import digest, read, require
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.dataset import MP3DDataset
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_diagnostics import (
     POSE_FIELDS, check_pose, recording)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import protocol_for
@@ -38,8 +40,10 @@ def replay_gain(poses, shortest):
     """Conditional SPL at t=499, assuming an unchanged prefix; not a score. O(steps)."""
     require([int(p['step']) for p in poses] == list(range(501)), 'Incomplete 500-action trajectory')
     p = poses[499]
-    if p['distance_to_goal_m'] and float(p['distance_to_goal_m']) < .1:
-        return shortest / max(shortest, float(p['path_length_m']))
+    if p['distance_to_goal_m'] not in (None, '') and 0. <= float(p['distance_to_goal_m']) < .1:
+        distance = max(shortest, float(p['path_length_m']))
+        require(distance > 0 and shortest >= 0, 'Invalid path for substitution')
+        return shortest / distance
     return None
 
 
@@ -90,11 +94,24 @@ def signature(cfg, scene, receipt):
     files = {Path(f['path']).name: f['sha256'] for f in cfg['dataset']['files']}
     assets = [files[name] for name in (cfg['split'] + '.json.gz', scene + '.json.gz', scene + '.glb', scene + '.navmesh')]
     weights = {k: v['checkpoint_sha256'] for k, v in detector['components'].items() if 'checkpoint_sha256' in v}
+    require(all(weights.get(k) == release.sha256 for k, release in RELEASES.items()), 'Wrong native releases')
     return digest([assets, cfg['protocol'], cfg['evaluation'], cfg['navmesh_by_scene'][scene], cfg['agent_converter'],
                    cfg['seed'], weights, mask['checkpoint_sha256'], method['llm_identity']['digest']])
 
 
-def compact(r, folder, protocol, audit):
+def stop_kind(row, closing, mandatory):
+    """Classify the action actually sent and fail closed on impossible receipts. O(1)."""
+    counts = closing['counts']
+    target, budget = counts['stops'], counts.get('last_step_stops', 0)
+    stopped = row['stop_called']
+    require(row['action_counts']['STOP'] == int(stopped) and 0 < row['steps'] <= 500
+            and target + budget <= int(stopped) and (stopped or row['steps'] == 500)
+            and (not budget or (row['steps'] == 500 and closing['phase'] == 'LAST_STEP'))
+            and (not mandatory or row['steps'] < 500 or budget == 1), 'Invalid STOP: ' + row['episode_id'])
+    return 'target' if target else 'budget' if budget else 'other' if stopped else 'limit'
+
+
+def compact(r, folder, protocol, audit, mandatory):
     """Validate a primary row against its recording and native metrics. O(actions)."""
     key = r['episode_id']
     rec = recording(folder, key)
@@ -108,9 +125,7 @@ def compact(r, folder, protocol, audit):
         poses = list(csv.DictReader(stream))
     require([int(p['step']) for p in poses] == list(range(r['steps'] + 1)), 'Missing pose: ' + key)
     c = r['agent_info']['policy']['target_closing']
-    stop = ('target' if c['counts']['stops'] else 'budget' if c['counts'].get('last_step_stops')
-            else 'other' if r['stop_called'] else 'limit')
-    require(stop != 'budget' or (r['steps'] == 500 and r['stop_called'] and c['phase'] == 'LAST_STEP'), key)
+    stop = stop_kind(r, c, mandatory)
     result = dict(category=r['target_category'], scene=r['scene_id'], protocol=protocol,
                   start=[float(poses[0][k]) for k in POSE_FIELDS], stop=stop,
                   calls=summary['calls'].get('/api/chat', 0), **{k: r[k] for k in ('success', 'spl', 'steps', 'wall_s')})
@@ -124,11 +139,20 @@ def compact(r, folder, protocol, audit):
     return result
 
 
+def released_targets(cfg):
+    """Load every official scene/content index from the installed validation release. O(episodes)."""
+    files = [Path(f['path']) for f in cfg['dataset']['files']]
+    directory = next(f.parent for f in files if f.name == 'val.json.gz')
+    ds = MP3DDataset(directory, None, protocol_for('v1'), require_scenes=False)
+    return {k: e.category for k, e in ds.episodes.items()}
+
+
 def records(root, ids=None, data=None):
     """Load each selected primary exactly once; never silently drop failures. O(total actions)."""
     receipt_path = root.parent / 'receipt.json'
     receipt = read(receipt_path) if receipt_path.is_file() else None
     rows, seen = {}, set()
+    targets = None
     last_scene, audit = None, None
     for journal in primary(root):
         folder = journal.parent
@@ -137,6 +161,9 @@ def records(root, ids=None, data=None):
         cfg = meta['config']
         require(meta.get('finished_utc'), 'Unfinished worker: ' + str(folder))
         protocol = signature(cfg, scene, receipt)
+        if receipt and receipt.get('selection') == 'full' and targets is None:
+            targets = released_targets(cfg)
+        mandatory = cfg['method']['ascent_closing'].get('stop_on_last_step', False)
         if data and last_scene != scene:
             audit = (load_goals(data / 'objectnav/mp3d/v1' / cfg['split'], scene),
                      house_boxes(data / 'scene_datasets/mp3d', scene))
@@ -149,8 +176,10 @@ def records(root, ids=None, data=None):
                         and r['split'] == cfg['split'] and key not in seen, 'Duplicate or misplaced row: ' + key)
                 keys.append(key)
                 seen.add(key)
+                if targets is not None:
+                    require(targets.get(key) == r['target_category'], 'Wrong release target: ' + key)
                 if ids is None or key in ids:
-                    rows[key] = compact(r, folder, protocol, audit)
+                    rows[key] = compact(r, folder, protocol, audit, mandatory)
         require(keys == cfg['selected_episode_ids'], 'Incomplete or reordered worker: ' + str(folder))
     require(rows and (ids is None or rows.keys() == set(ids)), 'Missing requested starts')
     if receipt:
@@ -161,8 +190,8 @@ def records(root, ids=None, data=None):
             if 'selection' in receipt:
                 require(digest(selection) == receipt['selection'], 'Changed selection')
         else:
-            require(receipt.get('selection') == 'full' and receipt['split'] == 'val'
-                    and len(seen) == 2195 and len({key.split('/')[0] for key in seen}) == 11, 'Incomplete validation')
+            require(targets is not None and receipt['split'] == 'val' and targets.keys() == seen
+                    and len(seen) == 2195, 'Incomplete validation')
     return rows
 
 
@@ -179,14 +208,17 @@ def metrics(rows):
 def paired(before, after):
     """Pair only identical populations, starts, targets and evaluation contracts. O(n log n)."""
     require(before and before.keys() == after.keys(), 'Unmatched populations')
-    gains, losses = [], []
+    gains, losses, shared = [], [], []
     for key in sorted(before):
         a, b = before[key], after[key]
         require(all(a[k] == b[k] for k in ('category', 'scene', 'protocol')), 'Pair drift: ' + key)
         check_pose(a['start'], b['start'])
         if a['success'] != b['success']:
             (gains if b['success'] else losses).append(key)
-    return dict(before=metrics(list(before.values())), after=metrics(list(after.values())), gains=gains, losses=losses)
+        elif a['success']:
+            shared.append(b['spl'] - a['spl'])
+    return dict(before=metrics(list(before.values())), after=metrics(list(after.values())), gains=gains, losses=losses,
+                shared_wins=len(shared), shared_spl_delta=mean(shared) if shared else None)
 
 
 def diagnostics(rows):
@@ -227,4 +259,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-
