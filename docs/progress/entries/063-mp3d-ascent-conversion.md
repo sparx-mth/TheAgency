@@ -19,7 +19,7 @@ timeout or counterfactual is not an additional successful episode.
 - [x] Test and dispatch a distinct budget STOP, including spawn and safety precedence.
 - [x] Separate negative evidence from fresh permission; bound relooks and switched pursuit.
 - [x] Check candidate, mask, verifier and terminal-point ownership, including recent views.
-- [ ] Validate detector counters, vocabulary and routing with positive and negative views.
+- [x] Validate detector counters, vocabulary and routing with positive and negative views.
 - [ ] Check observed depth, occlusion, association, expiry and reachable approaches.
 - [ ] Separate MobileSAM implementation from frontier partition on fixed starts.
 - [ ] Diagnose remaining observed-map navigation losses and test evidenced repairs.
@@ -65,7 +65,66 @@ validation for a frozen configuration. No annotation or scoring inputs to policy
   a different frame for range vs verification. No threshold or fresh-box veto.
   Six new red→green tests: intersect mask with prompt, attenuate background only
   in the crop, track both point sources, check old surfaces against last capture,
-  never steer to pruned data. Pending controlled train result, not promoted.
+  never steer to pruned data.
+
+### 2026-12-16 · Live train controls, not validation
+
+Same 20 starts, 17 scenes, two starts each for ten categories. Gains/losses are
+versus the preceding row. Cost includes launch; calls are live VLM requests.
+
+| arm | commit | wins | +/− | SR / SPL (%) | actions | calls | seconds |
+|---|---|---:|---:|---:|---:|---:|---:|
+| stop-dev | 8c411d2d | 5 | — | 25 / 2.8760 | 7381 | 952 | 1147 |
+| state-dev | 416b664f | 4 | 0/1 | 20 / 2.6221 | 7179 | 878 | 1185 |
+| grounded-dev | 08fe7195 | 5 | 1/0 | 25 / 2.5204 | 7756 | 1057 | 1254 |
+| measured-dev | f7b1c952 | 4 | 0/1 | 20 / 2.6221 | 7792 | 1101 | 1247 |
+
+The shower loss 1pXnuDYAj8r/4217 had **zero** takeovers in either run. Same seed,
+but a frontier reply changed at 234 (0.8→0). Grounding gained a budget win on
+5LpN3gDmAk7/17 (picture), offset by longer chest-of-drawers travel in JeFG25nYj2p;
+measured-only depth lost the picture again. No joint improvement established.
+Keep the provenance boundary (raw holes masked for target only), not a metric claim.
+GdvgFV5R1Z5/83 lost 50 attempted side views: none had a goal. `9e36c7a3`
+tests an observed-side stance on the recent verified ray, exact default/retry
+planner, floor guard, fresh displaced check; not a shortcut through the obstacle.
+
+### 2026-12-16 · Offline train diagnostics only
+
+`fb7bcfdb` fixes rejected sofa/plant/table/TV counts (canonical vs output names,
+no double-counting); native tensor fixture 5 rejected / one emitted. Pinned
+full caption + stair, 0.35/0.25 token proposal/phrase gates, 0.80/0.40 output
+gates. MobileSAM uses one prompt per box, both implementation paths use JPEG90.
+
+`train-views-v2` / `acquisition-v1`: 290 distinct Mesa views, 9 train houses
+disjoint from navigation starts. One-to-one IoU ≥0.5 against visible eligible
+on-object boxes; negatives have no painted eligible target. 168+168 queries,
+1,593 s CPU. Each entry below is **matched positive / negative views claiming**;
+equal positive and negative denominators. These near-object images are selected.
+
+| category | n each | current | add short query | short box precision |
+|---|---:|---:|---:|---:|
+| shower | 24 | 0/0 | 6/12 | 6/25 |
+| seating | 21 | 0/0 | 11/15 | 12/49 |
+| sink | 26 | 8/0 | 11/4 | 11/20 |
+| chest of drawers | 24 | 3/0 | 5/2 | 5/7 |
+| counter | 27 | 1/0 | 12/16 | 12/42 |
+| plant | 20 | 2/0 | 6/2 | 6/9 |
+| picture | 26 | 18/15 | 20/21 | 20/50 |
+
+Reject indiscriminate retries (32 competing claims for seating, 22 for counter).
+Picture: literal 0/0, direct photograph alias 16/14, localized retry adds 2/1.
+In OFF, 127/130 wrong picture STOPs used main captures, not retry (old logs
+cannot disambiguate aliases per box). Reject neutral verifier wording: identical
+annotated positive/competing crops, 118→88 true and 36→20 false accepts at
+0.15 (`verification-v1`, 239 s); 0.90 changes neither original count.
+
+`agreement-check` on 7 additional train houses (144 queries, 419 CPU model s):
+same-box corroboration (`1dcefe01`) improved seating 2/18→5/18, negatives 1→1,
+matched boxes 2/3→5/6. Sink 5/26→10/26 but negatives 0→2 and precision 5/6→10/15:
+**do not enable sink**. Whole-frame picture suppression alone lost 4/17 matches
+while reducing negative views 13→8. `9d1a2720` instead requires an existing
+spatially supported track for four-border direct aliases; all 219 remaining
+negative checks in X7HyMhZNoso/96 were on such whole-frame boxes. Test in motion.
 
 ## Result
 Pending. Track the best fully measured run separately from every subset.
