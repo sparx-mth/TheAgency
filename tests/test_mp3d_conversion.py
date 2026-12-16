@@ -3,8 +3,10 @@ from types import SimpleNamespace
 
 import pytest
 
+from scripts import mp3d_acquisition_probe as acquisition
 from scripts import mp3d_conversion_report as report
 from scripts import run_mp3d_conversion as trial
+from scripts.mp3d_train_views import queries
 
 
 @pytest.mark.parametrize('ids', [[], ['1'], ['X7HyMhZNoso/96'], ['X7HyMhZNoso/000096'] * 2])
@@ -75,4 +77,21 @@ def test_replay_not_last_endpoint_or_forgiven_boundary():
     assert report.replay_gain(poses, 4.) is None
     with pytest.raises(ValueError):
         report.replay_gain(poses[1:], 4.)
+
+
+def test_ambiguous_views_and_duplicate_detections_are_not_hits():
+    """Unjudged visibility is not a negative; duplicates cannot raise recall. O(boxes)."""
+    box = [1, 2, 5, 6]
+    present = dict(focus='shower', eligible=['shower'], painted=['shower'], refs={'shower': [box]}, file='a')
+    uncertain = dict(present, file='b', focus='bathtub', refs={'bathtub': [box]})
+    negative = dict(uncertain, file='c', painted=['bathtub'])
+    assert list(queries([negative, uncertain, present])) == [('shower', 'visible', present),
+                                                             ('shower', 'negative', negative)]
+    claim = dict(box=box, score=.9)
+    rows = [dict(row, role=role, category=cat, proposals={'test': [claim, claim]})
+            for cat, role, row in queries([present, negative])]
+    result = acquisition.summarize(rows)['shower']['test']
+    assert result['matched_boxes'] == 1 and result['precision'] == .25 and result['view_recall'] == 1
+    assert result['negative_claim'] == 1 and result['competing'] == 2
+
 
