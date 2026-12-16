@@ -1,0 +1,541 @@
+{
+  "2azQ1b91cZZ/000032": {
+    "category": "cabinet",
+    "success": true,
+    "spl": 0.7120351958077759,
+    "stop": "target",
+    "steps": 128
+  },
+  "2azQ1b91cZZ/000058": {
+    "category": "table",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 14
+  },
+  "2azQ1b91cZZ/000066": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.49304135120850234,
+    "stop": "target",
+    "steps": 67
+  },
+  "2azQ1b91cZZ/000086": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.19618682710077837,
+    "stop": "target",
+    "steps": 126
+  },
+  "2azQ1b91cZZ/000094": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.4796487039003264,
+    "stop": "target",
+    "steps": 26
+  },
+  "2azQ1b91cZZ/000106": {
+    "category": "cushion",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000114": {
+    "category": "cushion",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000133": {
+    "category": "counter",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000134": {
+    "category": "counter",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000140": {
+    "category": "counter",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000142": {
+    "category": "counter",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000144": {
+    "category": "counter",
+    "success": true,
+    "spl": 0.12841236641184064,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000146": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "2azQ1b91cZZ/000174": {
+    "category": "towel",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 29
+  },
+  "8194nk5LbLH/000042": {
+    "category": "picture",
+    "success": true,
+    "spl": 0.28700437734065976,
+    "stop": "target",
+    "steps": 355
+  },
+  "EU6Fwq7SyZv/000017": {
+    "category": "picture",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 37
+  },
+  "EU6Fwq7SyZv/000020": {
+    "category": "picture",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 279
+  },
+  "EU6Fwq7SyZv/000025": {
+    "category": "picture",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "EU6Fwq7SyZv/000036": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "EU6Fwq7SyZv/000039": {
+    "category": "chest_of_drawers",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "EU6Fwq7SyZv/000056": {
+    "category": "cushion",
+    "success": true,
+    "spl": 0.2854280559879768,
+    "stop": "target",
+    "steps": 119
+  },
+  "EU6Fwq7SyZv/000066": {
+    "category": "cushion",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "EU6Fwq7SyZv/000073": {
+    "category": "cushion",
+    "success": true,
+    "spl": 0.371855606605667,
+    "stop": "target",
+    "steps": 127
+  },
+  "EU6Fwq7SyZv/000077": {
+    "category": "cushion",
+    "success": true,
+    "spl": 0.15460147643325856,
+    "stop": "target",
+    "steps": 482
+  },
+  "EU6Fwq7SyZv/000099": {
+    "category": "chair",
+    "success": false,
+    "spl": 0.0,
+    "stop": "other",
+    "steps": 454
+  },
+  "EU6Fwq7SyZv/000100": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.0925606760995996,
+    "stop": "target",
+    "steps": 449
+  },
+  "EU6Fwq7SyZv/000101": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.34831885514820976,
+    "stop": "target",
+    "steps": 107
+  },
+  "EU6Fwq7SyZv/000108": {
+    "category": "chair",
+    "success": false,
+    "spl": 0.0,
+    "stop": "other",
+    "steps": 130
+  },
+  "EU6Fwq7SyZv/000117": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.33277379498093984,
+    "stop": "target",
+    "steps": 168
+  },
+  "EU6Fwq7SyZv/000151": {
+    "category": "stool",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 220
+  },
+  "EU6Fwq7SyZv/000163": {
+    "category": "table",
+    "success": true,
+    "spl": 0.6841137292592325,
+    "stop": "target",
+    "steps": 40
+  },
+  "QUCTc6BB5sX/000024": {
+    "category": "chair",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 134
+  },
+  "QUCTc6BB5sX/000034": {
+    "category": "chair",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "QUCTc6BB5sX/000045": {
+    "category": "chair",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "QUCTc6BB5sX/000055": {
+    "category": "towel",
+    "success": true,
+    "spl": 0.19679063859254362,
+    "stop": "target",
+    "steps": 311
+  },
+  "QUCTc6BB5sX/000060": {
+    "category": "towel",
+    "success": true,
+    "spl": 0.046623941452724145,
+    "stop": "target",
+    "steps": 361
+  },
+  "QUCTc6BB5sX/000062": {
+    "category": "towel",
+    "success": true,
+    "spl": 0.37477228181081895,
+    "stop": "target",
+    "steps": 226
+  },
+  "QUCTc6BB5sX/000070": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "QUCTc6BB5sX/000085": {
+    "category": "stool",
+    "success": true,
+    "spl": 0.4051258462715784,
+    "stop": "target",
+    "steps": 317
+  },
+  "QUCTc6BB5sX/000107": {
+    "category": "table",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "QUCTc6BB5sX/000110": {
+    "category": "table",
+    "success": true,
+    "spl": 0.24016245649837956,
+    "stop": "target",
+    "steps": 171
+  },
+  "QUCTc6BB5sX/000111": {
+    "category": "table",
+    "success": true,
+    "spl": 0.15035576114920837,
+    "stop": "target",
+    "steps": 476
+  },
+  "QUCTc6BB5sX/000138": {
+    "category": "cabinet",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 15
+  },
+  "QUCTc6BB5sX/000157": {
+    "category": "cabinet",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 10
+  },
+  "QUCTc6BB5sX/000161": {
+    "category": "picture",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 29
+  },
+  "QUCTc6BB5sX/000174": {
+    "category": "picture",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 260
+  },
+  "TbHJrupSAjP/000013": {
+    "category": "plant",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 46
+  },
+  "TbHJrupSAjP/000021": {
+    "category": "cabinet",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 31
+  },
+  "TbHJrupSAjP/000039": {
+    "category": "cabinet",
+    "success": true,
+    "spl": 0.21464059433142335,
+    "stop": "target",
+    "steps": 458
+  },
+  "TbHJrupSAjP/000076": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.3631426508002461,
+    "stop": "target",
+    "steps": 70
+  },
+  "TbHJrupSAjP/000088": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.5641442847194196,
+    "stop": "target",
+    "steps": 107
+  },
+  "TbHJrupSAjP/000108": {
+    "category": "cushion",
+    "success": true,
+    "spl": 0.11417824308787482,
+    "stop": "target",
+    "steps": 387
+  },
+  "TbHJrupSAjP/000114": {
+    "category": "cushion",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 94
+  },
+  "TbHJrupSAjP/000129": {
+    "category": "table",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 60
+  },
+  "TbHJrupSAjP/000161": {
+    "category": "chest_of_drawers",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "TbHJrupSAjP/000163": {
+    "category": "chest_of_drawers",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "TbHJrupSAjP/000175": {
+    "category": "shower",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "TbHJrupSAjP/000177": {
+    "category": "shower",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "TbHJrupSAjP/000186": {
+    "category": "towel",
+    "success": false,
+    "spl": 0.0,
+    "stop": "target",
+    "steps": 22
+  },
+  "TbHJrupSAjP/000189": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "TbHJrupSAjP/000195": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000009": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.5673812467910202,
+    "stop": "target",
+    "steps": 47
+  },
+  "X7HyMhZNoso/000019": {
+    "category": "chair",
+    "success": true,
+    "spl": 0.861118821235198,
+    "stop": "target",
+    "steps": 78
+  },
+  "X7HyMhZNoso/000049": {
+    "category": "cushion",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000070": {
+    "category": "cushion",
+    "success": true,
+    "spl": 0.4567083102470362,
+    "stop": "target",
+    "steps": 96
+  },
+  "X7HyMhZNoso/000083": {
+    "category": "cushion",
+    "success": true,
+    "spl": 0.593753889482351,
+    "stop": "target",
+    "steps": 88
+  },
+  "X7HyMhZNoso/000095": {
+    "category": "cushion",
+    "success": true,
+    "spl": 0.5548227583232986,
+    "stop": "target",
+    "steps": 102
+  },
+  "X7HyMhZNoso/000119": {
+    "category": "shower",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000124": {
+    "category": "counter",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000133": {
+    "category": "cabinet",
+    "success": false,
+    "spl": 0.0,
+    "stop": "other",
+    "steps": 147
+  },
+  "X7HyMhZNoso/000148": {
+    "category": "toilet",
+    "success": true,
+    "spl": 0.663944133091587,
+    "stop": "target",
+    "steps": 44
+  },
+  "X7HyMhZNoso/000157": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000161": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000162": {
+    "category": "sink",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000175": {
+    "category": "plant",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  },
+  "X7HyMhZNoso/000180": {
+    "category": "table",
+    "success": true,
+    "spl": 0.45150285893048303,
+    "stop": "target",
+    "steps": 147
+  },
+  "Z6MFQCViBuw/000004": {
+    "category": "chest_of_drawers",
+    "success": false,
+    "spl": 0.0,
+    "stop": "budget",
+    "steps": 500
+  }
+}
