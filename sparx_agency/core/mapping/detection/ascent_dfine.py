@@ -5,7 +5,9 @@ from collections import Counter
 
 import numpy as np
 
+from sparx_agency.core.common.types.perception import Detection2D
 from sparx_agency.core.mapping.detection.ascent_releases import DFINE
+from sparx_agency.core.mapping.detection.ascent_vocabulary import OPEN_SCORE
 from sparx_agency.core.mapping.detection.dfine import DFineDetector, coco_label_for_prompt
 from sparx_agency.core.mapping.detection.pigeon_classes import COCO_CLASSES
 
@@ -15,6 +17,20 @@ _LABELS = {i: coco_label_for_prompt(label) for i, label in enumerate(COCO_CLASSE
 
 
 class AscentDFineDetector(DFineDetector):
+    support_label = None
+
+    def _support(self, labels, boxes, scores, width, height):
+        """Return raw candidates for corroboration, never standalone detections. O(queries)."""
+        if self.support_label is None:
+            return []
+        pick = (labels == COCO_CLASSES.index(self.support_label)) & (scores >= OPEN_SCORE)
+        found = []
+        for box, score in zip(boxes[pick].tolist(), scores[pick].tolist()):
+            xyxy = self._clamp_box(box, width, height)
+            if xyxy[0] < xyxy[2] and xyxy[1] < xyxy[3]:
+                found.append(Detection2D(self.support_label, float(score), xyxy, width, height))
+        return found
+
     def _ensure_model(self):
         if self._model is None:
             path = DFINE.verify_checkpoint(self.cfg.model_path)
@@ -44,6 +60,7 @@ class AscentDFineDetector(DFineDetector):
         with torch.inference_mode():
             labels, boxes, scores = self._processor(model(pixels), torch.tensor([[w, h]], device=self.cfg.device))
         keep = scores >= self.cfg.conf_thresh
+        self.support = self._support(labels, boxes, scores, w, h)
         self.below_gate = dict(Counter(_LABELS.get(int(i), "unmapped") for i in labels[~keep].tolist()))
         raw = {"labels": labels[keep], "boxes": boxes[keep], "scores": scores[keep]}
         return self._decode_detections(raw, _LABELS, w, h)

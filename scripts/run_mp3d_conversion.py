@@ -11,7 +11,7 @@ import subprocess
 import time
 
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import vlm_sequence_runtime as rt
-from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import read, require, save
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import digest as checksum, read, require, save
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import source_fingerprint
 
 
@@ -111,6 +111,7 @@ def main():
     parser.add_argument('revision')
     parser.add_argument('--sam', choices=('native', 'ultralytics'), default='native')
     parser.add_argument('--block', choices=('baseline', 'cognav_cc'), default='cognav_cc')
+    parser.add_argument('--agreement', choices=('off', 'sink', 'seating', 'both'), default='off')
     parser.add_argument('--split', choices=('train', 'val'), required=True)
     parser.add_argument('--jobs', type=int, choices=range(1, 7), default=4)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -125,8 +126,14 @@ def main():
     root.mkdir(parents=True, exist_ok=False)
     src, rev = snapshot(root, args.revision)
     env = environment(src, args.split, args.sam)
+    if args.agreement != 'off':
+        vocabulary = src / 'sparx_agency/core/mapping/detection/ascent_vocabulary.py'
+        require('MP3D_ASCENT_AGREEMENT' in vocabulary.read_text(), 'Unsupported agreement experiment')
+    env['MP3D_ASCENT_AGREEMENT'] = args.agreement
     receipt = dict(revision=rev, source=source_fingerprint(src / 'sparx_agency'), split=args.split,
                    sam=args.sam, block=args.block, manifest=rt.manifest_sha256(MODEL), model=MODEL,
+                   agreement=args.agreement, selection=checksum(ids) if ids is not None else 'full',
+                   driver_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip(),
                    launcher=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), seed=17)
     rt.require_idle_ports((VLM, DETECTOR, MASK))
     busy = subprocess.check_output(['nvidia-smi', '-i', '0', '--query-compute-apps=pid', '--format=csv,noheader'])

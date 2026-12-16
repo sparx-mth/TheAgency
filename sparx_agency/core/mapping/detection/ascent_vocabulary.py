@@ -3,6 +3,7 @@
 Keys are dataset categories, values are inference names, not extra labels for
 the existing policy presets. Only the table row has mixed COCO/open aliases.
 """
+import os
 
 GOALS = {
     "chair": "chair", "table": "table|dining table|coffee table|side table|desk",
@@ -19,6 +20,17 @@ COCO = ("chair", "dining table", "couch", "bed", "potted plant", "sink", "toilet
 COCO_SCORE = 0.80
 OPEN_SCORE = 0.40
 STAIR_SCORE = 0.60
+AGREEMENT_LABELS = {'sink': 'sink', 'seating': 'bench'}
+BENCH_QUERY = ('bench', 'pew', 'church pew', 'built in bench')
+AGREEMENT_IOU = .5
+
+
+def agreement_mode():
+    """Explicit opt-in shared by service and worker; no change to the main caption. O(1)."""
+    mode = os.environ.get('MP3D_ASCENT_AGREEMENT', 'off')
+    if mode not in ('off', 'both', *AGREEMENT_LABELS):
+        raise ValueError('MP3D_ASCENT_AGREEMENT must be off, sink, seating or both')
+    return mode
 
 
 def target_floor(category):

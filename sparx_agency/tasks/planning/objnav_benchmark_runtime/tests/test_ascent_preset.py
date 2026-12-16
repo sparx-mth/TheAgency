@@ -6,7 +6,7 @@ import pytest
 from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
-from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION
+from sparx_agency.core.mapping.detection.ascent_vocabulary import AGREEMENT_IOU, BENCH_QUERY, CAPTION
 from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
 from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
@@ -164,6 +164,20 @@ def test_caption_and_filenames_do_not_prove_checkpoint_parity(services, monkeypa
     monkeypatch.setattr(Masks, "digest", "other checkpoint")
     with pytest.raises(RuntimeError, match="MobileSAM"):
         build("ascent")
+
+
+def test_mismatched_agreement_service_cannot_be_silently_reused(monkeypatch):
+    """Pin optional secondary inference as part of method identity. O(1)."""
+    identity = {'detector': Detector('local', ()).health(), 'segmenter': Masks('local').health()}
+    monkeypatch.setenv('MP3D_ASCENT_AGREEMENT', 'both')
+    with pytest.raises(RuntimeError, match='agreement'):
+        check_ascent_services(identity, .4)
+    prep = identity['detector']['metadata']['preprocessing']
+    prep.update(agreement='both', agreement_iou=AGREEMENT_IOU, bench_query=list(BENCH_QUERY))
+    assert check_ascent_services(identity, .4) == .4
+    monkeypatch.delenv('MP3D_ASCENT_AGREEMENT')
+    with pytest.raises(RuntimeError, match='agreement'):
+        check_ascent_services(identity, .4)
 
 
 def test_old_native_detector_is_not_the_treatment():

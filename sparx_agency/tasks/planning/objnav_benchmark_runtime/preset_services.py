@@ -3,7 +3,8 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION, COCO_SCORE, OPEN_SCORE
+from sparx_agency.core.mapping.detection.ascent_vocabulary import (
+    AGREEMENT_IOU, BENCH_QUERY, CAPTION, COCO_SCORE, OPEN_SCORE, agreement_mode)
 
 
 def detector_emission_floor(metadata):
@@ -101,6 +102,10 @@ def check_ascent_services(identities, mask_floor):
         raise RuntimeError("ascent requires the Swin-T OGC phrase decoder")
     if prep.get("picture_retry") != PICTURE_RETRY:
         raise RuntimeError("ascent requires the scoped picture retry service; do not reuse an old running detector")
+    mode = agreement_mode()
+    if prep.get('agreement', 'off') != mode or (mode != 'off' and (
+            prep.get('agreement_iou') != AGREEMENT_IOU or prep.get('bench_query') != list(BENCH_QUERY))):
+        raise RuntimeError('ascent agreement mode differs from the requested detector contract')
     for name, release in RELEASES.items():
         identity = components.get(name, {})
         if (identity.get("checkpoint_files") != {release.filename: release.sha256}
@@ -122,7 +127,9 @@ def configure_ascent(policy, info):
     from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
 
     policy.perception_type = AscentPerception  # selected before episode reset, never inside exploration
+    policy.ascent_agreement = agreement_mode()
     info["ascent_perception"] = {"source": "Zeying-Gong/ascent@8f7bbf906c84", "caption": CAPTION + " stair .",
+                                "agreement": policy.ascent_agreement,
                                 "episode_scope": "post-inference output filter", "mixed_fallback_caption": CAPTION,
                                 "closed_threshold": COCO_SCORE, "open_threshold": OPEN_SCORE, "picture_retry": PICTURE_RETRY}
     if policy.settings.target_closing.method == "ascent":

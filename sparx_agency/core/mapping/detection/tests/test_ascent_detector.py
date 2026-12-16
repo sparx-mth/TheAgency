@@ -98,6 +98,60 @@ def test_picture_sources_track_surviving_boxes_not_frame_alias_count():
     assert detector.diagnostics()['goal_filter']['picture']['sources'] == ['open', 'photograph_alias']
 
 
+@pytest.mark.parametrize('category,closed_name,open_name', [('sink', 'sink', 'sink'),
+                                                          ('seating', 'bench', 'church pew')])
+def test_optional_same_box_agreement_only_on_miss(monkeypatch, category, closed_name, open_name):
+    """A weak prediction is not promoted by another object's evidence. O(proposals)."""
+    monkeypatch.setenv('MP3D_ASCENT_AGREEMENT', category)
+    detector, closed, opened = pair(closed=0.)
+    prompts = target_stair_prompts(mp3d_label_mapper().target_labels(category))
+    detector.set_prompts(prompts)
+    box = (1, 1, 4, 4)
+    weak = Detection2D(closed_name, .6, box, 10, 10)
+    closed.support = [weak, Detection2D(closed_name, .5, box, 10, 10)]
+    stair = Detection2D('stair', .8, (6, 6, 9, 9), 10, 10)
+    partner = Detection2D(open_name, .4, box, 10, 10)
+
+    def detect(rgb):
+        opened.calls.append(opened.names)
+        if 'stair' in opened.names:
+            return [stair, partner] if category == 'sink' else [stair]
+        return [partner]
+
+    opened.detect = detect
+    found = detector.detect(RGB)
+    assert [(d.label, d.score) for d in found] == [(category, .6), ('stairs', .8)]
+    assert len(opened.calls) == (2 if category == 'seating' else 1)
+    assert opened.names == (*LABELS, 'stair')
+    gate = detector.diagnostics()['goal_filter'][category]
+    assert gate['sources'] == ['agreement'] and gate['agreement']['open_score'] == .4
+    partner = Detection2D(open_name, .93, (6, 6, 9, 9), 10, 10)
+    assert detector.detect(RGB) == [stair.__class__('stairs', .8, stair.bbox_xyxy, 10, 10)]
+    partner = Detection2D(open_name, .6, box, 10, 10)
+    closed.detect = lambda rgb: [Detection2D('chair', .9, box, 10, 10)]
+    assert [d.label for d in detector.detect(RGB)] == ['stairs']
+    closed.support = []
+    opened.calls.clear()
+    closed.detect = lambda rgb: []
+    assert [d.label for d in detector.detect(RGB)] == ['stairs'] and len(opened.calls) == 1
+
+
+def test_agreement_is_not_a_global_threshold_or_reroute(monkeypatch):
+    """Leave ordinary high-confidence COCO boxes and non-study categories untouched. O(1)."""
+    monkeypatch.setenv('MP3D_ASCENT_AGREEMENT', 'both')
+    detector, closed, opened = pair()
+    closed.support = [Detection2D('sink', .79, (2, 2, 8, 8), 10, 10)]
+    detector.set_prompts(('sink', 'stairs'))
+    assert [d.score for d in detector.detect(RGB)] == [.8]
+    assert detector.diagnostics()['goal_filter']['sink']['sources'] == ['closed']
+    detector.set_prompts(('potted plant', 'stairs'))
+    closed.score = .79
+    assert not detector.detect(RGB) and len(opened.calls) == 2
+    monkeypatch.setenv('MP3D_ASCENT_AGREEMENT', 'typo')
+    with pytest.raises(ValueError, match='AGREEMENT'):
+        pair()
+
+
 def test_photograph_is_a_picture_not_a_substring_rule():
     phrases = ["photograph.", "framed photograph", "framed", "shower photograph", "photograph. seating", "seat", "chair stool"]
     log, cues = {}, []

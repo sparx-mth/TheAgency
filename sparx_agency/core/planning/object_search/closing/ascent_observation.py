@@ -6,7 +6,9 @@ import math
 
 import numpy as np
 
-from sparx_agency.core.common.math.bbox import clip_xyxy
+from sparx_agency.core.common.math.bbox import clip_xyxy, iou
+from sparx_agency.core.mapping.detection.ascent_vocabulary import (
+    AGREEMENT_IOU, AGREEMENT_LABELS, BENCH_QUERY, OPEN_SCORE)
 from sparx_agency.core.mapping.objects.pointcloud_fusion.clustering import largest_dbscan_cluster
 from sparx_agency.core.mapping.objects.pointcloud_fusion.extraction import erode
 from sparx_agency.core.mapping.objects.pointcloud_fusion.voxels import random_subset
@@ -101,6 +103,23 @@ def add_mask(cloud, obs, mask, rng):
     return cluster is not None and cloud.add(*cluster)
 
 
+def _accepted(closing, detection, gate, record):
+    """A secondary route requires explicit agreement on this very detection. O(1)."""
+    if record['branch'] != 'agreement':
+        return detection.conf >= closing.threshold
+    p = closing.policy
+    category = p.target.category
+    pair = gate.get('agreement') or {}
+    names = BENCH_QUERY if category == 'seating' else ('sink',)
+    partner = pair.get('open_bbox')
+    return (category in AGREEMENT_LABELS and getattr(p, 'ascent_agreement', 'off') in ('both', category)
+            and pair.get('closed_label') == AGREEMENT_LABELS[category] and pair.get('open_label') in names
+            and OPEN_SCORE <= pair.get('open_score', 0.) <= 1. and detection.conf >= OPEN_SCORE
+            and math.isclose(pair.get('closed_score', -1.), detection.conf, abs_tol=1e-6)
+            and tuple(pair.get('bbox', ())) == record['bbox'] and partner is not None and len(partner) == 4
+            and iou(record['bbox'], partner) >= AGREEMENT_IOU)
+
+
 def observe_boxes(closing, obs, origin):
     """The strongest unplaceable target box, if any. An unanswered service is not negative evidence."""
     p, bank, trace = closing.policy, closing.bank, closing.trace
@@ -110,12 +129,17 @@ def observe_boxes(closing, obs, origin):
         closing.counts["blind_frames"] += 1
         return None
     missing, unplaced, admitted = False, [], {}
+    gate = cycle.detector_evidence.get('goal_filter', {}).get(p.target.category, {})
+    sources = iter(gate.get('sources', ()))
     for d in cycle.detections:
         record = {"bbox": tuple(map(float, d.xyxy)), "label": d.cls, "score": float(d.conf)}
         trace["boxes"].append(record)
         if not p.target.accepts(d.cls):
             record["drop"] = "label"
-        elif d.conf < closing.threshold:
+            closing.counts['label'] += 1
+            continue
+        record['branch'] = next(sources, 'unspecified')
+        if not _accepted(closing, d, gate, record):
             record["drop"] = "threshold"
         else:
             mask = owned_mask((cycle.masks or {}).get(d), d.xyxy, obs.depth_m.shape, record)

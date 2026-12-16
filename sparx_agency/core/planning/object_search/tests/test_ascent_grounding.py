@@ -100,6 +100,25 @@ def test_interpolation_is_not_a_range_measurement():
     assert len(cloud) == 35 * 35 and np.allclose(cloud[:, 0], 2.0)
 
 
+def test_low_sink_score_needs_the_same_partner_and_explicit_opt_in():
+    """Neither box order nor another goal's score can authorize a weak sink. O(frames)."""
+    p, ep, det, _ = build(category='sink', confidence=.6)
+    box = (280, 200, 360, 280)
+    pair = dict(closed_label='sink', closed_score=.6, bbox=box, open_label='sink', open_score=.5,
+                open_bbox=box, iou=1.)
+    det.last_diagnostics = {'goal_filter': {'sink': {'sources': ['agreement'], 'agreement': pair}}}
+    p.plan(at(ep, 1))
+    assert not p.closing.active
+    p.ascent_agreement = 'sink'
+    pair['open_bbox'] = (0, 0, 150, 80)
+    p.plan(at(ep, 2))
+    assert not p.closing.active
+    pair['open_bbox'] = box
+    p.plan(at(ep, 3))
+    assert p.closing.active and p.closing.track.confidence == .6
+    assert p.closing.trace['range_source']['branch'] == 'agreement'
+
+
 def test_pruned_steering_point_cannot_survive_hysteresis():
     """A provisional source may disappear before a nearby trusted one is picked. O(groups)."""
     cloud = AscentCloud()
@@ -139,4 +158,5 @@ def test_no_side_view_uses_only_reachable_observed_progress_after_verification(m
     assert c.walk.target.standing_floor(obs, world).contains(c.view.goal)
     assert c.min_view_step == obs.step + 1 and not c.locked and not c.track.verified
     assert not p.route_memory.kind.startswith('frontier')
+
 

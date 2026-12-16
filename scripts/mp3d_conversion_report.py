@@ -82,6 +82,8 @@ def signature(cfg, scene, receipt):
             if receipt:
                 require(lifecycle.get('partition', 'baseline') == receipt['block'], 'Partition drift')
     if receipt:
+        require(detector['preprocessing'].get('agreement', 'off') == receipt.get('agreement', 'off')
+                == method['ascent_perception'].get('agreement', 'off'), 'Acquisition mode drift')
         require(cfg['source_sha256'] == receipt['source'] and cfg['split'] == receipt['split']
                 and method['llm_identity']['digest'] == receipt['served_digest']
                 and ('mobile_sam_revision' in mask) == (receipt['sam'] == 'native'), 'Worker drift')
@@ -153,7 +155,14 @@ def records(root, ids=None, data=None):
     require(rows and (ids is None or rows.keys() == set(ids)), 'Missing requested starts')
     if receipt:
         expected = root.parent / 'ids.json'
-        require(seen == set(read(expected)) if expected.exists() else len(seen) == 2195, 'Incomplete trial')
+        if expected.exists():
+            selection = read(expected)
+            require(len(selection) == len(seen) and seen == set(selection), 'Incomplete trial')
+            if 'selection' in receipt:
+                require(digest(selection) == receipt['selection'], 'Changed selection')
+        else:
+            require(receipt.get('selection') == 'full' and receipt['split'] == 'val'
+                    and len(seen) == 2195 and len({key.split('/')[0] for key in seen}) == 11, 'Incomplete validation')
     return rows
 
 

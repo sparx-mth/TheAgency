@@ -11,7 +11,8 @@ from sparx_agency.core.mapping.detection.ascent_dfine import AscentDFineDetector
 from sparx_agency.core.mapping.detection.ascent_grounding import AscentGroundingDetector
 from sparx_agency.core.mapping.detection.ascent_releases import DFINE, GROUNDING_DINO, NATIVE_DIR
 from sparx_agency.core.mapping.detection.ascent_vocabulary import (
-    CAPTION, COCO, COCO_SCORE, GOALS, LABELS, OPEN_SCORE, STAIR_SCORE)
+    AGREEMENT_IOU, AGREEMENT_LABELS, BENCH_QUERY, CAPTION, COCO, COCO_SCORE, GOALS, LABELS, OPEN_SCORE,
+    STAIR_SCORE, agreement_mode)
 from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig, ClosedOpenDetector
 from sparx_agency.core.mapping.detection.dfine import DFineConfig, coco_label_for_prompt
 from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConfig
@@ -49,6 +50,7 @@ class AscentDetector(ClosedOpenDetector):
         if open_detector is None:
             open_detector = AscentGroundingDetector(config.open_vocab_config)
         super().__init__(config, closed_detector=closed_detector, open_detector=open_detector)
+        self.agreement = agreement_mode()
         self._closed_prompts = list(COCO)
         self._open_prompts = list(LABELS) + ["stair"]
         self.closed_detector.set_prompts(self._closed_prompts)
@@ -64,6 +66,10 @@ class AscentDetector(ClosedOpenDetector):
             allowed = [n for n in (*aliases, category.replace("_", " ")) if n in self._prompts]
             if allowed:
                 self._scope[category] = aliases, allowed
+        goal = next(iter(self._scope)) if len(self._scope) == 1 else None
+        self._corroborate = goal if goal in AGREEMENT_LABELS and self.agreement in ('both', goal) else None
+        if isinstance(self.closed_detector, AscentDFineDetector):
+            self.closed_detector.support_label = AGREEMENT_LABELS.get(self._corroborate)
 
     def detect(self, rgb):
         if not self._prompts:
@@ -97,6 +103,9 @@ class AscentDetector(ClosedOpenDetector):
                     sources = ['picture_retry'] * len(selected)
                 if has_closed:
                     gate["mixed_decode"] = getattr(self.open_detector, "decode_log", {})
+            if not selected and self._corroborate == category:
+                selected = self._agreement(rgb, category, closed, opened, gate)
+                sources = ['agreement'] * len(selected)
             gate.update(accepted=len(selected), sources=sources)
             returned.extend(replace(d, label=d.label if d.label in allowed else allowed[0]) for d in selected)
         stair = next((p for p in ("stairs", "staircase") if p in self._prompts), None)
@@ -108,6 +117,30 @@ class AscentDetector(ClosedOpenDetector):
                                   "goal_filter": filters, "picture_retry": retry_log,
                                   "mixed_retry": retried, "returned": len(returned)}
         return returned
+
+    def _agreement(self, rgb, category, closed, opened, gate):
+        """Require a same-region partner, not a second vote somewhere in the room. O(closed × open)."""
+        label = AGREEMENT_LABELS[category]
+        support = [d for d in getattr(self.closed_detector, 'support', ())
+                   if d.label == label and d.score >= OPEN_SCORE]
+        conflicts = [d for d in closed if d.label != label and d.score >= COCO_SCORE]
+        support = [d for d in support if not any(iou(d.bbox_xyxy, x.bbox_xyxy) >= AGREEMENT_IOU for x in conflicts)]
+        if not support:
+            return []
+        query = BENCH_QUERY if category == 'seating' else ('sink',)
+        candidates = self._open_query(rgb, query) if category == 'seating' else opened
+        gate['agreement_query'] = 'bench' if category == 'seating' else 'main'
+        for d in sorted(support, key=lambda x: -x.score):
+            for partner in candidates:
+                if partner.label not in query or partner.score < OPEN_SCORE:
+                    continue
+                overlap = iou(d.bbox_xyxy, partner.bbox_xyxy)
+                if overlap >= AGREEMENT_IOU:
+                    gate['agreement'] = dict(closed_label=label, closed_score=d.score, bbox=d.bbox_xyxy,
+                                             open_label=partner.label, open_score=partner.score,
+                                             open_bbox=partner.bbox_xyxy, iou=overlap)
+                    return [d]
+        return []
 
     def _picture_retry(self, rgb, closed, opened, hints, log):
         candidates = self._open_query(rgb, ("picture",))
@@ -130,4 +163,5 @@ class AscentDetector(ClosedOpenDetector):
     def preprocessing(self):
         return dict(super().preprocessing(), routing="ASCENT MP3D: filter by episode goal after inference",
                     caption=CAPTION + " stair .", mixed_fallback_caption=CAPTION,
+                    agreement=self.agreement, agreement_iou=AGREEMENT_IOU, bench_query=list(BENCH_QUERY),
                     goal_names=dict(GOALS), stair_threshold=STAIR_SCORE, picture_retry=PICTURE_RETRY)

@@ -104,7 +104,8 @@ class AscentTracks:
         if t.seen == obs.step:
             record.update(track_id=t.id, drop="duplicate_view")
             return
-        source = {"step": int(obs.step), "bbox": box, "track_id": t.id, "label": detection.cls}
+        source = {"step": int(obs.step), "bbox": box, "track_id": t.id, "label": detection.cls,
+                  "branch": record.get('branch', 'unspecified'), "score": float(detection.conf)}
         if not t.cloud.add(points, provisional, origin, source=source):
             record.update(drop="cloud_" + t.cloud.last_admission)
             if t.cloud.last_admission != 'refinement_range' or not (t.cloud.trusted or t.cloud.provisional):
