@@ -24,7 +24,10 @@ def load_runs(campaign_dir: str) -> List[dict]:
         summary_path, trial_path = os.path.join(run_dir, "summary.json"), os.path.join(run_dir, "trial.txt")
         if not (os.path.exists(summary_path) and os.path.exists(trial_path)):
             continue   # a run killed before it summarized
-        summary = json.load(open(summary_path))
+        try:
+            summary = json.load(open(summary_path))
+        except ValueError:
+            continue   # killed while writing it: the file is empty or cut short
         pair, repeat = open(trial_path).read().split()
         known, travel = summary["fleet_known_m2"], summary["fleet_travel_m"]
         reach = summary.get("time_to_union_s", {})

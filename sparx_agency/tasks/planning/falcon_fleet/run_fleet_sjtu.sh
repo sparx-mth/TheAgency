@@ -69,6 +69,9 @@ if [[ -f /opt/ros/humble/setup.bash ]]; then
   NODES_IN_CONTAINER=0
   set +u; source /opt/ros/humble/setup.bash; set -u
   ros_run() { "$@"; }
+  # Not `ros_run ... &`: that backgrounds a subshell, $! is the subshell, and a background
+  # subshell ignores SIGINT, so every node outlived its run (campaign 3: load 398, sim time halving).
+  ros_start() { "$@" & }
 else
   NODES_IN_CONTAINER=1
   echo "[fleet] no ROS 2 Humble on this host; ROS nodes run in ${NODES_CONTAINER} (${SJTU_IMAGE})"
@@ -84,6 +87,7 @@ else
     docker exec -w "${REPO_ROOT}" "${NODES_CONTAINER}" bash -c \
       'source /opt/ros/humble/setup.bash && exec "$@"' ros_run "$@"
   }
+  ros_start() { ros_run "$@" & }   # signals do not cross docker exec; cleanup pkills inside instead
 fi
 
 PIDS=()
@@ -94,7 +98,9 @@ cleanup() {
     docker exec "${NODES_CONTAINER}" pkill -INT -f sparx_agency.tasks.planning.falcon_fleet 2>/dev/null || true
   fi
   for pid in "${PIDS[@]}"; do kill -INT "${pid}" 2>/dev/null || true; done
-  sleep 2
+  sleep 5
+  # Nodes get SIGINT first so they save their maps; anything still alive would haunt the next run.
+  for pid in "${PIDS[@]}"; do kill -TERM "${pid}" 2>/dev/null || true; done
   docker stop "${CONTAINER}" >/dev/null 2>&1 || true
   [[ "${NODES_IN_CONTAINER}" -eq 1 ]] && docker stop "${NODES_CONTAINER}" >/dev/null 2>&1 || true
   "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.metrics "${RUN_DIR}" | tee "${RUN_DIR}/summary.json"
@@ -117,19 +123,19 @@ done
 [[ "${missing}" -eq 0 ]] || { echo "[fleet] drones never appeared; see ${RUN_DIR}/sim.log" >&2; exit 1; }
 
 NODE_ARGS=(-p "config:=${CONFIG}" -p "run_dir:=${RUN_DIR}" -p use_sim_time:=true)
-ros_run "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_radio_node --ros-args \
-  -r __node:=fleet_radio "${NODE_ARGS[@]}" > "${RUN_DIR}/radio.log" 2>&1 &
+ros_start "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_radio_node --ros-args \
+  -r __node:=fleet_radio "${NODE_ARGS[@]}" > "${RUN_DIR}/radio.log" 2>&1
 PIDS+=($!)
 for d in "${DRONES[@]}"; do
-  ros_run "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.falcon_fleet_node --ros-args \
+  ros_start "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.falcon_fleet_node --ros-args \
     -r "__node:=falcon_fleet_${d}" -p "drone_id:=${d}" -p "sharing:=${SHARING_PARAM}" "${NODE_ARGS[@]}" \
-    > "${RUN_DIR}/${d}.log" 2>&1 &
+    > "${RUN_DIR}/${d}.log" 2>&1
   PIDS+=($!)
 done
 
 if [[ "${RECORD}" -eq 1 ]]; then
-  ros_run "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_recorder_node --ros-args \
-    -r __node:=fleet_recorder -p "title:=sharing ${SHARING}" "${NODE_ARGS[@]}" > "${RUN_DIR}/recorder.log" 2>&1 &
+  ros_start "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.fleet_recorder_node --ros-args \
+    -r __node:=fleet_recorder -p "title:=sharing ${SHARING}" "${NODE_ARGS[@]}" > "${RUN_DIR}/recorder.log" 2>&1
   PIDS+=($!)
   echo "[fleet] recording ${RUN_DIR}/fleet.mp4 and views.mp4"
 fi
