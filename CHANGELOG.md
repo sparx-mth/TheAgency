@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Changed (2026-12-16, IAI presentation edition)
+- Applied the IAI content template, moved Voice to slide 6 and updated [the presentation](docs/presentation/README.md) with the full MP3D detector result (37.31% SR, 14.61% SPL). The earlier edition remains at `18357457`.
+
 ### Added (2026-12-16, indoor navigation presentation)
 - [SPARX Agency slides](docs/presentation/README.md) combine five core slides and an optional system map with three short clips, speaker notes and sourced results. The editable PowerPoint, PDF and offline slide picker separate recorded navigation from the illustrative doorway comparison. [Entry 064](docs/progress/entries/064-navigation-brief.md).
 

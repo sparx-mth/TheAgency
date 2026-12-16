@@ -1,12 +1,22 @@
-# SPARX Agency · indoor navigation
+# SPARX Agency · indoor navigation · IAI edition
+
+**Slide order:** 1 System map → 2 Perception → 3 ZSON → 4 Doorway → 5 Results → 6 Voice.
+
+**Slide 5:** MP3D v1 validation, **37.31% SR** (819/2,195) and **14.61% SPL**. This is the [measured ASCENT + CogNav control](../progress/entries/063-mp3d-ascent-conversion.md), with pruning off, not a projected gain. See `runs/mp3d_conversion_063/off-audit.json` → `measured`. The chart shows both metrics on a 0–100% scale. The four-model ranges are separate ideal-perception results.
+
+The white 16:9 content layout uses the supplied IAI ENG logo and footer, centered blue titles and gray supporting text. Arial Narrow and Arial substitute for the unavailable Almoni Tzar and Almoni fonts. The previous edition remains at commit `18357457`.
 
 [Editable PowerPoint](SPARX-Agency.pptx) · [Static PDF](SPARX-Agency.pdf) · [Offline slide player](SPARX-Agency.html)
 
-Open the HTML file in a browser and press **S** to pick slides. Choose **Five core slides** to omit the system map, **Three-slide demo** for Voice, Doorway and Results, or tick any combination. Use **← / →** to navigate, **Space** to play or pause a clip, **F** for full screen and **N** for notes. The notes appear on the same display.
+Open the HTML file and press **S** to choose all six, **Five core slides** (2–6), **Three-slide demo** (4–6), or any subset. **← / →** navigate, **Space** plays or pauses, **F** toggles full screen and **N** shows notes on the same display. The counter shows your selection position; the footer identifies the original slide.
 
 In PowerPoint, reorder or hide slides as needed and click a video in Slide Show view. The three clips are silent and embedded. The PDF uses stills. The notes under each slide include talking points and sources.
 
-## What each example shows
+## Presenter cues
+
+Start with the two planning approaches. Play the chair clip (2), table search (3) and illustrated doorway (4). Report the detector result (5), then close with the Hebrew request and the two VLA heads (6).
+
+## Source index · earlier 500-start studies are historical only
 
 - **Voice.** [Offline speech and translation](../../sparx_agency/core/audio/README.md) and the [SJTU hospital replay](../../sparx_agency/tasks/planning/sjtu_internvla_n1/README.md#record-the-laptop-demo). Hebrew is an example phrasing of the recorded English instruction. The cutaway illustrates the request, not the flown track. The replay demonstrated motion, not confirmed room entry.
 - **System map.** [Planners](../../sparx_agency/core/planning/planners/README.md), [smoothers](../../sparx_agency/core/planning/smoothers/README.md), [learned policies](../../sparx_agency/tasks/planning/vlas/README.md) and [platforms](../../sparx_agency/robots/README.md) are choices. In particular, BIT* is a 3D planner, not a stage of the ObjectNav benchmark.
