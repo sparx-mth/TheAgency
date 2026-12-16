@@ -4,7 +4,7 @@ High-level direction only — no implementation detail here. Each line becomes a
 entry under `entries/` when work actually starts on it.
 
 ## Now
-- [ ] Beat CSV ASCENT on both paired SR and SPL → [entry 066](entries/066-ascent150-loop.md)
+- [x] Beat CSV ASCENT on both paired SR and SPL → [entry 066](entries/066-ascent150-loop.md)
 - [ ] Attribute MP3D ASCENT recoveries and regressions on 150 fixed starts → [entry 064](entries/064-mp3d-target150.md)
 - [ ] Improve MP3D ASCENT ObjectNav success **and** SPL under the official protocol → [entry 063](entries/063-mp3d-ascent-conversion.md)
 - [ ] MP3D household ObjectNav: recover visible boxes and close on the verified instance; measure paired gains **and losses** → [entry 058](entries/058-mp3d-ascent-instance-closing.md)

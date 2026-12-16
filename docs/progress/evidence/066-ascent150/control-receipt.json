@@ -1,0 +1,16 @@
+{
+  "agreement": "off",
+  "block": "cognav_cc",
+  "driver_revision": "23894123abee914c7d31bedc0081d0eb65323cd6",
+  "jobs": 5,
+  "launcher": "5c14ee78bd6c08e4ae3e11216d9992efa785b5539ddfcb69eb878bdf7ff442cc",
+  "manifest": "367f8577c5bed4ca5fd016207ce7b069010734f599fd717d8833444373a9a318",
+  "model": "qwen3-vl:8b-instruct",
+  "revision": "23894123abee914c7d31bedc0081d0eb65323cd6",
+  "sam": "native",
+  "seed": 17,
+  "selection": "100a93e7b5ec96eaf518416111c8dc3cf86cde37ee454e7ccca062458f692562",
+  "served_digest": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+  "source": "42ef8dc9116260a0650715b2e323aee41b0ae3caee9a4c19d4c6f3794cbdf968",
+  "split": "val"
+}

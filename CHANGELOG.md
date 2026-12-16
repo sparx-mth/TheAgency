@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Added (2026-12-16, MP3D CSV150)
+- Added optional focused detector retries and paired CSV scoring; with sink agreement, SR reached 48% and SPL 0.17138 on the [development panel](docs/progress/entries/066-ascent150-loop.md).
+
 ### Fixed (2026-12-16, MP3D ASCENT ObjectNav)
 - ASCENT spends its final legal action on a distinct budget STOP, not an extra action or a verified target claim.
 - Switching targets revokes STOP permission without erasing negative votes. Repeated bearing-only looks and pursuit now yield to exploration across switches.
