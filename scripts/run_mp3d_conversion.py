@@ -11,7 +11,10 @@ import subprocess
 import time
 
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import vlm_sequence_runtime as rt
-from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import digest as checksum, read, require, save
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import digest as checksum
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import read, require, save
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.dataset import MP3DDataset
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import protocol_for
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.provenance import source_fingerprint
 
 
@@ -27,6 +30,7 @@ def selection(args):
     """Reject ambiguous identities and unbounded development runs. O(episodes)."""
     if args.full:
         require(args.split == 'val', 'Full execution is validation only')
+        require(args.note.strip(), 'Full validation needs a development disclosure via --note')
         return None
     ids = read(args.ids) if args.ids else args.episodes
     require(isinstance(ids, list) and ids and all(isinstance(i, str) and re.fullmatch(
@@ -113,6 +117,7 @@ def main():
     parser.add_argument('--block', choices=('baseline', 'cognav_cc'), default='cognav_cc')
     parser.add_argument('--agreement', choices=('off', 'sink', 'seating', 'both'), default='off')
     parser.add_argument('--split', choices=('train', 'val'), required=True)
+    parser.add_argument('--note', default='', help='Development and selection disclosure (required for full validation)')
     parser.add_argument('--jobs', type=int, choices=range(1, 7), default=4)
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument('--episodes', nargs='+')
@@ -133,8 +138,16 @@ def main():
     receipt = dict(revision=rev, source=source_fingerprint(src / 'sparx_agency'), split=args.split,
                    sam=args.sam, block=args.block, manifest=rt.manifest_sha256(MODEL), model=MODEL,
                    agreement=args.agreement, selection=checksum(ids) if ids is not None else 'full',
+                   development_note=args.note, held_out_claim=False,
                    driver_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip(),
                    launcher=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), seed=17)
+    if args.full:
+        data = Path.home() / 'datasets'
+        ds = MP3DDataset(data / 'objectnav/mp3d/v1/val', data / 'scene_datasets', protocol_for('v1'))
+        targets = {i: ds.episodes[i].category for i in ds.episode_ids()}
+        require(len(targets) == 2195 and len(set(targets.values())) == 21, 'Incomplete official release')
+        receipt['targets_sha256'] = checksum(targets)
+        save(root / 'targets.json', targets)
     rt.require_idle_ports((VLM, DETECTOR, MASK))
     busy = subprocess.check_output(['nvidia-smi', '-i', '0', '--query-compute-apps=pid', '--format=csv,noheader'])
     require(not busy.strip(), 'GPU already has a compute workload')
@@ -151,4 +164,3 @@ def main():
 
 if __name__ == '__main__':
     main()
-

@@ -19,7 +19,7 @@ from sparx_agency.core.common.math.bbox import iou
 from sparx_agency.core.mapping.detection.ascent import AscentDetector
 from sparx_agency.core.mapping.detection.ascent_grounding import AscentGroundingDetector
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
-from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION, GOALS, OPEN_SCORE
+from sparx_agency.core.mapping.detection.ascent_vocabulary import BENCH_QUERY, CAPTION, GOALS, OPEN_SCORE
 from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConfig
 from sparx_agency.core.planning.object_search.perception.target_prompts import target_stair_prompts
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
@@ -28,7 +28,7 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_repor
 
 SHORT = {
     'shower': ('shower', 'shower stall', 'shower enclosure', 'glass shower door'),
-    'seating': ('bench', 'pew', 'church pew', 'built in bench'),
+    'seating': BENCH_QUERY,
     'sink': ('sink', 'washbasin', 'bathroom sink', 'kitchen sink'),
     'chest_of_drawers': ('chest of drawers', 'dresser', 'nightstand'),
     'counter': ('countertop', 'kitchen counter', 'counter'),

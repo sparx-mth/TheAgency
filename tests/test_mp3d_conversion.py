@@ -78,6 +78,8 @@ def test_replay_not_last_endpoint_or_forgiven_boundary():
     poses = [dict(step=i, distance_to_goal_m=1., path_length_m=10.) for i in range(501)]
     poses[499].update(distance_to_goal_m=.099, path_length_m=8.)
     assert report.replay_gain(poses, 4.) == .5
+    poses[499]['distance_to_goal_m'] = 0.
+    assert report.replay_gain(poses, 4.) == .5
     poses[499]['distance_to_goal_m'] = .1
     poses[500]['distance_to_goal_m'] = .01
     assert report.replay_gain(poses, 4.) is None
@@ -104,6 +106,29 @@ def test_receipt_requires_final_stop_but_never_relabels_a_limit():
         report.stop_kind(row, c, True)
 
 
+def test_full_run_requires_disclosure_and_matching_release(monkeypatch, tmp_path):
+    """Refuse changed labels before reading scores or launching hardware. O(1)."""
+    args = SimpleNamespace(full=True, split='val', note='')
+    with pytest.raises(ValueError, match='disclosure'):
+        trial.selection(args)
+    args.note = 'Selected on development controls; historical validation inspected.'
+    assert trial.selection(args) is None
+    root = tmp_path / 'run'
+    worker = root / 'scene'
+    worker.mkdir(parents=True)
+    (worker / 'episodes.jsonl').touch()
+    frozen = {'scene/000000': 'chair'}
+    trial.save(tmp_path / 'targets.json', frozen)
+    trial.save(tmp_path / 'receipt.json', dict(selection='full', development_note=args.note,
+                                               targets_sha256=report.digest(frozen)))
+    trial.save(worker / 'run.json', dict(finished_utc='done', config={
+        'method': {'ascent_closing': {'stop_on_last_step': True}}}))
+    monkeypatch.setattr(report, 'signature', lambda *a: 'checked')
+    monkeypatch.setattr(report, 'released_targets', lambda cfg: {'scene/000000': 'sink'})
+    with pytest.raises(ValueError, match='selection changed'):
+        report.records(root)
+
+
 def test_ambiguous_views_and_duplicate_detections_are_not_hits():
     """Unjudged visibility is not a negative; duplicates cannot raise recall. O(boxes)."""
     box = [1, 2, 5, 6]
@@ -118,5 +143,3 @@ def test_ambiguous_views_and_duplicate_detections_are_not_hits():
     result = acquisition.summarize(rows)['shower']['test']
     assert result['matched_boxes'] == 1 and result['precision'] == .25 and result['view_recall'] == 1
     assert result['negative_claim'] == 1 and result['competing'] == 2
-
-

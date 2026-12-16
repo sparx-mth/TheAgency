@@ -187,4 +187,3 @@ def test_whole_frame_photograph_cannot_create_a_track_but_may_refine_one():
     p.plan(replace(obs, depth_m=obs.depth_m + 1.))
     assert len(p.closing.bank.tracks) == 1 and old.seen == 4
     assert p.closing.trace['boxes'][0]['drop'] == 'unlocalized_alias'
-
