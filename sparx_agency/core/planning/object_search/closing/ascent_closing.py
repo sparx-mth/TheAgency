@@ -83,6 +83,10 @@ class AscentClosing:
             self.trace.update(takeover="action_budget", stop="last_step_stop")
             self.counts["last_step_stops"] += 1
             return
+        if self.policy.mapping.atlas.in_transition:
+            self._release('floor transition')
+            self.record_skipped(obs, 'floor_transition')
+            return
         if self.floor != self.policy.mapping.floor_id:
             self._release("floor changed")
             self.floor = self.policy.mapping.floor_id
@@ -224,6 +228,9 @@ class AscentClosing:
         if self.phase == "LAST_STEP":
             return NavigationCommand.stop_here(dict(kind="last_step_stop", closing_method=self.method,
                                                     target_confirmed=False, reason="last permitted action"))
+        if self.policy.mapping.atlas.in_transition:
+            self._release('floor transition during map update')
+            return None
         if self.floor != self.policy.mapping.floor_id:
             self._release("floor changed during map update")
             return None

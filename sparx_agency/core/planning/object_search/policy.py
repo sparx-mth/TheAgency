@@ -685,7 +685,15 @@ class _ObservedSearchPolicy:
         if self.route_memory.reason == "new_goal_or_invalid_route":
             info["route_replaced"] = self.route_memory.replaced
         command = NavigationCommand.follow(self._route, final_yaw=final_yaw, info=info)
-        return self.kinematic.command(observation, world, planner, command)
+        command = self.kinematic.command(observation, world, planner, command)
+        if (not self.uses_room_loop and self._frontier_route(kind)
+                and self.kinematic.repeats_refused_step(observation, command)):
+            # A different frontier can have the same unwalkable first step. Give
+            # the next goal/rung a chance, without retiring its whole neighborhood.
+            self.route_memory.clear('refused_fallback_step')
+            self._route = self._goal = None
+            return None
+        return command
 
     @staticmethod
     def _frontier_route(kind):
@@ -857,15 +865,25 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         if self._action_owner == "spawn_recovery" and self.building.transition is not None:
             return self.building.filter_action(observation, action)  # measured tread support, not the frozen floor grid
         retreat = self.building and self.building.retreating and not self.closing.active
-        if action == DiscreteAction.MOVE_FORWARD and not retreat:
-            world, guard = self.last_world, self.floor_guard
-            pose, step = observation.pose, self.episode.action_spec.forward_step_m
-            start = world.world_to_grid(pose.x, pose.y)
-            end = world.world_to_grid(pose.x + step * math.cos(pose.yaw), pose.y + step * math.sin(pose.yaw))
-            if (guard.off_plane or self.mapping.atlas.in_transition or not world.in_bounds(*end) or
-                    (guard.mask is not None and not line_of_sight_clear(guard.mask, *start, *end))):
-                return DiscreteAction.TURN_LEFT
+        if (action == DiscreteAction.MOVE_FORWARD and not retreat
+                and not self._forward_allowed(observation.pose, self.last_world, observation.pose.yaw)):
+            return DiscreteAction.TURN_LEFT
         return action
+
+    def _forward_allowed(self, pose, world, heading):
+        """Use the same observed floor constraints for a proposed or actual step. O(step cells)."""
+        guard, step = self.floor_guard, self.episode.action_spec.forward_step_m
+        start = world.world_to_grid(pose.x, pose.y)
+        end = world.world_to_grid(pose.x + step * math.cos(heading), pose.y + step * math.sin(heading))
+        return (not guard.off_plane and not self.mapping.atlas.in_transition and world.in_bounds(*end)
+                and (guard.mask is None or line_of_sight_clear(guard.mask, *start, *end)))
+
+    def escape_heading_allowed(self, obs, world, heading):
+        """Avoid turning back toward a vetoed or physically refused escape. O(step cells + refusals)."""
+        lattice = self.kinematic.lattice
+        lattice.expire(obs.step)
+        return (self._forward_allowed(obs.pose, world, heading)
+                and not lattice.move_refused(obs.pose.x, obs.pose.y, heading))
 
     def configuration(self):
         config = super().configuration()

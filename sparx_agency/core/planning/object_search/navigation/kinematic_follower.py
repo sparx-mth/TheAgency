@@ -32,6 +32,7 @@ import math
 import numpy as np
 
 from sparx_agency.core.common.types import normalize_angle
+from sparx_agency.core.planning.objnav.action_converter.converter import DiscreteActionConverter
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost_grid, build_collision_mask
 from sparx_agency.core.planning.planners.lattice import DiscreteActionLatticePlanner, LatticePlannerParams
@@ -270,6 +271,23 @@ class KinematicFollower:
                 self.lattice.note_refused(float(pose.x), float(pose.y), float(pose.yaw), int(observation.step))
                 self.stats["refused"] += 1
             self.invalidate("vetoed_" + action.name)
+
+    def repeats_refused_step(self, observation, command):
+        """Check a fresh unplanned route against the lattice's own motion memory. O(refusals + waypoints)."""
+        if command.actions or command.info.get('kinematic', {}).get('status') != 'unplanned':
+            return False
+        pose = observation.pose
+        self.lattice.expire(observation.step)
+        if not self.lattice.move_refused(pose.x, pose.y, pose.yaw):
+            return False
+        # Replanning after a refusal resets the path; preview without changing the
+        # real converter's history, camera command, or executed-action ledger.
+        preview = DiscreteActionConverter(self.policy.episode.action_spec, self.policy.converter_params)
+        preview.record_emitted_action(pose, DiscreteAction.MOVE_FORWARD)
+        if preview.step(pose, command).action != DiscreteAction.MOVE_FORWARD:
+            return False
+        self.stats['refused_fallbacks'] = self.stats.get('refused_fallbacks', 0) + 1
+        return True
 
     def note_refused(self, observation):
         """The simulator refused the MOVE_FORWARD from this pose: no plan steps forward from here again."""

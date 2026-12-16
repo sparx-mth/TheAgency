@@ -576,6 +576,16 @@ class SpawnFloorGuard:
             return
         height = sum(self._level_heights) / len(self._level_heights)
         provisional = self.provisional
+        if (not provisional and self.policy.building.confinement_only and mapping.floor_id == self.spawn_floor
+                and mapping.floor_id not in self.half_levels and abs(height - self.spawn_z) > self.bound_m):
+            # A series of small steps can leave the accepted plane without ever
+            # tripping the atlas's single-departure threshold. Keep the last legal
+            # elevation as the return destination. Do not rebase or relax the guard.
+            self._level_heights = []
+            atlas.begin_transition(obs.pose)
+            self._record({'action': obs.step, 'event': 'remeasure_return', 'height_m': height,
+                          'plane_m': plane, 'spawn_m': self.spawn_z})
+            return
         if not atlas.remeasure(height):
             return
         mapping._anchor = height

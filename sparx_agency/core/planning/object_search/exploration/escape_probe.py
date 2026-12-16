@@ -188,10 +188,13 @@ class EscapeProbe:
         turns = max(1, int(round(2.0 * math.pi / turn)))
         skip = p.settings.body_radius_m
         xy = (obs.pose.x, obs.pose.y)
+        allowed = getattr(p, 'escape_heading_allowed', None)
         out = []
         for k in range(turns):
             offset = k if k <= turns // 2 else k - turns          # signed turns from the current yaw
             heading = normalize_angle(obs.pose.yaw + offset * turn)
+            if allowed is not None and not allowed(obs, world, heading):
+                continue
             ray = ray_profile(world, xy, heading, skip, s.range_m)
             pocket, barrier, beyond = ray.pocket_m, ray.barrier_m, ray.beyond_m
             thin = barrier <= s.max_barrier_m and beyond >= s.min_beyond_m
