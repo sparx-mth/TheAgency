@@ -16,19 +16,6 @@ future-you, not for a commit log.
 ### Added (2026-12-16, MP3D conversion experiments)
 - Isolated live trials, opt-in same-region sink/bench agreement, fixed training-view probes and primary-journal pairing separate measured results from replay estimates. [Evidence and decisions](docs/progress/entries/063-mp3d-ascent-conversion.md).
 
-
-### Fixed (MP3D loss-cohort reporting)
-- Live ASCENT progress tolerates the empty journal that precedes `run.json`, but never counts a score without validated metadata. The isolated 698-run workflow compares the corrected arm to both the original losses and the exact matched weights-only snapshot.
-
-### Fixed (2026-12-09, MP3D ASCENT household ObjectNav)
-- Native picture decoding accepts the exact `photograph` phrase and can retry a local picture cue without lowering thresholds, rerouting stairs or accepting a competing same-region object.
-- Verification now uses the selected candidate's crop and marked scene; steering and STOP use that track's recent masked geometry. A missing next-frame box no longer prevents a check, and a turn cannot manufacture a near-band stall.
-- Depthless sightings get a bounded re-look. Repeated route failures, forward blocks or turns trigger a reachable side view or release to exploration; step records identify rejected stages and the measured point behind a STOP.
-- [Paired study tooling](sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ASCENT_PAIR.md) freezes native pre-fix and corrected controls, exports failure IDs and reports signed gains/losses, native metrics and step use. The 24-start controlled comparison is prepared, **not scored**.
-
-### Changed (2026-12-09, ASCENT checkpoint provenance)
-- Both MP3D ASCENT presets now load the original GitHub D-FINE-X and GroundingDINO Swin-T OGC `.pth` releases through ASCENT's pinned model code and reject converted or unverified checkpoints. [Sources and SHA-256s](sparx_agency/tasks/mapping/scene_graph/serve/README.md#ascents-mp3d-detector-pair).
-
 ### Added (2026-12-15, completed GT frontier clustering benchmark)
 - Archived the [real GT MP3D clustering comparison](runs/clustering_ablation_7blocks_gt/FINAL_COMPARISON_REPORT.md): all eight variants completed the same 500 episodes as the detector campaign (4,000 total), with verified GT provenance and zero episode-level agent errors. Checkpoints reproduce the saved report exactly; GT baseline SR/SPL is 54.00% / 24.21%, with highest SR 55.80% (`cognav_cc`) and highest SPL 24.57% (`opening_visit`), but no statistically significant candidate improvement. These are ideal-perception, not standard-input detector results. [Completed entry 061](docs/progress/entries/061-clustering-ablation-gt-500.md).
 
@@ -53,8 +40,6 @@ future-you, not for a commit log.
 
 ### Added (2026-12-08, selectable ASCENT perception and closing)
 - MP3D `--preset ascent` uses the full ASCENT caption, D-FINE/GroundingDINO, MobileSAM and persistent cloud stopping with the existing frontier VLM; `ascent-legacy-closing` isolates the closing on identical perception. Both leave RPT* exploration unchanged. [Preset details](sparx_agency/tasks/planning/objnav_benchmark_runtime/presets/README.md#ascent-and-ascent-legacy-closing).
-### Added (2026-12-08, completed ZSON validation)
-- [Final four-model comparison](docs/progress/entries/054-zson-weekend-validation.md#final-verified-results) includes full-split SR and SPL for MP3D and HM3D with ground-truth perception, plus a portable score table covering all 16,780 episodes.
 
 ### Changed (2026-12-06, the ground-truth on-object filter is the oracle's alone)
 - `GroundTruthSegmenter` refuses any detector but `GroundTruthDetector` (`TypeError`). Ground-truth masks, including the filter's on-box pixels, can no longer follow YOLO-World or Grounding DINO boxes; before, such a pairing failed only later, on a missing attribute.
