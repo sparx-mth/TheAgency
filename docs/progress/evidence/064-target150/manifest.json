@@ -1,0 +1,102 @@
+{
+  "groups": {
+    "recovered": 50,
+    "regression": 50,
+    "still_failed": 50
+  },
+  "held_out_claim": false,
+  "model": "70e58e37beb15464e19aa903dedb2cba828b89c0fb186f75ff2738c7347b96eb",
+  "panel": "8c40a5ee99f6918f3a69cd91f703d27fc2c9b0ab2547dad999fcf6b41f6f1175",
+  "pools": {
+    "recovered": 90,
+    "regression": 108,
+    "still_failed": 519
+  },
+  "scenes": {
+    "2azQ1b91cZZ": 14,
+    "8194nk5LbLH": 14,
+    "EU6Fwq7SyZv": 15,
+    "QUCTc6BB5sX": 15,
+    "TbHJrupSAjP": 14,
+    "X7HyMhZNoso": 14,
+    "Z6MFQCViBuw": 14,
+    "oLBMNvg9in8": 14,
+    "pLe4wQe7qrG": 6,
+    "x8F5xyUWy9e": 14,
+    "zsNo4HB9uLZ": 16
+  },
+  "seed": 17,
+  "selection": "c03476d2b7562b303acf1e3d4b87a66b883bfb808d3d23db71ad5ce3fc1d95f3",
+  "sources": {
+    "fixed": {
+      "errors": [],
+      "files": 11,
+      "n": 698,
+      "path": "/home/user1/GIT/TheAgency.worktrees/mp3d-ascent-fixed698-3a2801f6/runs/ascent-fixed698/ascent",
+      "primary": "6f0d41b0984ffb41dca551decd077b26628078623a7e39f526039c374207b45b",
+      "spl": 0.06497246926859414,
+      "wins": 130
+    },
+    "gt": {
+      "errors": [
+        "2azQ1b91cZZ/000131"
+      ],
+      "files": 112,
+      "n": 2195,
+      "path": "/home/user1/GIT/TheAgency/runs/zson_weekend_20261203/02_mp3d_qwen3-vl_8b-instruct",
+      "primary": "2cd165a25c936e8424557d4f239c8cd138216635b586e2960522071332f23cb6",
+      "spl": 0.3046939485472709,
+      "wins": 1428
+    },
+    "native": {
+      "errors": [],
+      "files": 65,
+      "n": 698,
+      "path": "/home/user1/GIT/TheAgency/runs/mp3d_ascent_loss698/native_cbed01f9/scores",
+      "primary": "ec1b9dc066d077a015c517dfa9549760493f6c426db559e216e3d9f3c8c66371",
+      "spl": 0.02758153806568097,
+      "wins": 48
+    },
+    "off": {
+      "errors": [],
+      "files": 112,
+      "n": 2195,
+      "path": "/home/user1/GIT/mp3d-pruning-4390/runs/mp3d_val_ascent_cognav_pruning_4090/off",
+      "primary": "1a2ff470b8ce312475a3f64e9e5131510fd6b1faaef35f2b0c2d58ea939f3513",
+      "spl": 0.14607982695213265,
+      "wins": 819
+    },
+    "original": {
+      "errors": [],
+      "files": 112,
+      "n": 2195,
+      "path": "/home/user1/GIT/TheAgency/runs/mp3d_paper_val2195_qwen3vl8b/ascent",
+      "primary": "04e91ac3152ca8589f726969a348070a46ee463d1d53d6edec0b3413e84d117f",
+      "spl": 0.15346618585062063,
+      "wins": 770
+    }
+  },
+  "targets": {
+    "bathtub": 1,
+    "bed": 4,
+    "cabinet": 16,
+    "chair": 16,
+    "chest_of_drawers": 10,
+    "clothes": 5,
+    "counter": 5,
+    "cushion": 16,
+    "fireplace": 4,
+    "gym_equipment": 1,
+    "picture": 10,
+    "plant": 8,
+    "seating": 3,
+    "shower": 3,
+    "sink": 8,
+    "sofa": 3,
+    "stool": 9,
+    "table": 17,
+    "toilet": 2,
+    "towel": 8,
+    "tv_monitor": 1
+  }
+}

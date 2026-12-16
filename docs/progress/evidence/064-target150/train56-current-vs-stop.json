@@ -1,0 +1,2277 @@
+{
+  "measured": {
+    "n": 56,
+    "successes": 25,
+    "sr": 0.44642857142857145,
+    "spl": 0.15302442326833293,
+    "steps": 15794,
+    "worker_s": 7879.3623964723665,
+    "vlm_calls": 2128,
+    "wrong_target": 12,
+    "budget_stops": 20,
+    "budget_wins": 2
+  },
+  "before": {
+    "n": 56,
+    "successes": 23,
+    "sr": 0.4107142857142857,
+    "spl": 0.14333363970963742,
+    "steps": 15552,
+    "worker_s": 7605.305774677079,
+    "vlm_calls": 2026,
+    "wrong_target": 14,
+    "budget_stops": 20,
+    "budget_wins": 2
+  },
+  "after": {
+    "n": 56,
+    "successes": 25,
+    "sr": 0.44642857142857145,
+    "spl": 0.15302442326833293,
+    "steps": 15794,
+    "worker_s": 7879.3623964723665,
+    "vlm_calls": 2128,
+    "wrong_target": 12,
+    "budget_stops": 20,
+    "budget_wins": 2
+  },
+  "gains": [
+    "B6ByNegPMKs/000327",
+    "E9uDoFAP3SH/000110",
+    "S9hNv5qa7GM/000280",
+    "i5noydFURQK/000106",
+    "qoiz87JEwZ2/000173"
+  ],
+  "losses": [
+    "JF19kD82Mey/000172",
+    "VVfe2KiqLaN/000241",
+    "vyrNrziPKCB/000141"
+  ],
+  "shared_wins": 20,
+  "shared_spl_delta": 0.003418896472773804,
+  "category": {
+    "bed": {
+      "before": {
+        "n": 6,
+        "successes": 3,
+        "sr": 0.5,
+        "spl": 0.21974124104592627,
+        "steps": 1404,
+        "worker_s": 656.4941834460478,
+        "vlm_calls": 185,
+        "wrong_target": 1,
+        "budget_stops": 2,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 6,
+        "successes": 3,
+        "sr": 0.5,
+        "spl": 0.21960063658104492,
+        "steps": 934,
+        "worker_s": 414.76956291589886,
+        "vlm_calls": 117,
+        "wrong_target": 2,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 3,
+      "shared_spl_delta": -0.00028120892976272555
+    },
+    "cabinet": {
+      "before": {
+        "n": 5,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 629,
+        "worker_s": 332.3554636709159,
+        "vlm_calls": 111,
+        "wrong_target": 5,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 5,
+        "successes": 1,
+        "sr": 0.2,
+        "spl": 0.026433271256500225,
+        "steps": 758,
+        "worker_s": 388.4802232480142,
+        "vlm_calls": 138,
+        "wrong_target": 4,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [
+        "i5noydFURQK/000106"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "chair": {
+      "before": {
+        "n": 9,
+        "successes": 6,
+        "sr": 0.6666666666666666,
+        "spl": 0.29403845078430624,
+        "steps": 1691,
+        "worker_s": 813.7428960881662,
+        "vlm_calls": 220,
+        "wrong_target": 1,
+        "budget_stops": 2,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 9,
+        "successes": 6,
+        "sr": 0.6666666666666666,
+        "spl": 0.29403845078430624,
+        "steps": 1691,
+        "worker_s": 817.9025338632055,
+        "vlm_calls": 221,
+        "wrong_target": 1,
+        "budget_stops": 2,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 6,
+      "shared_spl_delta": 0.0
+    },
+    "chest_of_drawers": {
+      "before": {
+        "n": 3,
+        "successes": 2,
+        "sr": 0.6666666666666666,
+        "spl": 0.06461881502139387,
+        "steps": 1462,
+        "worker_s": 686.651671342901,
+        "vlm_calls": 129,
+        "wrong_target": 0,
+        "budget_stops": 2,
+        "budget_wins": 1
+      },
+      "after": {
+        "n": 3,
+        "successes": 2,
+        "sr": 0.6666666666666666,
+        "spl": 0.06461881502139387,
+        "steps": 1462,
+        "worker_s": 710.5325599098578,
+        "vlm_calls": 129,
+        "wrong_target": 0,
+        "budget_stops": 2,
+        "budget_wins": 1
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 2,
+      "shared_spl_delta": 0.0
+    },
+    "clothes": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 252.81667774100788,
+        "vlm_calls": 15,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 279.64252717001364,
+        "vlm_calls": 14,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "counter": {
+      "before": {
+        "n": 2,
+        "successes": 1,
+        "sr": 0.5,
+        "spl": 0.1264494598675691,
+        "steps": 857,
+        "worker_s": 394.6798513199901,
+        "vlm_calls": 113,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 2,
+        "successes": 1,
+        "sr": 0.5,
+        "spl": 0.1264494598675691,
+        "steps": 857,
+        "worker_s": 402.17701817303896,
+        "vlm_calls": 113,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "cushion": {
+      "before": {
+        "n": 6,
+        "successes": 4,
+        "sr": 0.6666666666666666,
+        "spl": 0.19020660827698962,
+        "steps": 1760,
+        "worker_s": 863.4057662399719,
+        "vlm_calls": 260,
+        "wrong_target": 0,
+        "budget_stops": 2,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 6,
+        "successes": 3,
+        "sr": 0.5,
+        "spl": 0.17512486362589894,
+        "steps": 2039,
+        "worker_s": 1037.1623984951293,
+        "vlm_calls": 303,
+        "wrong_target": 0,
+        "budget_stops": 3,
+        "budget_wins": 0
+      },
+      "gains": [
+        "S9hNv5qa7GM/000280"
+      ],
+      "losses": [
+        "JF19kD82Mey/000172",
+        "VVfe2KiqLaN/000241"
+      ],
+      "shared_wins": 2,
+      "shared_spl_delta": 0.0
+    },
+    "fireplace": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.18554686688631813,
+        "steps": 208,
+        "worker_s": 116.25492306496017,
+        "vlm_calls": 39,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.1842575807449812,
+        "steps": 211,
+        "worker_s": 113.83838189591188,
+        "vlm_calls": 39,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": -0.0012892861413369427
+    },
+    "picture": {
+      "before": {
+        "n": 2,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 605,
+        "worker_s": 277.09189367608633,
+        "vlm_calls": 57,
+        "wrong_target": 1,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 2,
+        "successes": 1,
+        "sr": 0.5,
+        "spl": 0.1067850230780673,
+        "steps": 557,
+        "worker_s": 324.4210646059364,
+        "vlm_calls": 113,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [
+        "E9uDoFAP3SH/000110"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "plant": {
+      "before": {
+        "n": 6,
+        "successes": 3,
+        "sr": 0.5,
+        "spl": 0.10046804609020774,
+        "steps": 2208,
+        "worker_s": 1103.7432737000054,
+        "vlm_calls": 314,
+        "wrong_target": 0,
+        "budget_stops": 4,
+        "budget_wins": 1
+      },
+      "after": {
+        "n": 6,
+        "successes": 2,
+        "sr": 0.3333333333333333,
+        "spl": 0.06767049872840257,
+        "steps": 2204,
+        "worker_s": 1124.9274937310256,
+        "vlm_calls": 330,
+        "wrong_target": 0,
+        "budget_stops": 4,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [
+        "vyrNrziPKCB/000141"
+      ],
+      "shared_wins": 2,
+      "shared_spl_delta": 0.0015652885295827784
+    },
+    "seating": {
+      "before": {
+        "n": 2,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 566,
+        "worker_s": 239.80425489111803,
+        "vlm_calls": 29,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 2,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 566,
+        "worker_s": 244.49483381409664,
+        "vlm_calls": 29,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "sink": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 241.7304877039278,
+        "vlm_calls": 49,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 226.60799205000512,
+        "vlm_calls": 49,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "sofa": {
+      "before": {
+        "n": 3,
+        "successes": 1,
+        "sr": 0.3333333333333333,
+        "spl": 0.23950227314219033,
+        "steps": 245,
+        "worker_s": 121.79163726605475,
+        "vlm_calls": 50,
+        "wrong_target": 2,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 3,
+        "successes": 1,
+        "sr": 0.3333333333333333,
+        "spl": 0.23952123387281246,
+        "steps": 249,
+        "worker_s": 128.81238846597262,
+        "vlm_calls": 51,
+        "wrong_target": 2,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 5.6882191866391985e-05
+    },
+    "stool": {
+      "before": {
+        "n": 2,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 291,
+        "worker_s": 171.57805888389703,
+        "vlm_calls": 78,
+        "wrong_target": 2,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 2,
+        "successes": 1,
+        "sr": 0.5,
+        "spl": 0.09332287170463145,
+        "steps": 525,
+        "worker_s": 258.28715154214296,
+        "vlm_calls": 98,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [
+        "qoiz87JEwZ2/000173"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "table": {
+      "before": {
+        "n": 5,
+        "successes": 2,
+        "sr": 0.4,
+        "spl": 0.19340666861799782,
+        "steps": 1626,
+        "worker_s": 851.305164085119,
+        "vlm_calls": 236,
+        "wrong_target": 1,
+        "budget_stops": 2,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 5,
+        "successes": 3,
+        "sr": 0.6,
+        "spl": 0.25333737186903454,
+        "steps": 1741,
+        "worker_s": 929.0774840629892,
+        "vlm_calls": 243,
+        "wrong_target": 0,
+        "budget_stops": 3,
+        "budget_wins": 1
+      },
+      "gains": [
+        "B6ByNegPMKs/000327"
+      ],
+      "losses": [],
+      "shared_wins": 2,
+      "shared_spl_delta": 0.033661691567534624
+    },
+    "toilet": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 250.82157483894844,
+        "vlm_calls": 87,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 243.29321612010244,
+        "vlm_calls": 87,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "tv_monitor": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 231.0379967179615,
+        "vlm_calls": 54,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 234.93556640902534,
+        "vlm_calls": 54,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    }
+  },
+  "scene": {
+    "17DRP5sb8fy": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 12,
+        "worker_s": 5.820399290998466,
+        "vlm_calls": 4,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 12,
+        "worker_s": 5.389454348944128,
+        "vlm_calls": 4,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "1LXtFkjw3qL": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 231.0379967179615,
+        "vlm_calls": 54,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 234.93556640902534,
+        "vlm_calls": 54,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "1pXnuDYAj8r": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 20,
+        "worker_s": 14.032321805018,
+        "vlm_calls": 6,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 20,
+        "worker_s": 13.520016271038912,
+        "vlm_calls": 6,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "29hnd4uzFmX": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 236.20259115996305,
+        "vlm_calls": 34,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 236.03045302291866,
+        "vlm_calls": 34,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "5LpN3gDmAk7": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 105,
+        "worker_s": 70.39866520406213,
+        "vlm_calls": 33,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 90,
+        "worker_s": 58.92467800702434,
+        "vlm_calls": 26,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "5q7pvUzZiYa": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.2528989197351382,
+        "steps": 357,
+        "worker_s": 180.802451438969,
+        "vlm_calls": 65,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.2528989197351382,
+        "steps": 357,
+        "worker_s": 179.37007440300658,
+        "vlm_calls": 65,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "759xd9YjKW5": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.47342139555038015,
+        "steps": 75,
+        "worker_s": 49.71175243204925,
+        "vlm_calls": 25,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.47342139555038015,
+        "steps": 75,
+        "worker_s": 49.67783819697797,
+        "vlm_calls": 26,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "7y3sRwLe3Va": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 213.87739988102112,
+        "vlm_calls": 48,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 222.80694377003238,
+        "vlm_calls": 48,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "82sE5b5pLXE": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.15115096824651852,
+        "steps": 195,
+        "worker_s": 84.09337281109765,
+        "vlm_calls": 24,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.15115096824651852,
+        "steps": 195,
+        "worker_s": 87.6805912880227,
+        "vlm_calls": 24,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "8WUmhLawc2A": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.4875265369775703,
+        "steps": 141,
+        "worker_s": 76.29751705098897,
+        "vlm_calls": 44,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.4875265369775703,
+        "steps": 141,
+        "worker_s": 77.1881710580783,
+        "vlm_calls": 44,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "B6ByNegPMKs": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 350,
+        "worker_s": 184.5806512500858,
+        "vlm_calls": 73,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.2323301331201144,
+        "steps": 500,
+        "worker_s": 276.56727276404854,
+        "vlm_calls": 87,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 1
+      },
+      "gains": [
+        "B6ByNegPMKs/000327"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "D7G3Y4RVNrH": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 330,
+        "worker_s": 120.21325265907217,
+        "vlm_calls": 17,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 330,
+        "worker_s": 130.252704981016,
+        "vlm_calls": 17,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "D7N2EKCX4Sj": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 6,
+        "worker_s": 7.025127687025815,
+        "vlm_calls": 6,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 6,
+        "worker_s": 6.65881149598863,
+        "vlm_calls": 6,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "E9uDoFAP3SH": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 206.6932284720242,
+        "vlm_calls": 24,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.2135700461561346,
+        "steps": 467,
+        "worker_s": 265.49638659891207,
+        "vlm_calls": 87,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [
+        "E9uDoFAP3SH/000110"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "EDJbREhghzL": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 232.2822720829863,
+        "vlm_calls": 52,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 257.44572689698543,
+        "vlm_calls": 52,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "GdvgFV5R1Z5": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 14,
+        "worker_s": 11.342666335985996,
+        "vlm_calls": 8,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 14,
+        "worker_s": 11.49407556897495,
+        "vlm_calls": 8,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "HxpKQynjfin": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 252.81667774100788,
+        "vlm_calls": 15,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 279.64252717001364,
+        "vlm_calls": 14,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "JF19kD82Mey": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.10028058707570872,
+        "steps": 222,
+        "worker_s": 98.7052839739481,
+        "vlm_calls": 29,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 248.32061191706453,
+        "vlm_calls": 71,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [
+        "JF19kD82Mey/000172"
+      ],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "JeFG25nYj2p": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.10397753588339011,
+        "steps": 462,
+        "worker_s": 212.55257780395914,
+        "vlm_calls": 49,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.10397753588339011,
+        "steps": 462,
+        "worker_s": 221.56924652692396,
+        "vlm_calls": 49,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "PX4nDJXEHrG": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 238.86121815105435,
+        "vlm_calls": 66,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 239.81299510400277,
+        "vlm_calls": 66,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "Pm6F8kyY3z2": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.4808378978254212,
+        "steps": 50,
+        "worker_s": 30.905598259996623,
+        "vlm_calls": 19,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.4808378978254212,
+        "steps": 50,
+        "worker_s": 31.64591346308589,
+        "vlm_calls": 19,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "PuKPg4mmafe": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 488,
+        "worker_s": 251.83855479792692,
+        "vlm_calls": 76,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 468,
+        "worker_s": 235.6258550459752,
+        "vlm_calls": 71,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "S9hNv5qa7GM": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 237.72832241200376,
+        "vlm_calls": 72,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.08980124922744319,
+        "steps": 323,
+        "worker_s": 168.1137771520298,
+        "vlm_calls": 71,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [
+        "S9hNv5qa7GM/000280"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "ULsKaCPVFJR": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 175,
+        "worker_s": 88.07763202895876,
+        "vlm_calls": 33,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 175,
+        "worker_s": 92.51100493501872,
+        "vlm_calls": 33,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "Uxmj2M2itWa": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 239.32204920693766,
+        "vlm_calls": 75,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 23,
+        "worker_s": 11.136146650998853,
+        "vlm_calls": 7,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "V2XKFyX4ASd": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.08987890918079149,
+        "steps": 500,
+        "worker_s": 237.89650237897877,
+        "vlm_calls": 46,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 1
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.08987890918079149,
+        "steps": 500,
+        "worker_s": 252.93286036001518,
+        "vlm_calls": 46,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 1
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "VFuaQ6m2Qom": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.33924293370014547,
+        "steps": 137,
+        "worker_s": 67.94245516194496,
+        "vlm_calls": 27,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.33924293370014547,
+        "steps": 137,
+        "worker_s": 73.4992415420711,
+        "vlm_calls": 27,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "VLzqgDo317F": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.18554686688631813,
+        "steps": 208,
+        "worker_s": 116.25492306496017,
+        "vlm_calls": 39,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.1842575807449812,
+        "steps": 211,
+        "worker_s": 113.83838189591188,
+        "vlm_calls": 39,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": -0.0012892861413369427
+    },
+    "VVfe2KiqLaN": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.08001113005827856,
+        "steps": 322,
+        "worker_s": 168.70771885407157,
+        "vlm_calls": 38,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 259.2588453759672,
+        "vlm_calls": 40,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [
+        "VVfe2KiqLaN/000241"
+      ],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "Vvot9Ly1tCj": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.19533863313993002,
+        "steps": 130,
+        "worker_s": 77.10212590696756,
+        "vlm_calls": 39,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.19269892576632758,
+        "steps": 130,
+        "worker_s": 81.1587741500698,
+        "vlm_calls": 44,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": -0.0026397073736024457
+    },
+    "XcA2TqTSSAj": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.6972607767285781,
+        "steps": 70,
+        "worker_s": 39.525078244972974,
+        "vlm_calls": 13,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.6972607767285781,
+        "steps": 70,
+        "worker_s": 37.15278796001803,
+        "vlm_calls": 13,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "YmJkqBEsHnH": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 253.26558882801328,
+        "vlm_calls": 12,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 263.2024930570042,
+        "vlm_calls": 15,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "ZMojNkEp431": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 220,
+        "worker_s": 138.41278283193242,
+        "vlm_calls": 66,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 164,
+        "worker_s": 99.79664823110215,
+        "vlm_calls": 58,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "aayBHfsNo7d": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.42527793006260556,
+        "steps": 156,
+        "worker_s": 91.55193368904293,
+        "vlm_calls": 26,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.4244343032733174,
+        "steps": 163,
+        "worker_s": 87.87103020795621,
+        "vlm_calls": 26,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": -0.0008436267892881766
+    },
+    "ac26ZMwG7aT": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.32052164529965715,
+        "steps": 151,
+        "worker_s": 84.41488150099758,
+        "vlm_calls": 31,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.32052164529965715,
+        "steps": 151,
+        "worker_s": 78.17589921306353,
+        "vlm_calls": 31,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "b8cTxDM8gDG": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.2075537821713198,
+        "steps": 78,
+        "worker_s": 45.36447616107762,
+        "vlm_calls": 18,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.21332406660408781,
+        "steps": 74,
+        "worker_s": 37.11916827294044,
+        "vlm_calls": 16,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0057702844327680025
+    },
+    "cV4RVeZvu5T": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 241.2089484949829,
+        "vlm_calls": 31,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 241.40771824901458,
+        "vlm_calls": 31,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "dhjEzFoUFzH": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.6662429150340548,
+        "steps": 77,
+        "worker_s": 48.291315375012346,
+        "vlm_calls": 23,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.6662429150340548,
+        "steps": 77,
+        "worker_s": 50.16986319597345,
+        "vlm_calls": 23,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "e9zR4mvMWw7": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 14,
+        "worker_s": 7.700646877055988,
+        "vlm_calls": 3,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 18,
+        "worker_s": 12.896086470922455,
+        "vlm_calls": 4,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "gZ6f7yhEvPG": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 236,
+        "worker_s": 119.59100223204587,
+        "vlm_calls": 12,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 236,
+        "worker_s": 114.24212883308064,
+        "vlm_calls": 12,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "i5noydFURQK": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 97,
+        "worker_s": 49.42331834894139,
+        "vlm_calls": 19,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.13216635628250112,
+        "steps": 246,
+        "worker_s": 122.75659487396479,
+        "vlm_calls": 51,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [
+        "i5noydFURQK/000106"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "jh4fc5c5qoQ": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 232.2551715169102,
+        "vlm_calls": 52,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 234.6031547950115,
+        "vlm_calls": 51,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "kEZ7cmS4wCh": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 234.5300428350456,
+        "vlm_calls": 57,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 266.6682738480158,
+        "vlm_calls": 66,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "mJXqzFtmKg4": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.3998096927491868,
+        "steps": 55,
+        "worker_s": 36.871711645973846,
+        "vlm_calls": 21,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.3998096927491868,
+        "steps": 55,
+        "worker_s": 34.54936598602217,
+        "vlm_calls": 21,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "p5wJjkQkbXX": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 219.5803942050552,
+        "vlm_calls": 19,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 226.9822059069993,
+        "vlm_calls": 20,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "pRbA3pwrgk9": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 10,
+        "worker_s": 5.718602383043617,
+        "vlm_calls": 2,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 10,
+        "worker_s": 5.083681488060392,
+        "vlm_calls": 2,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "qoiz87JEwZ2": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 71,
+        "worker_s": 33.16527605196461,
+        "vlm_calls": 12,
+        "wrong_target": 1,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.1866457434092629,
+        "steps": 361,
+        "worker_s": 158.4905033110408,
+        "vlm_calls": 40,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [
+        "qoiz87JEwZ2/000173"
+      ],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "r1Q1Z4BcV1o": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 241.7304877039278,
+        "vlm_calls": 49,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 226.60799205000512,
+        "vlm_calls": 49,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "r47D5H71a5s": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.4123316183875309,
+        "steps": 186,
+        "worker_s": 87.81153580697719,
+        "vlm_calls": 33,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.4123316183875309,
+        "steps": 186,
+        "worker_s": 81.38223328499589,
+        "vlm_calls": 33,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "rPc6DW4iMge": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.718506819426571,
+        "steps": 56,
+        "worker_s": 26.01335836004,
+        "vlm_calls": 14,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.7185637016184374,
+        "steps": 56,
+        "worker_s": 23.405297060031444,
+        "vlm_calls": 14,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 5.6882191866391985e-05
+    },
+    "s8pcmisQ38h": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.7383600403346703,
+        "steps": 77,
+        "worker_s": 35.42865668004379,
+        "vlm_calls": 13,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.7383600403346703,
+        "steps": 77,
+        "worker_s": 33.39063536701724,
+        "vlm_calls": 13,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.0
+    },
+    "sKLMLpTHeUy": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.3007904280559343,
+        "steps": 199,
+        "worker_s": 126.31648164405487,
+        "vlm_calls": 61,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.36811381119100356,
+        "steps": 164,
+        "worker_s": 105.7976427070098,
+        "vlm_calls": 58,
+        "wrong_target": 0,
+        "budget_stops": 0,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 1,
+      "shared_spl_delta": 0.06732338313506925
+    },
+    "sT4fr6TAbpF": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 250.82157483894844,
+        "vlm_calls": 87,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 243.29321612010244,
+        "vlm_calls": 87,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "uNb9QFRL6hY": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 201.08266719209496,
+        "vlm_calls": 28,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 197.3447849599179,
+        "vlm_calls": 28,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "ur6pFq6Qu1A": {
+      "before": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 238.85112698795274,
+        "vlm_calls": 67,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 233.34021233895328,
+        "vlm_calls": 60,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    },
+    "vyrNrziPKCB": {
+      "before": {
+        "n": 1,
+        "successes": 1,
+        "sr": 1,
+        "spl": 0.19991586122999655,
+        "steps": 500,
+        "worker_s": 273.2554082189454,
+        "vlm_calls": 117,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 1
+      },
+      "after": {
+        "n": 1,
+        "successes": 0,
+        "sr": 0,
+        "spl": 0.0,
+        "steps": 500,
+        "worker_s": 241.12783231399953,
+        "vlm_calls": 121,
+        "wrong_target": 0,
+        "budget_stops": 1,
+        "budget_wins": 0
+      },
+      "gains": [],
+      "losses": [
+        "vyrNrziPKCB/000141"
+      ],
+      "shared_wins": 0,
+      "shared_spl_delta": null
+    }
+  }
+}
