@@ -1,0 +1,1407 @@
+{
+  "csv_sha256": "56bad69ec94200d813a03cab67bfaa4056d41410feead56d9b2ba478b4409ba3",
+  "ascent": {
+    "successes": 63,
+    "sr": 0.42,
+    "spl": 0.16339333333333333
+  },
+  "ours": {
+    "n": 150,
+    "successes": 63,
+    "sr": 0.42,
+    "spl": 0.14768812520472563,
+    "steps": 39195,
+    "worker_s": 19472.864192847395,
+    "vlm_calls": 4968,
+    "wrong_target": 38,
+    "budget_stops": 50,
+    "budget_wins": 4
+  },
+  "beat_both": false,
+  "transitions": {
+    "ours_only": 20,
+    "ascent_only": 20,
+    "both_won": 43,
+    "both_failed": 67
+  },
+  "failures": {
+    "target:table": 6,
+    "budget:cushion": 4,
+    "budget:counter": 8,
+    "budget:sink": 9,
+    "target:towel": 2,
+    "target:seating": 2,
+    "budget:picture": 2,
+    "target:counter": 1,
+    "target:chair": 5,
+    "target:stool": 4,
+    "target:picture": 9,
+    "budget:chest_of_drawers": 6,
+    "other:chair": 2,
+    "budget:chair": 4,
+    "budget:table": 2,
+    "target:cabinet": 7,
+    "target:plant": 1,
+    "target:cushion": 1,
+    "budget:shower": 5,
+    "other:cabinet": 1,
+    "budget:plant": 1,
+    "budget:sofa": 1,
+    "budget:fireplace": 1,
+    "budget:towel": 2,
+    "budget:stool": 1
+  },
+  "pairs": {
+    "2azQ1b91cZZ/000032": {
+      "target": "cabinet",
+      "success": 1,
+      "spl": 0.7120351958077759,
+      "steps": 128,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "2azQ1b91cZZ/000058": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 14,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.532
+    },
+    "2azQ1b91cZZ/000066": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.49304135120850234,
+      "steps": 67,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.575
+    },
+    "2azQ1b91cZZ/000086": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.19618682710077837,
+      "steps": 126,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.144
+    },
+    "2azQ1b91cZZ/000094": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.4796487039003264,
+      "steps": 26,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.502
+    },
+    "2azQ1b91cZZ/000106": {
+      "target": "cushion",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.884
+    },
+    "2azQ1b91cZZ/000114": {
+      "target": "cushion",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.173
+    },
+    "2azQ1b91cZZ/000133": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "2azQ1b91cZZ/000134": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "2azQ1b91cZZ/000140": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.254
+    },
+    "2azQ1b91cZZ/000142": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "2azQ1b91cZZ/000144": {
+      "target": "counter",
+      "success": 1,
+      "spl": 0.12841236641184064,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.145
+    },
+    "2azQ1b91cZZ/000146": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "2azQ1b91cZZ/000174": {
+      "target": "towel",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 29,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.348
+    },
+    "2azQ1b91cZZ/000175": {
+      "target": "seating",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 294,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "2azQ1b91cZZ/000182": {
+      "target": "chest_of_drawers",
+      "success": 1,
+      "spl": 0.35137789799061064,
+      "steps": 270,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.242
+    },
+    "8194nk5LbLH/000042": {
+      "target": "picture",
+      "success": 1,
+      "spl": 0.28700437734065976,
+      "steps": 355,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000043": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000047": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000051": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 98,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000087": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.48262211955781065,
+      "steps": 136,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.764
+    },
+    "8194nk5LbLH/000113": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 8,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.725
+    },
+    "8194nk5LbLH/000135": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.2403302097326862,
+      "steps": 56,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000136": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.2884395094304065,
+      "steps": 193,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000142": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 211,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000143": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 273,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.229
+    },
+    "8194nk5LbLH/000157": {
+      "target": "stool",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 20,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.547
+    },
+    "8194nk5LbLH/000175": {
+      "target": "stool",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 32,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "8194nk5LbLH/000178": {
+      "target": "plant",
+      "success": 1,
+      "spl": 0.13147338306534614,
+      "steps": 259,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.072
+    },
+    "8194nk5LbLH/000184": {
+      "target": "plant",
+      "success": 1,
+      "spl": 0.15338799967657915,
+      "steps": 176,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.469
+    },
+    "EU6Fwq7SyZv/000017": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 37,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000020": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 279,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000025": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000036": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000039": {
+      "target": "chest_of_drawers",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000056": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.2854280559879768,
+      "steps": 119,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.077
+    },
+    "EU6Fwq7SyZv/000066": {
+      "target": "cushion",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.333
+    },
+    "EU6Fwq7SyZv/000073": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.371855606605667,
+      "steps": 127,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000077": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.15460147643325856,
+      "steps": 482,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000099": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 454,
+      "stop": "other",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000100": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.0925606760995996,
+      "steps": 449,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.544
+    },
+    "EU6Fwq7SyZv/000101": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.34831885514820976,
+      "steps": 107,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.237
+    },
+    "EU6Fwq7SyZv/000108": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 130,
+      "stop": "other",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000117": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.33277379498093984,
+      "steps": 168,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.378
+    },
+    "EU6Fwq7SyZv/000151": {
+      "target": "stool",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 220,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000163": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.6841137292592325,
+      "steps": 40,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.535
+    },
+    "EU6Fwq7SyZv/000185": {
+      "target": "seating",
+      "success": 1,
+      "spl": 0.06067555333839556,
+      "steps": 334,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000187": {
+      "target": "seating",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 243,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "EU6Fwq7SyZv/000195": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000024": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 134,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.353
+    },
+    "QUCTc6BB5sX/000034": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.801
+    },
+    "QUCTc6BB5sX/000045": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.333
+    },
+    "QUCTc6BB5sX/000055": {
+      "target": "towel",
+      "success": 1,
+      "spl": 0.19679063859254362,
+      "steps": 311,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000060": {
+      "target": "towel",
+      "success": 1,
+      "spl": 0.046623941452724145,
+      "steps": 361,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.121
+    },
+    "QUCTc6BB5sX/000062": {
+      "target": "towel",
+      "success": 1,
+      "spl": 0.37477228181081895,
+      "steps": 226,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000070": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000085": {
+      "target": "stool",
+      "success": 1,
+      "spl": 0.4051258462715784,
+      "steps": 317,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.35
+    },
+    "QUCTc6BB5sX/000107": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.239
+    },
+    "QUCTc6BB5sX/000110": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.24016245649837956,
+      "steps": 171,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000111": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.15035576114920837,
+      "steps": 476,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.2
+    },
+    "QUCTc6BB5sX/000138": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 15,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000157": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 10,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000161": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 29,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000174": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 260,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "QUCTc6BB5sX/000185": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000013": {
+      "target": "plant",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 46,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000021": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 31,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000039": {
+      "target": "cabinet",
+      "success": 1,
+      "spl": 0.21464059433142335,
+      "steps": 458,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.399
+    },
+    "TbHJrupSAjP/000076": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.3631426508002461,
+      "steps": 70,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000088": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.5641442847194196,
+      "steps": 107,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000108": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.11417824308787482,
+      "steps": 387,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.408
+    },
+    "TbHJrupSAjP/000114": {
+      "target": "cushion",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 94,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000129": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 60,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000161": {
+      "target": "chest_of_drawers",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000163": {
+      "target": "chest_of_drawers",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000175": {
+      "target": "shower",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000177": {
+      "target": "shower",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000186": {
+      "target": "towel",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 22,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.626
+    },
+    "TbHJrupSAjP/000189": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "TbHJrupSAjP/000195": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000009": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.5673812467910202,
+      "steps": 47,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.752
+    },
+    "X7HyMhZNoso/000019": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.861118821235198,
+      "steps": 78,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.863
+    },
+    "X7HyMhZNoso/000049": {
+      "target": "cushion",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000070": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.4567083102470362,
+      "steps": 96,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000083": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.593753889482351,
+      "steps": 88,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000095": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.5548227583232986,
+      "steps": 102,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.136
+    },
+    "X7HyMhZNoso/000119": {
+      "target": "shower",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000124": {
+      "target": "counter",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000133": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 147,
+      "stop": "other",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000148": {
+      "target": "toilet",
+      "success": 1,
+      "spl": 0.663944133091587,
+      "steps": 44,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.283
+    },
+    "X7HyMhZNoso/000157": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000161": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000162": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000175": {
+      "target": "plant",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "X7HyMhZNoso/000180": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.45150285893048303,
+      "steps": 147,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.276
+    },
+    "Z6MFQCViBuw/000004": {
+      "target": "chest_of_drawers",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000006": {
+      "target": "chest_of_drawers",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000010": {
+      "target": "chest_of_drawers",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000028": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.4253442829875315,
+      "steps": 61,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.163
+    },
+    "Z6MFQCViBuw/000029": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 66,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.646
+    },
+    "Z6MFQCViBuw/000037": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000044": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 20,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000050": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 13,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000066": {
+      "target": "chair",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.456
+    },
+    "Z6MFQCViBuw/000125": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 402,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000161": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.3309706146761166,
+      "steps": 127,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.219
+    },
+    "Z6MFQCViBuw/000173": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 36,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000174": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 104,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000175": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 50,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "Z6MFQCViBuw/000195": {
+      "target": "sofa",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "oLBMNvg9in8/000000": {
+      "target": "cabinet",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 106,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "oLBMNvg9in8/000016": {
+      "target": "cabinet",
+      "success": 1,
+      "spl": 0.07211663766818785,
+      "steps": 393,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.846
+    },
+    "oLBMNvg9in8/000038": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 171,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "oLBMNvg9in8/000050": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.2824560646477713,
+      "steps": 97,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.387
+    },
+    "oLBMNvg9in8/000060": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.6289854039937887,
+      "steps": 70,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "oLBMNvg9in8/000065": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.17232822883636575,
+      "steps": 104,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.587
+    },
+    "oLBMNvg9in8/000086": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 26,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "oLBMNvg9in8/000131": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 19,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "oLBMNvg9in8/000136": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 13,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.059
+    },
+    "oLBMNvg9in8/000161": {
+      "target": "fireplace",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "oLBMNvg9in8/000200": {
+      "target": "towel",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "pLe4wQe7qrG/000027": {
+      "target": "shower",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "pLe4wQe7qrG/000064": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.5531491913386093,
+      "steps": 49,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.46
+    },
+    "pLe4wQe7qrG/000073": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.5203745884199321,
+      "steps": 41,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.607
+    },
+    "pLe4wQe7qrG/000084": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.306828534157254,
+      "steps": 52,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.69
+    },
+    "pLe4wQe7qrG/000133": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.5596910448402745,
+      "steps": 32,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.688
+    },
+    "pLe4wQe7qrG/000175": {
+      "target": "seating",
+      "success": 1,
+      "spl": 0.015487327946892109,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.051
+    },
+    "pLe4wQe7qrG/000178": {
+      "target": "seating",
+      "success": 1,
+      "spl": 0.06297241859837893,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.102
+    },
+    "x8F5xyUWy9e/000021": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000025": {
+      "target": "table",
+      "success": 1,
+      "spl": 0.7835928262527,
+      "steps": 52,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.064
+    },
+    "x8F5xyUWy9e/000026": {
+      "target": "table",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 84,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.269
+    },
+    "x8F5xyUWy9e/000053": {
+      "target": "sink",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000058": {
+      "target": "sink",
+      "success": 1,
+      "spl": 0.108064765994647,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000075": {
+      "target": "cabinet",
+      "success": 1,
+      "spl": 0.24751889775569494,
+      "steps": 92,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000076": {
+      "target": "cabinet",
+      "success": 1,
+      "spl": 0.2892291281515866,
+      "steps": 137,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000077": {
+      "target": "cabinet",
+      "success": 1,
+      "spl": 0.46905898246923544,
+      "steps": 76,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000118": {
+      "target": "towel",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000138": {
+      "target": "shower",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "x8F5xyUWy9e/000169": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.20549917574358398,
+      "steps": 95,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.271
+    },
+    "x8F5xyUWy9e/000198": {
+      "target": "chair",
+      "success": 1,
+      "spl": 0.2851356589053444,
+      "steps": 96,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.317
+    },
+    "zsNo4HB9uLZ/000038": {
+      "target": "picture",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 44,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "zsNo4HB9uLZ/000039": {
+      "target": "picture",
+      "success": 1,
+      "spl": 0.4998114219824268,
+      "steps": 70,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.058
+    },
+    "zsNo4HB9uLZ/000097": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.671543468929872,
+      "steps": 68,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.581
+    },
+    "zsNo4HB9uLZ/000107": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.519176591083226,
+      "steps": 62,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.423
+    },
+    "zsNo4HB9uLZ/000112": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.09166219275993889,
+      "steps": 308,
+      "stop": "target",
+      "ascent_success": 0,
+      "ascent_spl": 0.0
+    },
+    "zsNo4HB9uLZ/000127": {
+      "target": "cushion",
+      "success": 1,
+      "spl": 0.3604471935614777,
+      "steps": 75,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.292
+    },
+    "zsNo4HB9uLZ/000150": {
+      "target": "sink",
+      "success": 1,
+      "spl": 0.4854553321190794,
+      "steps": 75,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.794
+    },
+    "zsNo4HB9uLZ/000155": {
+      "target": "sink",
+      "success": 1,
+      "spl": 0.1128624009971359,
+      "steps": 326,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.236
+    },
+    "zsNo4HB9uLZ/000183": {
+      "target": "stool",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 500,
+      "stop": "budget",
+      "ascent_success": 1,
+      "ascent_spl": 0.234
+    },
+    "zsNo4HB9uLZ/000184": {
+      "target": "stool",
+      "success": 0,
+      "spl": 0.0,
+      "steps": 189,
+      "stop": "target",
+      "ascent_success": 1,
+      "ascent_spl": 0.16
+    }
+  },
+  "revision": "23894123abee914c7d31bedc0081d0eb65323cd6"
+}
