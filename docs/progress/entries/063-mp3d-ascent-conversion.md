@@ -1,7 +1,9 @@
 # 063 — MP3D ASCENT: convert evidence into efficient successes
 
-**Branch:** `exp/mp3d-ascent-conversion`  
-**Status:** in progress  
+**Branch:** `exp/mp3d-ascent-conversion`
+
+**Status:** in progress
+
 **Roadmap item:** [Joint SR/SPL](../ROADMAP.md#now)
 
 ## Goal
@@ -20,9 +22,9 @@ timeout or counterfactual is not an additional successful episode.
 - [x] Separate negative evidence from fresh permission; bound relooks and switched pursuit.
 - [x] Check candidate, mask, verifier and terminal-point ownership, including recent views.
 - [x] Validate detector counters, vocabulary and routing with positive and negative views.
-- [ ] Check observed depth, occlusion, association, expiry and reachable approaches.
-- [ ] Separate MobileSAM implementation from frontier partition on fixed starts.
-- [ ] Diagnose remaining observed-map navigation losses and test evidenced repairs.
+- [x] Check observed depth, occlusion, association, expiry and reachable approaches.
+- [x] Separate MobileSAM implementation from frontier partition on fixed starts.
+- [x] Diagnose remaining observed-map navigation losses and test evidenced repairs.
 - [ ] Compare frozen candidates; report paired gains/losses, category, scene and cost.
 
 ## Open questions
@@ -125,6 +127,41 @@ matched boxes 2/3→5/6. Sink 5/26→10/26 but negatives 0→2 and precision 5/6
 while reducing negative views 13→8. `9d1a2720` instead requires an existing
 spatially supported track for four-border direct aliases; all 219 remaining
 negative checks in X7HyMhZNoso/96 were on such whole-frame boxes. Test in motion.
+
+### 2026-12-16 · SAM × partition and further regressions
+
+`sam-*` at `1dcefe01`, agreement off, 12 matched training starts per cell.
+All 48 worker configurations agreed after removing GPU budget telemetry, the
+partition selector and SAM implementation-specific packages/input/resize/CUDA
+metadata. The checkpoint, wire, GPU, detector and Qwen identities, closing,
+starts and protocol were fixed. Live frontier answers still vary.
+
+| MobileSAM | partition | SR / SPL (%) | actions | VLM | wall s |
+|---|---|---:|---:|---:|---:|
+| native | baseline | 33.33 / 7.7378 | 3331 | 594 | 598 |
+| native | cognav_cc | 41.67 / 7.1752 | 3548 | 643 | 612 |
+| Ultralytics | baseline | 33.33 / 8.6753 | 3400 | 684 | 637 |
+| Ultralytics | cognav_cc | 33.33 / 4.2037 | 3839 | 708 | 724 |
+
+Switching to CogNav gained r1Q1Z4BcV1o/83 (sink) with both loaders but lost
+B6ByNegPMKs/17 (table) with Ultralytics. No joint winner; no attribution of
+historical changes to CogNav. Retain native/CogNav for continuity. `photo-dev`
+on the same 12: 5/12, +0/−0, identical SPL, 3255 actions / 472 calls / 570 s.
+
+`f897ec2e`: after 6 steps, only an established ID and footprint may persist
+to 16, with a fixed anchor and fresh evidence required; an occluded point is
+not a negative label. In state-dev only 3 verified gap releases were followed
+by nearby evidence within ten steps. Erosion losses were rare (2); don't drop
+erosion generally. A close first box can be useful or misleading: the train
+seating near pass was in-zone, a chair sighting was >3 m out. Avoid claiming
+gains from a shorter minimum range or retaining every provisional mask.
+
+`ab846bef`: 8194nk5LbLH/29 had 459 blocked steps; Hybrid A* remembered them,
+the unplanned waypoint fallback did not. X7HyMhZNoso/66 had 228 vetoed escape
+steps after three small plane updates moved the anchor 0.501 m. Reuse lattice
+refusals, rank only legal escape directions and start the existing trail return
+before replacing the last valid plane. Never widen the floor bound. Two import
+audit failures reproduced on a clean `23798488`; no allowlist was relaxed.
 
 ## Result
 Pending. Track the best fully measured run separately from every subset.

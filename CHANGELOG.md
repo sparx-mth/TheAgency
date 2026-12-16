@@ -6,6 +6,17 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Fixed (2026-12-16, MP3D ASCENT ObjectNav)
+- ASCENT spends its final legal action on a distinct budget STOP, not an extra action or a verified target claim.
+- Switching targets revokes STOP permission without erasing negative votes. Repeated bearing-only looks and pursuit now yield to exploration across switches.
+- Candidate crops, measured depth and point sources stay with their box and track; occlusion no longer counts as a negative classification.
+- Visual recovery respects refused forward steps and returns along the observed trail when incremental height updates would exceed the spawn-floor bound.
+- Rejected D-FINE aliases use canonical class names; picture diagnostics distinguish individual direct aliases from localized retries.
+
+### Added (2026-12-16, MP3D conversion experiments)
+- Isolated live trials, opt-in same-region sink/bench agreement, fixed training-view probes and primary-journal pairing separate measured results from replay estimates. [Evidence and decisions](docs/progress/entries/063-mp3d-ascent-conversion.md).
+
+
 ### Fixed (MP3D loss-cohort reporting)
 - Live ASCENT progress tolerates the empty journal that precedes `run.json`, but never counts a score without validated metadata. The isolated 698-run workflow compares the corrected arm to both the original losses and the exact matched weights-only snapshot.
 

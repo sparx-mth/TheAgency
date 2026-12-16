@@ -11,6 +11,44 @@ Format per entry:
 
 ---
 
+## 2026-12-16 — Different clocks for candidate evidence, motion and permission to STOP
+
+**Symptom:** `X7HyMhZNoso/000096` turned 500 times despite 498 negative replies;
+`Z6MFQCViBuw/000068` spent 487 actions on supposedly bounded relooks. **Cause:**
+a switch erased the candidate's negatives and the motion clock. The relook
+remembered only the most recent bearing, so alternating bearings were always new.
+**Fix:** retain the last queried capture and negative votes on the candidate,
+revoke positive permission on release, charge emitted pursuit actions across
+switches, and require displacement for another bearing-only look. A genuinely
+new observation can restore permission. **Don't** count the same cached image
+twice, treat transport failure as a negative, or infer recovered SR from fewer turns.
+
+**Another misleading zero:** D-FINE's rejected scores use `pottedplant`,
+`sofa`, `tvmonitor`, `diningtable`; accepted labels are translated to the
+caller's prompts. Resolve and deduplicate the native keys for the counter.
+Old zero counters do not prove no low-confidence proposals were present.
+
+## 2026-12-16 — Returning from many small steps and honoring a refused first move
+
+**Symptom:** 228 escape vetoes at one pose in `X7HyMhZNoso/000066`; 459 blocked
+steps despite Hybrid A* remembering them in `8194nk5LbLH/000029`. **Cause:**
+three individually small remeasurements moved the floor 0.501 m without an
+atlas transition. Elsewhere the lattice failed and the waypoint fallback
+reissued the prohibited first step toward a different goal. **Fix:** begin
+the bounded trail return before losing the last valid plane; check fallback
+headings against the existing guard and refused-pose memory. **Don't** relax
+the floor limit or retire every useful frontier served by that passage.
+
+## 2026-12-16 — A final STOP cannot explain a gain on action 339
+
+**Symptom:** the STOP-only smoke gained `2azQ1b91cZZ/000060` before the last
+slot. **Cause:** live frontier scores vary even with temperature zero and seed
+17. Two training runs on `1pXnuDYAj8r/004217` first disagreed on a frontier
+at 234; neither closing ever took over. **Fix:** compare action prefixes and
+capture receipts alongside signed flips. Evaluate budget substitution at the
+pose **before** action 500; report it separately from a new live run. See
+[entry 063](docs/progress/entries/063-mp3d-ascent-conversion.md).
+
 ## 2026-12-15 — A stair-spawn survey can hold frontier nodes from an earlier map
 
 **Symptom:** `2azQ1b91cZZ/000150`, OFF, failed before commit at action 30 with
