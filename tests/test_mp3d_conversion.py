@@ -3,6 +3,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from scripts import mp3d_conversion_report as report
 from scripts import run_mp3d_conversion as trial
 
 
@@ -35,3 +36,43 @@ def test_training_trial_uses_frozen_start_list_and_services(block, sam, tmp_path
     policy = trial.read(tmp_path / 'policy.json')
     assert policy['frontier_lifecycle'] == {'partition': block, 'micro_frontier_pruning': False}
     assert policy['target_closing']['method'] == 'ascent'
+
+
+def test_primary_only_even_with_merged_copies(tmp_path):
+    """Never consume a merged scene twice or descend into attempts. O(files)."""
+    names = ['A/episodes.jsonl', 'A/shard_0/episodes.jsonl', 'A/shard_1/episodes.jsonl',
+             'B/episodes.jsonl', 'attempts/C/episodes.jsonl']
+    for name in names:
+        path = tmp_path / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    assert list(report.primary(tmp_path)) == [tmp_path / name for name in names[1:4]]
+
+
+def test_paired_flips_and_mismatched_starts():
+    """Do not hide losses at constant SR or silently use an intersection. O(episodes)."""
+    row = dict(category='chair', scene='scene', start=[1, 2, 3, 0, 0], protocol='locked',
+               success=True, spl=.5, steps=7, wall_s=2, stop='target', calls=3)
+    fail = dict(row, success=False, spl=0., stop='budget')
+    before = {'a': row, 'b': fail}
+    after = {'b': dict(row, spl=.25), 'a': fail}
+    result = report.paired(before, after)
+    assert result['gains'] == ['b'] and result['losses'] == ['a']
+    assert result['before']['spl'] == .25 and result['after']['spl'] == .125
+    for invalid in ({'a': row}, dict(after, a=dict(row, category='bed')),
+                    dict(after, b=dict(row, start=[1, 2, 4, 0, 0]))):
+        with pytest.raises(ValueError):
+            report.paired(before, invalid)
+
+
+def test_replay_not_last_endpoint_or_forgiven_boundary():
+    """Offline substitution is at t=499 with strict distance, never t=500. O(steps)."""
+    poses = [dict(step=i, distance_to_goal_m=1., path_length_m=10.) for i in range(501)]
+    poses[499].update(distance_to_goal_m=.099, path_length_m=8.)
+    assert report.replay_gain(poses, 4.) == .5
+    poses[499]['distance_to_goal_m'] = .1
+    poses[500]['distance_to_goal_m'] = .01
+    assert report.replay_gain(poses, 4.) is None
+    with pytest.raises(ValueError):
+        report.replay_gain(poses[1:], 4.)
+
