@@ -1,7 +1,7 @@
 # 062 - MP3D ASCENT pruning comparison
 
-**Branch:** `results/mp3d-ascent-cognav-micro-frontier-ab-4390`
-**Status:** in-progress
+**Former branch:** `results/mp3d-ascent-cognav-micro-frontier-ab-4390`
+**Status:** closed incomplete (2026-12-16)
 **Roadmap item:** [Full paired validation](../ROADMAP.md)
 
 ## Goal
@@ -17,8 +17,10 @@ Test SPL improvement while protecting success and incorrect STOP counts.
 - [ ] Validate both arms, paired statistics and diagnostic archives.
 - [ ] Publish compact evidence and verify remote revision.
 
-## Open questions
-None for launch. Never update production defaults from this campaign.
+## Closure
+Pruning OFF completed all 2,195 starts. Pruning ON stopped after 228 non-error
+executions and one map-exhaustion error on `2azQ1b91cZZ/000131`. The paired
+comparison was not completed or published. Do not use it to change defaults.
 
 ## Notes
 2026-12-15: User systemd has lingering enabled. Store raw video-free logs locally.
@@ -32,14 +34,10 @@ retaining the MP3D wire and box contract. Native D-FINE-X and Swin-T OGC use the
 original verified releases. All three services and rendering are on GPU 0; the
 frontier/verification VLM is Qwen3-VL 8B Instruct, context 8192, seed 17, temperature 0.
 
-Use the independent checkout `~/GIT/mp3d-pruning-4390` and user service
-`mp3d-pruning-4390.service`. It starts the official launcher, which validates OFF
-before starting ON. The supervisor samples every 30 seconds and records a full
-half-hour check, stops after five failed attempts at the same durable count, and
-writes a local `BLOCKED.md` rather than relaxing checks. See
-`runs/mp3d_val_ascent_cognav_pruning_4090/status.json` there. `systemctl --user stop`
-and `systemctl --user start` with the unit name stop and resume. Retain any BLOCKED
-diagnosis, correct its cause and move it aside before an explicit restart.
+The user service `mp3d-pruning-4390.service` is stopped and disabled. Keep
+`BLOCKED.md`, `status.json`, checkpoints and traces in the original archive at
+`~/GIT/mp3d-pruning-4390/runs/mp3d_val_ascent_cognav_pruning_4090/`.
+Do not restart this campaign or mix its scores with a later run.
 
 Step logs are sealed as lossless `steps.jsonl.gz` with a hash and trace summary.
 Model-output and ordinary navigation failures are observations, not retry candidates.
@@ -55,6 +53,8 @@ journal-prefix hashes, and explicit source provenance on resumption. See the
 [recording lesson](../../../LESSONS.md). No scoring, navigation or detector setting
 was changed; the irreversible publication gate remains 2,195 validated pairs.
 
-## Result
-Pending.
+## Follow-up
+First narrow the detector-based MP3D performance gap to ASCENT. Revisit pruning
+only as a new experiment on a new branch, with a fresh output directory and both
+arms run from the same improved baseline.
 

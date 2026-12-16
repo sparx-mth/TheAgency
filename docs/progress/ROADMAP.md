@@ -4,7 +4,6 @@ High-level direction only — no implementation detail here. Each line becomes a
 entry under `entries/` when work actually starts on it.
 
 ## Now
-- [ ] Full MP3D ASCENT + CogNav pruning OFF/ON validation → [entry 062](entries/062-ascent-pruning.md)
 - [ ] MP3D household ObjectNav: recover visible boxes and close on the verified instance; measure paired gains **and losses** → [entry 058](entries/058-mp3d-ascent-instance-closing.md)
 - [ ] Full stable ZSON validation, four fresh VLM arms on MP3D followed by four on HM3D → [entry 054](entries/054-zson-weekend-validation.md)
 - [ ] Four-model, two-policy MP3D hard-400 campaign and target-switching audit → `entries/052-mp3d-hard400.md`
@@ -40,6 +39,7 @@ entry under `entries/` when work actually starts on it.
 - [ ] XTEND sibling Docker layer (`Dockerfile.xtend`) reusing `base_cuda`/`ros2_humble`/`perception`
 
 ## Later / ideas
+- Revisit MP3D micro-frontier pruning in a new experiment only after narrowing the detector performance gap to ASCENT. [Entry 062](entries/062-ascent-pruning.md) closed without a full comparison.
 - Long-tail migration of remaining DA3-consumer scripts/launch files to the model registry (explicitly deprioritized for now)
 - Visual ObjectNav: compare the eight frontier partitions (baseline, four published, three local) on paired starts, the reference `opening_visit` against the baseline first (not part of [058](entries/058-zson-frontier-partitions.md) or [059](entries/059-local-frontier-partitions.md)).
 
