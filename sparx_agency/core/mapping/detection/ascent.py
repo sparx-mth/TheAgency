@@ -19,6 +19,11 @@ from sparx_agency.core.mapping.detection.grounding_dino import GroundingDinoConf
 from sparx_agency.core.mapping.detection.llmdet_postprocess import validate_prompts
 
 PICTURE_RETRY = "picture-only on framed/weak photograph cue; IoU >= 0.5 with cue, < 0.5 with competing box"
+FOCUSED_QUERIES = {
+    'counter': ('countertop', 'kitchen counter', 'bathroom counter'),
+    'chest_of_drawers': ('dresser', 'chest of drawers', 'nightstand'),
+    'shower': ('shower stall', 'shower enclosure', 'shower'),
+}
 
 
 class AscentDetector(ClosedOpenDetector):
@@ -51,6 +56,7 @@ class AscentDetector(ClosedOpenDetector):
             open_detector = AscentGroundingDetector(config.open_vocab_config)
         super().__init__(config, closed_detector=closed_detector, open_detector=open_detector)
         self.agreement = agreement_mode()
+        self.focused = FOCUSED_QUERIES if os.environ.get('MP3D_FOCUSED_RETRY') == '1' else {}
         self._closed_prompts = list(COCO)
         self._open_prompts = list(LABELS) + ["stair"]
         self.closed_detector.set_prompts(self._closed_prompts)
@@ -101,6 +107,13 @@ class AscentDetector(ClosedOpenDetector):
                 if category == "picture" and len(self._scope) == 1 and not selected and hints:
                     selected = self._picture_retry(rgb, closed, opened, hints, retry_log)
                     sources = ['picture_retry'] * len(selected)
+                if not selected and len(self._scope) == 1 and category in self.focused:
+                    query = self.focused[category]
+                    gate['focused_query'] = list(query)
+                    selected = [d for d in self._open_query(rgb, query)
+                                if d.label in query and d.score >= OPEN_SCORE]
+                    gate['focused_labels'] = [d.label for d in selected]
+                    sources = ['focused_retry'] * len(selected)
                 if has_closed:
                     gate["mixed_decode"] = getattr(self.open_detector, "decode_log", {})
             if not selected and self._corroborate == category:
@@ -163,5 +176,6 @@ class AscentDetector(ClosedOpenDetector):
     def preprocessing(self):
         return dict(super().preprocessing(), routing="ASCENT MP3D: filter by episode goal after inference",
                     caption=CAPTION + " stair .", mixed_fallback_caption=CAPTION,
+                    focused_queries={k: list(v) for k, v in self.focused.items()},
                     agreement=self.agreement, agreement_iou=AGREEMENT_IOU, bench_query=list(BENCH_QUERY),
                     goal_names=dict(GOALS), stair_threshold=STAIR_SCORE, picture_retry=PICTURE_RETRY)

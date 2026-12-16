@@ -37,6 +37,28 @@ def pair(closed=0.8, opened=0.4):
 RGB = np.zeros((10, 10, 3), np.uint8)
 
 
+@pytest.mark.parametrize('category,alias', [('counter', 'countertop'), ('chest_of_drawers', 'dresser'),
+                                           ('shower', 'shower stall')])
+def test_focused_miss_restores_caption_and_maps_alias(monkeypatch, category, alias):
+    monkeypatch.setenv('MP3D_FOCUSED_RETRY', '1')
+    detector, _, opened = pair()
+    target = mp3d_label_mapper().target_labels(category)
+    detector.set_prompts(target_stair_prompts(target))
+
+    def detect(rgb):
+        opened.calls.append(opened.names)
+        if 'stair' in opened.names:
+            return []
+        assert alias in opened.names
+        return [Detection2D(alias, score, (1, 1, 5, 5), 10, 10) for score in (.39, .41)]
+
+    opened.detect = detect
+    result, = detector.detect(RGB)
+    assert target.accepts(result.label) and result.score == .41
+    assert len(opened.calls) == 2 and opened.names == (*LABELS, 'stair')
+    assert detector.diagnostics()['goal_filter'][category]['focused_labels'] == [alias]
+
+
 def test_native_phrase_scores_and_query_order_not_category_mean_top_k():
     assert (BOX_GATE, TEXT_GATE) == (0.35, 0.25)
     boxes = [[-1., 2., 8., 11.]] * 4

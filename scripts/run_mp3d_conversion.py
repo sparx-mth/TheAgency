@@ -112,6 +112,7 @@ def main():
     parser.add_argument('--sam', choices=('native', 'ultralytics'), default='native')
     parser.add_argument('--block', choices=('baseline', 'cognav_cc'), default='cognav_cc')
     parser.add_argument('--agreement', choices=('off', 'sink', 'seating', 'both'), default='off')
+    parser.add_argument('--focused-retry', action='store_true')
     parser.add_argument('--split', choices=('train', 'val'), required=True)
     parser.add_argument('--jobs', type=int, choices=range(1, 7), default=4)
     group = parser.add_mutually_exclusive_group(required=True)
@@ -130,9 +131,11 @@ def main():
         vocabulary = src / 'sparx_agency/core/mapping/detection/ascent_vocabulary.py'
         require('MP3D_ASCENT_AGREEMENT' in vocabulary.read_text(), 'Unsupported agreement experiment')
     env['MP3D_ASCENT_AGREEMENT'] = args.agreement
+    env['MP3D_FOCUSED_RETRY'] = '1' if args.focused_retry else '0'
     receipt = dict(revision=rev, source=source_fingerprint(src / 'sparx_agency'), split=args.split,
                    sam=args.sam, block=args.block, manifest=rt.manifest_sha256(MODEL), model=MODEL,
-                   agreement=args.agreement, selection=checksum(ids) if ids is not None else 'full',
+                   agreement=args.agreement, focused_retry=args.focused_retry,
+                   selection=checksum(ids) if ids is not None else 'full',
                    driver_revision=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=REPO, text=True).strip(),
                    launcher=hashlib.sha256(Path(__file__).read_bytes()).hexdigest(), seed=17)
     rt.require_idle_ports((VLM, DETECTOR, MASK))
