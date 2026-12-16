@@ -10,6 +10,7 @@ from sparx_agency.core.planning.object_search.closing.ascent_motion import alter
 from sparx_agency.core.planning.object_search.closing.ascent_observation import mask_cluster
 from sparx_agency.core.planning.object_search.closing.ascent_verifier import candidate_view
 from sparx_agency.core.planning.object_search.frontier_views.scoring import WIRE_CODEC
+from sparx_agency.core.planning.object_search.interfaces import Detection
 from sparx_agency.core.planning.object_search.tests.pigeon_fixtures import at
 from sparx_agency.core.planning.object_search.tests.test_ascent_closing import build
 from sparx_agency.core.planning.object_search.tests.test_ascent_instance_recovery import LEFT, RIGHT
@@ -159,4 +160,31 @@ def test_no_side_view_uses_only_reachable_observed_progress_after_verification(m
     assert c.min_view_step == obs.step + 1 and not c.locked and not c.track.verified
     assert not p.route_memory.kind.startswith('frontier')
 
+
+def test_whole_frame_photograph_cannot_create_a_track_but_may_refine_one():
+    """X7HyMhZNoso/96: no depthless or placed takeover of the entire frame. O(pixels)."""
+    p, ep, det, _ = build(.95, .95, category='picture')
+    det.last_diagnostics = {'goal_filter': {'picture': {'sources': ['photograph_alias']}}}
+    box = Detection('picture', .58, (2., 2., 638., 478.))
+    det.detect = lambda rgb: [box]
+    for step in (1, 2):
+        obs = at(ep, step)
+        p.plan(obs if step == 1 else replace(obs, depth_m=np.full_like(obs.depth_m, np.inf)))
+        assert not p.closing.active and not p.closing.bank.tracks
+        assert p.closing.trace['boxes'][0]['drop'] == 'unlocalized_alias'
+    localized = (150., 80., 490., 400.)
+    det.detect = lambda rgb: [Detection('picture', .7, localized)]
+    p.plan(at(ep, 3))
+    old = p.closing.track
+    assert old is not None
+    # The *prompt* expands but SAM still segments the same object.
+    segment = p.segmenter.segment
+    p.segmenter.segment = lambda rgb, boxes: segment(rgb, [localized])
+    det.detect = lambda rgb: [box]
+    p.plan(at(ep, 4))
+    assert p.closing.track is old and old.seen == 4
+    obs = at(ep, 5)
+    p.plan(replace(obs, depth_m=obs.depth_m + 1.))
+    assert len(p.closing.bank.tracks) == 1 and old.seen == 4
+    assert p.closing.trace['boxes'][0]['drop'] == 'unlocalized_alias'
 

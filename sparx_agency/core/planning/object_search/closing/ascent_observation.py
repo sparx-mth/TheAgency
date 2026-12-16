@@ -120,6 +120,14 @@ def _accepted(closing, detection, gate, record):
             and iou(record['bbox'], partner) >= AGREEMENT_IOU)
 
 
+def _needs_anchor(record, shape):
+    """A bare 'photograph' covering all four borders can refer to the input image. O(1)."""
+    h, w = shape
+    x0, y0, x1, y1 = record['bbox']
+    return (record['branch'] == 'photograph_alias' and x0 <= .05 * w and y0 <= .05 * h
+            and x1 >= .95 * w and y1 >= .95 * h)
+
+
 def observe_boxes(closing, obs, origin):
     """The strongest unplaceable target box, if any. An unanswered service is not negative evidence."""
     p, bank, trace = closing.policy, closing.bank, closing.trace
@@ -141,7 +149,11 @@ def observe_boxes(closing, obs, origin):
         record['branch'] = next(sources, 'unspecified')
         if not _accepted(closing, d, gate, record):
             record["drop"] = "threshold"
+        elif _needs_anchor(record, obs.depth_m.shape) and closing.track is None:
+            record['drop'] = 'unlocalized_alias'
         else:
+            if _needs_anchor(record, obs.depth_m.shape):
+                record['requires_track'] = closing.track.id
             mask = owned_mask((cycle.masks or {}).get(d), d.xyxy, obs.depth_m.shape, record)
             missing |= mask is None
             cluster = mask_cluster(obs, mask, closing.rng, record)
@@ -149,7 +161,8 @@ def observe_boxes(closing, obs, origin):
                 bank.admit(obs, d, cluster, record, mask=mask)
                 if record.get("admission") == "admitted":
                     admitted[record["track_id"]] = (d, record)
-            if record.get("drop") in ("mask_missing", "mask_erosion", "depth", "clustering", "cloud_first_sighting_range"):
+            if 'requires_track' not in record and record.get("drop") in (
+                    "mask_missing", "mask_erosion", "depth", "clustering", "cloud_first_sighting_range"):
                 unplaced.append(d)
         closing.counts[record.get("drop", "cloud_admitted")] += 1
     trace["boxes_status"] = "mask_missing" if missing else "answered"

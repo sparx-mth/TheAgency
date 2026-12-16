@@ -92,6 +92,11 @@ class AscentTracks:
         centre = np.median(points, axis=0)
         box = tuple(map(float, detection.xyxy))
         t = self._associate(centre, obs, box)
+        if 'requires_track' in record and (t is None or t.id != record['requires_track']
+                or t.retired_from is not None or not t.cloud.trusted
+                or np.linalg.norm(points - t.anchor, axis=1).min() > self.surface_m):
+            record.update(drop='unlocalized_alias')
+            return
         if t is None:
             t = Candidate(self.next_id, centre)
         if t.retired_from is not None:
