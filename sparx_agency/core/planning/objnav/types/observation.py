@@ -18,6 +18,7 @@ from __future__ import annotations
 
 import numbers
 from dataclasses import dataclass
+from typing import Optional
 
 import numpy as np
 
@@ -44,6 +45,9 @@ class ObjNavObservation:
             vocabulary (``"tv_monitor"``, ``"Television"``).
         step: 0 for the observation ``reset`` returns, then one more per
             executed action.
+        depth_filled: Optional ``(H, W)`` boolean provenance. True marks a
+            finite value interpolated from other pixels of this same depth
+            image. Not another sensor; None for adapters without filling.
 
     Raises:
         ObservationError: If an image's shape or type disagrees with the
@@ -56,6 +60,7 @@ class ObjNavObservation:
     camera: CameraSpec
     target_category: str
     step: int
+    depth_filled: Optional[np.ndarray] = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.pose, AgentPose):
@@ -78,6 +83,10 @@ class ObjNavObservation:
             raise ObservationError(
                 "depth_m must be a %r floating-point array in metres, got %s"
                 % (size, _describe(depth)))
+        filled = self.depth_filled
+        if filled is not None and (not isinstance(filled, np.ndarray) or filled.shape != size
+                                   or filled.dtype != np.bool_):
+            raise ObservationError("depth_filled must be a %r boolean array, got %s" % (size, _describe(filled)))
         if not isinstance(self.target_category, str) or not self.target_category:
             raise ObservationError(
                 "target_category must be a non-empty string, got %r"

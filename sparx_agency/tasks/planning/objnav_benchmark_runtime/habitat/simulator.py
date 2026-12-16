@@ -210,6 +210,7 @@ class HabitatRGBDSimulator:
         self.depth_holes = depth_holes          # DepthHoleFill or None (every hole dropped, as the baselines do)
         self.depth_hole_stats = {"frames": 0, "frames_with_holes": 0, "holes": 0, "filled": 0,
                                  "pixels_filled": 0, "pixels_left": 0}
+        self.last_depth_filled = None
         self._sim = None
         self._scene = None
         self._semantic_objects = None  # per-scene {instance id: raw annotation category}
@@ -524,15 +525,22 @@ class HabitatRGBDSimulator:
             if ids.shape != rgb.shape[:2]:
                 raise EnvContractError("The semantic frame %s is not the RGB frame's size %s" % (ids.shape, rgb.shape[:2]))
             self.last_semantic = ids.astype(np.int32, copy=True)
+        return rgb, self.decode_depth(raw["depth"]), pose
+
+    def decode_depth(self, raw_depth):
+        """Decode the existing depth sensor, remembering finite interpolants. O(pixels) extra work."""
         counts = {}
-        depth = metric_depth(raw["depth"], self.camera, depth_holes=self.depth_holes, stats=counts)
+        depth = metric_depth(raw_depth, self.camera, depth_holes=self.depth_holes, stats=counts)
+        self.last_depth_filled = None
+        if counts.get('pixels_filled'):
+            self.last_depth_filled = (np.asarray(raw_depth).reshape(depth.shape) <= 0) & np.isfinite(depth)
         totals = self.depth_hole_stats
         totals["frames"] += 1
         if counts:
             totals["frames_with_holes"] += 1
             for key in ("holes", "filled", "pixels_filled", "pixels_left"):
                 totals[key] += int(counts.get(key, 0))
-        return rgb, depth, pose
+        return depth
 
     def close(self):
         """Release rendering memory before another scene/process takes it."""

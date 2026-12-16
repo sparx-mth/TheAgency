@@ -5,6 +5,7 @@ import math
 import numpy as np
 
 from sparx_agency.core.mapping.objects.ascent_cloud import AscentCloud
+from sparx_agency.core.planning.object_search.closing.ascent_observation import mask_cluster
 from sparx_agency.core.planning.object_search.closing.ascent_verifier import candidate_view
 from sparx_agency.core.planning.object_search.frontier_views.scoring import WIRE_CODEC
 from sparx_agency.core.planning.object_search.tests.pigeon_fixtures import at
@@ -76,6 +77,25 @@ def test_disconnected_new_surface_cannot_verify_an_old_nearer_point():
     arrival = p.plan(at(ep, 3, x=1.5))
     assert not arrival.stop
     assert p.closing.distance > .8 and p.closing.goal_xy[0] > 2.3
+
+
+def test_interpolation_is_not_a_range_measurement():
+    """An imputed foreground must not crowd out valid background or become a STOP. O(pixels)."""
+    p, ep, _, _ = build()
+    obs = at(ep, 1)
+    mask = np.zeros_like(obs.depth_m, dtype=bool)
+    mask[200:280, 280:360] = True
+    depth = obs.depth_m.copy()
+    depth[mask] = 1.1
+    filled = mask.copy()
+    p.plan(replace(obs, depth_m=depth, depth_filled=filled))
+    assert not p.closing.bank.tracks and p.closing.trace['boxes'][0]['drop'] == 'depth'
+    assert p.closing.trace['boxes'][0]['filled_px'] == 70 * 70
+    depth[220:255, 310:345] = 2.0
+    filled[220:255, 310:345] = False
+    mixed = replace(obs, depth_m=depth, depth_filled=filled)
+    cloud, _, _ = mask_cluster(mixed, mask, np.random.default_rng(17), {})
+    assert len(cloud) == 35 * 35 and np.allclose(cloud[:, 0], 2.0)
 
 
 def test_pruned_steering_point_cannot_survive_hysteresis():

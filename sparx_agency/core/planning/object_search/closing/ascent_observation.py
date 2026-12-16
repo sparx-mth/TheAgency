@@ -70,6 +70,11 @@ def mask_cluster(obs, mask, rng, record):
     if not record["eroded_px"]:
         record.setdefault("drop", "mask_erosion")
         return None
+    # Hole fill is useful to the occupancy map, but a neighbor's interpolated
+    # depth is not a measured target surface, even inside a confident mask.
+    if obs.depth_filled is not None:
+        record['filled_px'] = int(np.count_nonzero(inner & obs.depth_filled))
+        inner &= ~obs.depth_filled
     depth = np.where(inner, obs.depth_m, np.nan)
     world = backproject_depth(depth, obs.camera, obs.pose)
     record["depth_points"] = len(world)

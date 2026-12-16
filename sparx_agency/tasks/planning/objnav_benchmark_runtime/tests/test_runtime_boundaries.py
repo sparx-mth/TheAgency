@@ -8,7 +8,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
+from sparx_agency.core.mapping.depth.depth_holes import DepthHoleFill
+from sparx_agency.core.planning.objnav.errors import ObjNavInternalError, ObservationError
+from sparx_agency.core.planning.objnav.types.pose import AgentPose
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.env import HabitatObjNavEnv
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.simulator import HabitatRGBDSimulator, habitat_pose, metric_depth
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_detector import HttpDetector
 from sparx_agency.core.planning.object_search.settings import RPTSettings
@@ -77,6 +80,29 @@ def test_habitat_pose_and_depth_conversion_use_shared_units():
     assert habitat_pose((0, 0, 0), left, left).yaw == pytest.approx(np.pi / 2)
     values = metric_depth(np.array([[0, 0.1, 1, 5]], np.float32), camera())
     assert np.isnan(values[0, :2]).all() and values[0, 2] == 1 and np.isinf(values[0, 3])
+
+
+def test_hole_provenance_follows_the_current_frame_only():
+    """Expose interpolation provenance, not new depth or annotation data. O(pixels)."""
+    cam = camera()
+    bridge = HabitatRGBDSimulator(cam, actions(), .2, False, height_m=.7, depth_holes=DepthHoleFill())
+    env = SimpleNamespace(_simulator=bridge, _camera=cam, _episode=SimpleNamespace(target_category='chair'),
+                          _ground_truth=None, _steps=0)
+    rgb = np.zeros((480, 640, 3), np.uint8)
+    raw = np.full((480, 640, 1), 2., np.float32)
+    raw[100:120, 120:150] = 0.
+    raw[5, 6] = cam.max_depth_m
+    depth = bridge.decode_depth(raw)
+    obs = HabitatObjNavEnv._observation_from(env, (rgb, depth, AgentPose(0., 0.)))
+    assert obs.depth_m is depth and np.isinf(depth[5, 6]) and depth[110, 130] == 2.
+    assert np.array_equal(obs.depth_filled, raw[..., 0] == 0.)
+    assert bridge.depth_hole_stats['pixels_filled'] == 600
+    bridge.decode_depth(np.full((480, 640), 1., np.float32))
+    assert bridge.last_depth_filled is None and obs.depth_filled.sum() == 600
+    for wrong in [np.ones((480, 640), dtype=np.float32), np.ones((1, 1), dtype=bool)]:
+        bridge.last_depth_filled = wrong
+        with pytest.raises(ObservationError, match='depth_filled'):
+            HabitatObjNavEnv._observation_from(env, (rgb, depth, AgentPose(0., 0.)))
 
 
 class Response:

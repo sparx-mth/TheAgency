@@ -127,7 +127,8 @@ def configure_ascent(policy, info):
                                 "closed_threshold": COCO_SCORE, "open_threshold": OPEN_SCORE, "picture_retry": PICTURE_RETRY}
     if policy.settings.target_closing.method == "ascent":
         info["perception_fusion"] = "ASCENT floor-local instance tracks; shared VLM crop and scene check"
-        info["segmentation"].update(scope="each emitted target box", depth="box-intersected eroded mask to largest 3D DBSCAN cluster")
+        info["segmentation"].update(scope="each emitted target box",
+                                    depth="box-intersected eroded mask, measured non-filled pixels, largest DBSCAN cluster")
         info["ascent_closing"] = {"verification": "SAM-emphasized candidate crop + marked scene (not BLIP-2 cosine)",
                                  "surface_support_m": AscentTracks.surface_m,
                                  "stop_on_last_step": True,
