@@ -17,7 +17,7 @@ timeout or counterfactual is not an additional successful episode.
 ## Steps
 - [x] Verify primary journals, episode identity and pre-action STOP estimate.
 - [x] Test and dispatch a distinct budget STOP, including spawn and safety precedence.
-- [ ] Separate negative evidence from fresh permission; bound relooks and switched pursuit.
+- [x] Separate negative evidence from fresh permission; bound relooks and switched pursuit.
 - [ ] Check candidate, mask, verifier and terminal-point ownership, including recent views.
 - [ ] Validate detector counters, vocabulary and routing with positive and negative views.
 - [ ] Check observed depth, occlusion, association, expiry and reachable approaches.
@@ -42,6 +42,17 @@ validation for a frozen configuration. No annotation or scoring inputs to policy
   ASCENT now uses the policy's last-slot dispatch, distinct `LAST_STEP` phase;
   no scoring changes. 78 focused tests passed, including a full 500-decision
   agent/converter loop, active approach, spawn recovery and earlier safety halt.
+- 2026-12-16: `stop-smoke` (`8c411d2d`, 418 s, 3,272 actions) vs OFF, 12 **selected**
+  starts: 6→8, +2/−0, SR 50→66.67%, SPL 24.6742→25.8916%. Only pLe4wQe7qrG/144
+  (seating) was gained on action 500. 2azQ1b91cZZ/60 (table) diverged **before**
+  the treatment (STOP 339); QUCTc6BB5sX/86 (table) did not convert. Five real
+  budget STOPs. Retain the rule; do not infer a deterministic 65 gains.
+- 2026-12-16: No recorded timeout despite 35 non-target endings with ≥100 closing
+  actions; 19 wins also used ≥100. Six failing regressions now pass: preserve
+  negative votes and checked capture across releases, rearm retired hypotheses
+  only on admissible displaced evidence, one relook per 0.5 m, yield after 16
+  stationary or 100 pursuit actions across switches (16 non-pursuit steps to
+  restore budget). Terminal arrival still allowed. 93 tests passed. Next: paired smoke.
 
 ## Result
 Pending. Track the best fully measured run separately from every subset.

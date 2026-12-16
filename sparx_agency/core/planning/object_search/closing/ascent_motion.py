@@ -60,6 +60,36 @@ class ApproachMotion:
         return None
 
 
+class PursuitBudget:
+    """Count closing actions across switches; leave room for one normal and one recovery turn sequence."""
+    stationary_limit = 2 * ApproachMotion.in_place_limit
+    relook_displacement_m = .5
+
+    def __init__(self):
+        """Initialize once per episode, not on a release. O(1)."""
+        self.actions = self.stationary = 0
+        self.last = self.origin = None
+
+    def pause(self, step, xy, step_m, timeout, cooldown):
+        """Yield after a long pursuit or repeated turns at one pose. O(1)."""
+        if self.last is not None and step - self.last > cooldown:
+            self.actions = self.stationary = 0
+            self.last = self.origin = None
+        if self.origin is None or math.dist(xy, self.origin) >= step_m / 2:
+            self.origin, self.stationary = xy, 0
+        if self.actions >= timeout:
+            return 'timeouts'
+        if self.stationary >= self.stationary_limit:
+            return 'stationary_limit'
+        return None
+
+    def charge(self, step):
+        """Charge the action actually emitted; a vetoed forward is not progress. O(1)."""
+        self.last = step
+        self.actions += 1
+        self.stationary += 1
+
+
 def box_bearing(obs, box):
     """Image centre ray expressed in world XY, including camera pitch (optical x is right)."""
     k = obs.camera.intrinsics

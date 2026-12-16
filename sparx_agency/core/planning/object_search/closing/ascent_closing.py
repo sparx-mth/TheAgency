@@ -13,7 +13,8 @@ import numpy as np
 
 from sparx_agency.core.mapping.detection.ascent_vocabulary import GOALS, target_floor
 from sparx_agency.core.common.types import normalize_angle
-from sparx_agency.core.planning.object_search.closing.ascent_motion import ApproachMotion, alternative_view, box_bearing
+from sparx_agency.core.planning.object_search.closing.ascent_motion import (
+    ApproachMotion, PursuitBudget, alternative_view, box_bearing)
 from sparx_agency.core.planning.object_search.closing.ascent_observation import observe_boxes
 from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
 from sparx_agency.core.planning.object_search.closing.ascent_verifier import AscentVerifier
@@ -54,7 +55,8 @@ class AscentClosing:
         self.steps = 0
         self.goal_xy = self.distance = self.track = None
         self.motion = ApproachMotion()
-        self.relook = self.last_relook = self.view = None
+        self.budget = PursuitBudget()
+        self.relook = self.view = None
         self.tried_view = False
         self.min_view_step = -1
         self.failed_position = None
@@ -94,6 +96,15 @@ class AscentClosing:
             self.trace["takeover"] = "floor_initialization"  # cache any sighting; leave search its initialization action
             return
         selected = self.bank.choices(origin, obs.step, self.track)
+        pause = self.budget.pause(obs.step, self.observer_xy, self.policy.episode.action_spec.forward_step_m,
+                                  self.timeout_steps, self.bank.cooldown)
+        if pause and not self._terminal_in_reach(selected, obs, origin):
+            # Before take_over: repeated offers must not keep clearing the explorer's route.
+            self.trace["takeover"] = pause
+            self.counts[pause] += int(self.budget.last == obs.step - 1)
+            self.counts["yielded_frames"] += 1
+            self._release(pause)
+            return
         if selected is None:
             self.trace["takeover"] = "no_usable_cloud"
             self.counts["no_usable_cloud_frames"] += 1
@@ -138,10 +149,18 @@ class AscentClosing:
                 self.trace["stop"] = "veto_occluded_memory"
                 self._reject("occluded_memory")
                 return
-        if not self.terminal and self.steps >= self.timeout_steps:
-            self._reject("timeouts")
+        if not self.terminal and pause:
+            self._release(pause)
         elif not self.terminal and self.motion.exhaustion() and self.tried_view:
             self._reject(self.motion.exhaustion())
+
+    def _terminal_in_reach(self, selected, obs, origin):
+        """A budget limits walking, not verification of a possible immediate STOP. O(1)."""
+        if selected is None:
+            return False
+        t, _, distance = selected
+        return distance <= self.stop_m or (t is self.track and self.motion.stalled(
+            obs.step, t.id, distance, origin[:2], self.near_m, self.progress_m))
 
     def _verify(self, obs, switched, terminal_reason, entered_near):
         t = self.track
@@ -164,16 +183,14 @@ class AscentClosing:
     def _reacquire(self, obs, box):
         # One bearing-only look. Neither depth nor a STOP distance is invented. Do not steal
         # the same action back from exploration at the same spot on every subsequent frame.
+        spot = self.bank.relook_xy
+        if spot is not None and math.dist(spot, self.observer_xy) < self.budget.relook_displacement_m:
+            self.trace["relook"] = "cooldown"
+            self.counts["stationary_relooks_skipped"] += 1
+            return
+        self.bank.relook_xy = self.observer_xy
         yaw = box_bearing(obs, box.xyxy)
-        xy = obs.pose.x, obs.pose.y
         turn = self.policy.episode.action_spec.turn_angle_rad
-        if self.last_relook:
-            step, floor, spot, bearing = self.last_relook
-            if (self.floor == floor and obs.step - step < self.bank.cooldown and math.dist(spot, xy) < .5
-                    and abs(normalize_angle(bearing - yaw)) <= turn + 1e-6):
-                self.trace["relook"] = "cooldown"
-                return
-        self.last_relook = obs.step, self.floor, xy, yaw
         offset = normalize_angle(yaw - obs.pose.yaw)
         self.relook = yaw if abs(offset) > turn / 2 else obs.pose.yaw + math.copysign(turn, offset)
         self.phase = "RELOOK"
@@ -265,6 +282,9 @@ class AscentClosing:
         self.counts[reason] += 1
 
     def note_action(self, action):
+        if not self.terminal and self.phase != "LAST_STEP":
+            self.budget.charge(self.processed)
+            self.counts["pursuit_actions"] += 1
         self.motion.emitted(action)
 
     def note_blocked(self):
@@ -280,6 +300,7 @@ class AscentClosing:
                 "visible": bool(t and t.seen == self.processed), "bbox": t.bbox if t else None,
                 "confidence": t.confidence if t else None, "checked_view": t.checked if t else None,
                 "goal_xy": self.goal_xy, "range_m": self.distance, "approach_steps": self.steps,
+                "pursuit_steps": self.budget.actions, "stationary_steps": self.budget.stationary,
                 "failure": self.failure, "last_release": self.last_release, "counts": dict(self.counts),
                 "disabled_cells": sum(len(v.cloud.disabled) for v in tracks), "marked_cells": sum(len(v.cloud.marked) for v in tracks),
                 "provisional_groups": sum(len(v.cloud.provisional) for v in tracks), "verifier_calls": self.verifier.calls,

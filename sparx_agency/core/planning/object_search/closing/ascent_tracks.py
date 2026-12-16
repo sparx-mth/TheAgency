@@ -34,7 +34,8 @@ class Candidate:
         return self.score is not None and self.score >= MATCH_THRESHOLD
 
     def invalidate(self):
-        self.checked, self.score, self.rejected_views = -1, None, 0
+        """Revoke permission, not the instance's votes or capture identity. O(1)."""
+        self.score = None
 
 
 class AscentTracks:
@@ -47,6 +48,7 @@ class AscentTracks:
     def __init__(self):
         self.tracks = {}
         self.next_id = 1
+        self.relook_xy = None
 
     def expire(self, step):
         for key, t in list(self.tracks.items()):
@@ -79,7 +81,9 @@ class AscentTracks:
             if t.retry_after > obs.step or math.dist(t.retired_from, (obs.pose.x, obs.pose.y)) < .5:
                 record.update(track_id=t.id, drop="candidate_cooldown")
                 return
-            t.cloud, t.retired_from = AscentCloud(), None
+            # A real new viewpoint may repair a retirement. Don't spend the retry
+            # or clear negative evidence if this mask fails cloud admission.
+            t = Candidate(t.id, centre)
         if t.seen == obs.step:
             record.update(track_id=t.id, drop="duplicate_view")
             return
@@ -92,8 +96,8 @@ class AscentTracks:
         else:
             record['admission'] = 'admitted'
         if t.id not in self.tracks:
-            self.tracks[t.id] = t
             self.next_id += 1
+        self.tracks[t.id] = t
         t.seen, t.bbox, t.confidence = int(obs.step), box, float(detection.conf)
         t.view_xy = float(obs.pose.x), float(obs.pose.y)
         t.jpeg = candidate_view(obs.rgb, box)

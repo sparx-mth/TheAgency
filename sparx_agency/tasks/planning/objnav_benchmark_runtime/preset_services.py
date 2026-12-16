@@ -116,7 +116,7 @@ def check_ascent_services(identities, mask_floor):
 def configure_ascent(policy, info):
     from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
     from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
-    from sparx_agency.core.planning.object_search.closing.ascent_motion import ApproachMotion
+    from sparx_agency.core.planning.object_search.closing.ascent_motion import ApproachMotion, PursuitBudget
     from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
     from sparx_agency.core.planning.object_search.closing.ascent_verifier import MATCH_THRESHOLD
     from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
@@ -134,6 +134,9 @@ def configure_ascent(policy, info):
                                  "cooldown_steps": AscentTracks.cooldown, "no_route_limit": ApproachMotion.no_route_limit,
                                  "block_limit": ApproachMotion.blocked_limit, "in_place_limit": ApproachMotion.in_place_limit,
                                  "match_threshold": MATCH_THRESHOLD, "timeout_steps": AscentClosing.timeout_steps,
+                                 "timeout_scope": "emitted pursuit actions until a full cooldown without pursuit",
+                                 "stationary_limit": PursuitBudget.stationary_limit,
+                                 "relook_displacement_m": PursuitBudget.relook_displacement_m,
                                  "stop_m": AscentClosing.stop_m, "near_m": AscentClosing.near_m,
                                  "stalled_delta_m": AscentClosing.progress_m}
 
