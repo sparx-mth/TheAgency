@@ -56,7 +56,7 @@ def proposal(box, source):
     return dict(box=list(map(float, box.bbox_xyxy)), label=box.label, score=float(box.score), source=source)
 
 
-def inspect(detector, rgb, category):
+def inspect(detector, rgb, category, *, confirm=False):
     """Evaluate the live routing and independent queries without reusing a mutated prompt. O(proposals)."""
     labels = mp3d_label_mapper().target_labels(category)
     detector.set_prompts(target_stair_prompts(labels))
@@ -72,6 +72,16 @@ def inspect(detector, rgb, category):
         variants['literal'] = [p for p in main if p['source'] == 'open']
         variants['with_alias'] = [p for p in main if p['source'] != 'picture_retry']
         variants['retry_only'] = [p for p in main if p['source'] == 'picture_retry']
+        h, w = rgb.shape[:2]
+        variants['localized'] = [p for p in main if p['source'] != 'photograph_alias'
+                                 or p['box'][0] > .05 * w or p['box'][1] > .05 * h
+                                 or p['box'][2] < .95 * w or p['box'][3] < .95 * h]
+    if confirm:
+        # Agreement can only add a box on a direct miss. Removing it exactly
+        # reconstructs the earlier route on the same native forward pass.
+        variants['direct'] = [p for p in main if p['source'] != 'agreement']
+        return dict(proposals=variants, main_seconds=end - start, main_decode=evidence['decode'],
+                    gate=gate, picture_retry=evidence['picture_retry'])
     if category in ('plant', 'sink'):
         # Both models already run. Estimate a side-effect-free fallback from the exact full caption.
         opened = detector.open_detector.detect(rgb)
@@ -109,12 +119,16 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('frames', type=Path)
     parser.add_argument('output', type=Path)
+    parser.add_argument('--confirm-agreement', action='store_true')
     args = parser.parse_args()
     require(os.environ.get('CUDA_VISIBLE_DEVICES') == '', 'Hide CUDA devices; this probe is CPU only')
+    os.environ['MP3D_ASCENT_AGREEMENT'] = 'both' if args.confirm_agreement else 'off'
     cv2.setNumThreads(1)
     args.output.mkdir(parents=True, exist_ok=False)
     idx = args.frames / 'index.json'
     panel = list(queries(read(idx)))
+    if args.confirm_agreement:
+        panel = [item for item in panel if item[0] in ('seating', 'sink', 'picture')]
     cfg = AscentDetector().cfg
     if not isinstance(cfg.open_vocab_config, GroundingDinoConfig):
         raise ValueError('Expected native GroundingDINO configuration')
@@ -125,6 +139,7 @@ def main():
         raise ValueError('Unexpected native main query')
     save(args.output / 'receipt.json', dict(panel=hashlib.sha256(idx.read_bytes()).hexdigest(),
                                            torch=version('torch'), short=SHORT, caption=opened.caption,
+                                           agreement=detector.agreement,
                                            releases={k: v.sha256 for k, v in RELEASES.items()}, selection_seed=17))
     samples = []
     with (args.output / 'views.jsonl').open('x') as stream:
@@ -136,7 +151,7 @@ def main():
                 raise ValueError('Undecodable frame: ' + row['file'])
             rgb = cv2.cvtColor(bgr, cv2.COLOR_BGR2RGB)
             result = dict(category=category, role=role, file=row['file'], refs=row['refs'],
-                          **inspect(detector, rgb, category))
+                          **inspect(detector, rgb, category, confirm=args.confirm_agreement))
             samples.append(result)
             stream.write(json.dumps(result, allow_nan=False) + '\n')
             stream.flush()

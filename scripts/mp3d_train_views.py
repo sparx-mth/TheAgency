@@ -39,11 +39,19 @@ def views(replay, scene, limit):
             candidates = goal['view_points']
             if not candidates:
                 continue
-            index = int(rank(f"{scene}/{goal['object_id']}")[:8], 16) % len(candidates)
-            published = candidates[index]['agent_state']
+            first = int(rank(f"{scene}/{goal['object_id']}")[:8], 16) % len(candidates)
+            for offset in range(len(candidates)):
+                index = (first + offset) % len(candidates)
+                published = candidates[index]['agent_state']
+                try:
+                    rotation = np.asarray(xyzw_to_wxyz(published['rotation']))
+                except ValueError:
+                    continue  # never use a non-unit annotation
+                break
+            else:
+                continue
             # Rounded goal-view quaternions can fail Sim's squared-norm check.
             # Do not change the loader or any navigation episode's start.
-            rotation = np.asarray(xyzw_to_wxyz(published['rotation']))
             frame = bridge.reset(glb, navmesh, published['position'], rotation / np.linalg.norm(rotation), 17)
             obs = env._observation_from(frame)
             ids = set(map(int, np.unique(replay.source.lookup(obs.rgb))))
@@ -58,7 +66,7 @@ def views(replay, scene, limit):
             # detection for the focal object, including the existing on-object filter.
             if int(goal['object_id']) not in replay.detector.last_instances_by_box.values() or not refs[category]:
                 continue
-            yield obs.rgb, dict(scene=scene, focus=category, instance=int(goal['object_id']), view=index,
+            yield obs.rgb, dict(scene=scene, focus=category, instance=int(goal['object_id']), view=index, skipped=offset,
                                 eligible=sorted(replay.goals), painted=painted, refs=dict(refs))
 
 
