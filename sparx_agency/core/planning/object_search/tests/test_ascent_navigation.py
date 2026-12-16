@@ -68,8 +68,12 @@ def test_unplanned_frontier_cannot_retry_a_refused_forward(monkeypatch):
     assert p._navigate(obs, world, (2., 0.), 'frontier', planner=p.squeeze_planner) is None
     assert p.route_memory.cleared == 'refused_fallback_step'
     assert p._navigate(obs, world, (3., 0.), 'frontier/18') is None
+    # x8F5xyUWy9e/19: escape has just turned one tick away. A new
+    # waypoint command must not turn back into the same refused translation.
+    turned = at(ep, 2, yaw=ep.action_spec.turn_angle_rad)
+    assert p._navigate(turned, world, (3., 0.), 'frontier') is None
     assert p.route_memory.path is None and p._route is None and p._goal is None
-    assert p._navigate(obs, world, (0., 2.), 'frontier') is not None, 'turns remain legal'
+    assert p._navigate(turned, world, (0., 2.), 'frontier') is not None, 'turns remain legal'
     later = at(ep, p.settings.kinematic.refused_move_actions + 2)
     assert p._navigate(later, world, (2., 0.), 'frontier') is not None
 

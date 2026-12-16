@@ -33,6 +33,7 @@ import numpy as np
 
 from sparx_agency.core.common.types import normalize_angle
 from sparx_agency.core.planning.objnav.action_converter.converter import DiscreteActionConverter
+from sparx_agency.core.planning.objnav.action_converter.transition import apply_action
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.planners.astar.cost_grid_2d import assemble_cost_grid, build_collision_mask
 from sparx_agency.core.planning.planners.lattice import DiscreteActionLatticePlanner, LatticePlannerParams
@@ -273,21 +274,28 @@ class KinematicFollower:
             self.invalidate("vetoed_" + action.name)
 
     def repeats_refused_step(self, observation, command):
-        """Check a fresh unplanned route against the lattice's own motion memory. O(refusals + waypoints)."""
+        """Check only the first translation of an unplanned route. O(refusals + turns × waypoints)."""
         if command.actions or command.info.get('kinematic', {}).get('status') != 'unplanned':
             return False
         pose = observation.pose
         self.lattice.expire(observation.step)
-        if not self.lattice.move_refused(pose.x, pose.y, pose.yaw):
+        if not self.lattice.refused:
             return False
-        # Replanning after a refusal resets the path; preview without changing the
-        # real converter's history, camera command, or executed-action ledger.
-        preview = DiscreteActionConverter(self.policy.episode.action_spec, self.policy.converter_params)
-        preview.record_emitted_action(pose, DiscreteAction.MOVE_FORWARD)
-        if preview.step(pose, command).action != DiscreteAction.MOVE_FORWARD:
-            return False
-        self.stats['refused_fallbacks'] = self.stats.get('refused_fallbacks', 0) + 1
-        return True
+        # A turn toward the refused heading can undo escape on the next tick.
+        # Never advance the real converter or simulate translation through a wall.
+        spec = self.policy.episode.action_spec
+        preview = DiscreteActionConverter(spec, self.policy.converter_params)
+        for _ in range(math.ceil(math.pi / spec.turn_angle_rad) + 1):
+            action = preview.step(pose, command).action
+            if action == DiscreteAction.MOVE_FORWARD:
+                if self.lattice.move_refused(pose.x, pose.y, pose.yaw):
+                    self.stats['refused_fallbacks'] = self.stats.get('refused_fallbacks', 0) + 1
+                    return True
+                break
+            if action not in (DiscreteAction.TURN_LEFT, DiscreteAction.TURN_RIGHT):
+                break
+            pose = apply_action(pose, action, spec)
+        return False
 
     def note_refused(self, observation):
         """The simulator refused the MOVE_FORWARD from this pose: no plan steps forward from here again."""
