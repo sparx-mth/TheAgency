@@ -4,7 +4,6 @@ High-level direction only — no implementation detail here. Each line becomes a
 entry under `entries/` when work actually starts on it.
 
 ## Now
-- [ ] Present the navigation system with recorded examples and verified benchmark results → [entry 064](entries/064-navigation-brief.md)
 - [ ] Improve MP3D ASCENT ObjectNav success **and** SPL under the official protocol → [entry 063](entries/063-mp3d-ascent-conversion.md)
 - [ ] MP3D household ObjectNav: recover visible boxes and close on the verified instance; measure paired gains **and losses** → [entry 058](entries/058-mp3d-ascent-instance-closing.md)
 - [ ] Full stable ZSON validation, four fresh VLM arms on MP3D followed by four on HM3D → [entry 054](entries/054-zson-weekend-validation.md)
@@ -46,6 +45,7 @@ entry under `entries/` when work actually starts on it.
 - Visual ObjectNav: compare the eight frontier partitions (baseline, four published, three local) on paired starts, the reference `opening_visit` against the baseline first (not part of [058](entries/058-zson-frontier-partitions.md) or [059](entries/059-local-frontier-partitions.md)).
 
 ## Done
+- [x] Present the navigation system with recorded examples and verified benchmark results → [entry 064](entries/064-navigation-brief.md)
 - [x] Run baseline and all seven frontier clustering blocks with GT perception on the same locked 500 MP3D episodes as the detector campaign → [entry 061](entries/061-clustering-ablation-gt-500.md)
 - [x] Complete the locked 500-episode MP3D benchmark for baseline and all seven frontier clustering blocks, with checkpoint recovery and a verified final comparison → [entry 060](entries/060-clustering-ablation-500.md)
 - [x] Design local frontier partitions for the visual question, measure them on recorded maps and routes, and make them selectable beside the published ones → [entry 059](entries/059-local-frontier-partitions.md)

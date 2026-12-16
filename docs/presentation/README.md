@@ -2,7 +2,9 @@
 
 [Editable PowerPoint](SPARX-Agency.pptx) · [Static PDF](SPARX-Agency.pdf) · [Offline slide player](SPARX-Agency.html)
 
-For five slides, skip **System map**. For a shorter demo, present **Voice**, **Doorway** and **Results**. Each slide stands on its own. In PowerPoint, click a video in Slide Show view. The three clips are silent and embedded; the PDF uses stills. The notes under each slide include talking points and sources.
+Open the HTML file in a browser and press **S** to pick slides. Choose **Five core slides** to omit the system map, **Three-slide demo** for Voice, Doorway and Results, or tick any combination. Use **← / →** to navigate, **Space** to play or pause a clip, **F** for full screen and **N** for notes. The notes appear on the same display.
+
+In PowerPoint, reorder or hide slides as needed and click a video in Slide Show view. The three clips are silent and embedded. The PDF uses stills. The notes under each slide include talking points and sources.
 
 ## What each example shows
 

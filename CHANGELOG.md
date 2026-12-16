@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Added (2026-12-16, indoor navigation presentation)
+- [SPARX Agency slides](docs/presentation/README.md) combine five core slides and an optional system map with three short clips, speaker notes and sourced results. The editable PowerPoint, PDF and offline slide picker separate recorded navigation from the illustrative doorway comparison. [Entry 064](docs/progress/entries/064-navigation-brief.md).
+
 ### Fixed (MP3D loss-cohort reporting)
 - Live ASCENT progress tolerates the empty journal that precedes `run.json`, but never counts a score without validated metadata. The isolated 698-run workflow compares the corrected arm to both the original losses and the exact matched weights-only snapshot.
 

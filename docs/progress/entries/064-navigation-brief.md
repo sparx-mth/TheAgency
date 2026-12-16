@@ -2,9 +2,9 @@
 
 **Branch:** `feat/navigation-brief`
 
-**Status:** in-progress
+**Status:** done
 
-**Roadmap item:** [Present the navigation system](../ROADMAP.md#now)
+**Roadmap item:** [Present the navigation system](../ROADMAP.md#done)
 
 ## Goal
 Build a compact, editable talk with short embedded videos, presenter notes and a static copy.
@@ -15,7 +15,7 @@ The speaker should be able to select individual slides without conflating the vo
 ## Steps
 - [x] Trace the speech, perception, search, learned navigation and control paths; locate completed experiments and recordings.
 - [x] Verify the metrics against episode records and prepare short, attributed media.
-- [ ] Compose the slides and notes; render a PDF and verify layout, media and playback packaging.
+- [x] Compose the slides and notes; render a PDF and verify layout, media and playback packaging.
 
 ## Open questions
 - None. The doorway comparison is illustrative, not a measured head-to-head result.
@@ -26,4 +26,6 @@ The speaker should be able to select individual slides without conflating the vo
 - 2026-12-16: In the doorway fixture, weighted A* found a route from both test poses on the clear map and neither after two cells were marked occupied. The animation scripts a fresh observation; no distance threshold or comparative model performance was measured.
 
 ## Result
-Pending.
+[Presentation and source guide](../../presentation/README.md) · [Changelog](../../../CHANGELOG.md#unreleased)
+
+Five core slides plus one optional architecture slide. Checked all six rendered pages for text collisions and margins, the chart against the archived counts, and each PowerPoint video relationship and poster. Decoded all three H.264 clips (6, 10 and 8 seconds). Tested selection, notes, fullscreen and playback in offline Chrome. PowerPoint itself was not available on Linux.
