@@ -18,13 +18,18 @@ SYSTEM = ('Left: the candidate crop. Right: its red box in the original room for
           'Use zero if absent. Return only JSON: {"probability": <number from 0 to 1>}.')
 
 
-def candidate_view(rgb, bbox):
-    """Keep one compressed, source-aligned view per track; do not retain full frame histories."""
+def candidate_view(rgb, bbox, mask=None):
+    """Emphasize this mask, with an unmodified scene for context. O(pixels)."""
     h, w = rgb.shape[:2]
     x0, y0, x1, y1 = clip_xyxy(bbox, w, h)
-    crop = rgb[math.floor(y0):math.ceil(y1), math.floor(x0):math.ceil(x1)]
+    region = np.s_[math.floor(y0):math.ceil(y1), math.floor(x0):math.ceil(x1)]
+    crop = rgb[region]
     if not crop.size:
         raise ValueError("empty verification crop")
+    if mask is not None:
+        if mask.shape != (h, w) or not mask[region].any():
+            raise ValueError("candidate mask does not support its crop")
+        crop = np.where(mask[region][..., None], crop, crop // 4)
     panels = []
     for image in (crop, marked_view(rgb, bbox)):
         ih, iw = image.shape[:2]

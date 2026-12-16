@@ -18,7 +18,7 @@ timeout or counterfactual is not an additional successful episode.
 - [x] Verify primary journals, episode identity and pre-action STOP estimate.
 - [x] Test and dispatch a distinct budget STOP, including spawn and safety precedence.
 - [x] Separate negative evidence from fresh permission; bound relooks and switched pursuit.
-- [ ] Check candidate, mask, verifier and terminal-point ownership, including recent views.
+- [x] Check candidate, mask, verifier and terminal-point ownership, including recent views.
 - [ ] Validate detector counters, vocabulary and routing with positive and negative views.
 - [ ] Check observed depth, occlusion, association, expiry and reachable approaches.
 - [ ] Separate MobileSAM implementation from frontier partition on fixed starts.
@@ -53,6 +53,19 @@ validation for a frozen configuration. No annotation or scoring inputs to policy
   only on admissible displaced evidence, one relook per 0.5 m, yield after 16
   stationary or 100 pursuit actions across switches (16 non-pursuit steps to
   restore budget). Terminal arrival still allowed. 93 tests passed. Next: paired smoke.
+- 2026-12-16: `state-smoke` (`416b664f`, 437 s), 9/12, **75% / 30.6330%**, 2,565
+  actions, 552 vs 717 VLM calls. +Z6MFQCViBuw/68 (chair, 487→3 relooks, success
+  94), +QUCTc6BB5sX/86 (table), −pLe4wQe7qrG/144 (seating). The last two
+  diverged at frontiers 38 and 27, not a demonstrated closing effect. X7HyMhZNoso/96
+  moved 62 m but still failed (219 negative replies). 2azQ1b91cZZ/23 dropped
+  from 427 to 5 relooks but now stopped at a wrong cabinet. Keep both failures.
+- 2026-12-16: Offline `off-audit.json`: 516/540 failed target points >0.5 m
+  outside eligible OBBs, but only 8 outside their own box; also 12 such wins.
+  Scores 0.98/1.00 in both populations. 583 wins used stored views and 500 used
+  a different frame for range vs verification. No threshold or fresh-box veto.
+  Six new red→green tests: intersect mask with prompt, attenuate background only
+  in the crop, track both point sources, check old surfaces against last capture,
+  never steer to pruned data. Pending controlled train result, not promoted.
 
 ## Result
 Pending. Track the best fully measured run separately from every subset.

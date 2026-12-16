@@ -20,7 +20,7 @@ class AscentCloud:
         self.provisional = {}
         self.marked = set()
         self.disabled = set()
-        self.previous_goal = None
+        self.previous_goal = self._goal_group = self.goal_source = None
         self.terminal_xyz = self.terminal_source = None
         self.last_admission = None
         self._sources = {}
@@ -84,17 +84,20 @@ class AscentCloud:
             self.provisional = {k: pts for k, pts in self.provisional.items() if id(pts) not in old}
             for key in old:
                 del self._sources[key]
-            self.previous_goal = None
+            if id(self._goal_group) in old:
+                self.previous_goal = self._goal_group = self.goal_source = None
 
-    def select(self, camera_xyz):
+    def select(self, camera_xyz, *, only_step=None):
         """Return the hysteretic planar goal and *independent* raw terminal distance.
 
         ASCENT steers to the closest point in XY. Its STOP measure is the XY
         range of the point closest in XYZ (map_controller.py:845-866).
         """
         groups = self.trusted or self.provisional.values()
+        if only_step is not None:
+            groups = [p for p in groups if (self._sources.get(id(p)) or {}).get('step') == only_step]
         if not groups:
-            self.previous_goal = None
+            self.previous_goal = self._goal_group = self.goal_source = None
             self.terminal_xyz = self.terminal_source = None
             return None
         # Each group is bounded by the 5,000-point observation sample. Keep
@@ -105,17 +108,19 @@ class AscentCloud:
             dxy = np.einsum('ij,ij->i', delta[:, :2], delta[:, :2])
             i = int(np.argmin(dxy))
             if dxy[i] < best_xy:
-                best_xy, goal = dxy[i], points[i, :2]
+                best_xy, goal, owner = dxy[i], points[i, :2], points
             dxyz = dxy + delta[:, 2] ** 2
             j = int(np.argmin(dxyz))
             if dxyz[j] < best_xyz:
                 best_xyz, terminal_xy = dxyz[j], dxy[j]
                 self.terminal_xyz = tuple(map(float, points[j]))
                 self.terminal_source = self._sources.get(id(points))
-        if self.previous_goal is not None:
+        if self.previous_goal is not None and any(p is self._goal_group for p in groups):
             shift = np.linalg.norm(goal - self.previous_goal)
             if shift < 0.1 or (shift < 0.5 and best_xy > 4.0):
-                goal = self.previous_goal
+                goal, owner = self.previous_goal, self._goal_group
+        self._goal_group = owner
+        self.goal_source = self._sources.get(id(owner))
         self.previous_goal = goal.copy()
         return tuple(map(float, goal)), float(np.sqrt(terminal_xy))
 
@@ -127,4 +132,4 @@ class AscentCloud:
         self.provisional.clear()
         self._sources.clear()
         self.terminal_xyz = self.terminal_source = None
-        self.previous_goal = None
+        self.previous_goal = self._goal_group = self.goal_source = None

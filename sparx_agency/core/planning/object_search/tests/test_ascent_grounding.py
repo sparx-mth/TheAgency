@@ -1,0 +1,90 @@
+"""Instance-local terminal and mask receipts. No simulator geometry."""
+from dataclasses import replace
+import math
+
+import numpy as np
+
+from sparx_agency.core.mapping.objects.ascent_cloud import AscentCloud
+from sparx_agency.core.planning.object_search.closing.ascent_verifier import candidate_view
+from sparx_agency.core.planning.object_search.frontier_views.scoring import WIRE_CODEC
+from sparx_agency.core.planning.object_search.tests.pigeon_fixtures import at
+from sparx_agency.core.planning.object_search.tests.test_ascent_closing import build
+from sparx_agency.core.planning.object_search.tests.test_ascent_instance_recovery import LEFT, RIGHT
+from sparx_agency.core.planning.objnav.camera_geometry import project_to_image
+
+
+def test_large_neighbor_cannot_own_the_cloud_of_a_different_prompt():
+    """The larger of two SAM components is outside the prompted box. O(pixels)."""
+    p, ep, det, _ = build()
+    det.detect = lambda rgb: [LEFT]
+    obs = at(ep, 1)
+    mask = np.zeros_like(obs.depth_m, dtype=bool)
+    mask[210:270, 140:200] = True
+    mask[120:320, 410:560] = True
+    p.segmenter.segment = lambda rgb, boxes: [mask]
+    p.plan(obs)
+    t = p.closing.track
+    assert t.anchor[1] > 0 and t.cloud.terminal_xyz[1] > 0
+    assert p.closing.trace['boxes'][0]['outside_box_px'] == 30000
+    pixels, _ = project_to_image(t.cloud.trusted[0], obs.camera, obs.pose)
+    assert np.all((pixels[:, 0] >= LEFT.xyxy[0]) & (pixels[:, 0] < LEFT.xyxy[2]))
+    assert mask.sum() == 33600, 'do not edit shared masks'
+
+
+def test_swapped_mask_never_drives_verification_or_steering():
+    """Disjoint SAM response must not be replaced by unmasked box depth. O(pixels)."""
+    p, ep, det, _ = build()
+    det.detect = lambda rgb: [LEFT]
+    segment = p.segmenter.segment
+    p.segmenter.segment = lambda rgb, boxes: segment(rgb, [RIGHT.xyxy])
+    p.plan(at(ep, 1))
+    assert not p.closing.bank.tracks and not p.closing.verifier.calls
+    assert p.closing.trace['boxes'][0]['drop'] == 'mask_disjoint'
+
+
+def test_verification_crop_excludes_distractor_but_context_retains_it():
+    """Only the mask owns the candidate panel; the source RGB remains immutable. O(pixels)."""
+    rgb = np.full((240, 320, 3), 230, np.uint8)
+    mask = np.zeros(rgb.shape[:2], bool)
+    mask[:, :160] = True
+    image = WIRE_CODEC.decode(candidate_view(rgb, (0, 0, 320, 240), mask))
+    assert image[120, 80].mean() > 210 and image[120, 240].mean() < 120
+    assert image[120, 560].mean() > 210 and (rgb == 230).all()
+
+
+def test_stored_verified_arrival_names_both_sources():
+    """A detection gap is not counterevidence. O(frames)."""
+    p, ep, det, _ = build(.99)
+    p.plan(at(ep, 1))
+    det.confidence = 0.
+    cmd = p.plan(at(ep, 2, x=1.5))
+    trace = p.closing.trace
+    assert cmd.stop and trace['seen'] == 1
+    assert trace['range_source']['track_id'] == trace['goal_source']['track_id'] == cmd.info['track_id']
+    assert trace['range_source']['step'] == cmd.info['verified_view'] == 1
+
+
+def test_disconnected_new_surface_cannot_verify_an_old_nearer_point():
+    """Overlap in the image and proximity to the anchor alone are not depth agreement. O(pixels)."""
+    p, ep, det, _ = build(.99, .99)
+    p.plan(at(ep, 1))
+    # Same box, a new surface 35 cm behind it. Both were valid, but on approach
+    # only the old surface would authorize STOP, not the newly checked one.
+    obs = at(ep, 2)
+    p.plan(replace(obs, depth_m=obs.depth_m + .35))
+    det.confidence = 0.
+    arrival = p.plan(at(ep, 3, x=1.5))
+    assert not arrival.stop
+    assert p.closing.distance > .8 and p.closing.goal_xy[0] > 2.3
+
+
+def test_pruned_steering_point_cannot_survive_hysteresis():
+    """A provisional source may disappear before a nearby trusted one is picked. O(groups)."""
+    cloud = AscentCloud()
+    origin = np.zeros(3)
+    cloud.add(np.array([[2., 0., 0.]]), np.array([True]), origin, source={'step': 0})
+    cloud.select(origin)
+    cloud.add(np.array([[2.05, 0., 0.]]), np.array([False]), origin, source={'step': 1})
+    cloud.prune(origin, 0., math.pi / 2, 5.)
+    assert cloud.select(origin)[0] == (2.05, 0.)
+    assert cloud.goal_source == cloud.terminal_source == {'step': 1}

@@ -131,6 +131,7 @@ class AscentClosing:
         stalled = self.motion.stalled(obs.step, t.id, distance, origin[:2], self.near_m, self.progress_m)
         reason = "close_range" if distance <= self.stop_m else "forward_stall" if stalled else None
         self.trace.update(track_id=t.id, seen=t.seen, prior_forward=self.motion.forward,
+                          goal_source=t.cloud.goal_source, range_source=t.cloud.terminal_source,
                           previous_action=getattr(self.motion.last_action, "name", None))
         self._verify(obs, switched, reason, was_far and distance < self.near_m)
         if t.rejected_views >= 2:
@@ -138,13 +139,13 @@ class AscentClosing:
             return
         self.terminal = bool(reason and self.locked)
         if reason:
-            self.trace.update(stop=reason, stop_xyz=t.cloud.terminal_xyz, range_source=t.cloud.terminal_source)
+            self.trace.update(stop=reason, stop_xyz=t.cloud.terminal_xyz, checked_view=t.checked)
             if not self.locked and self.view is None:
                 self.trace["stop"] = "veto_unverified"
                 self._reject("unverified")
                 return
             world = self.policy.last_world
-            if self.terminal and t.seen != obs.step and world is not None and not map_sight_clear(
+            if self.terminal and t.cloud.terminal_source['step'] != obs.step and world is not None and not map_sight_clear(
                     world, (obs.pose.x, obs.pose.y), t.cloud.terminal_xyz[:2], skip_to_m=MEMORY_SIGHT_MARGIN_M):
                 self.trace["stop"] = "veto_occluded_memory"
                 self._reject("occluded_memory")
@@ -178,7 +179,8 @@ class AscentClosing:
             self.counts["verification_" + result] += 1
             self.trace["verification"] = {"track_id": t.id, "capture_step": t.seen, "bbox": t.bbox,
                                           "stored": t.seen != obs.step, "score": t.score, "result": result}
-        self.locked = t.verified and obs.step - t.checked <= self.bank.max_gap and t.checked >= self.min_view_step
+        self.locked = (t.verified and obs.step - t.checked <= self.bank.max_gap and t.checked >= self.min_view_step
+                       and (not terminal_reason or t.checked == t.seen))
 
     def _reacquire(self, obs, box):
         # One bearing-only look. Neither depth nor a STOP distance is invented. Do not steal

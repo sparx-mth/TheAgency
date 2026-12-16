@@ -22,7 +22,8 @@ class Candidate:
     bbox: tuple = ()
     view_xy: tuple = ()
     confidence: float = 0.0
-    jpeg: Optional[bytes] = None
+    jpeg: Optional[bytes] = field(default=None, repr=False)
+    support: Optional[np.ndarray] = field(default=None, repr=False)
     checked: int = -1             # capture step, NOT the step at which the stored view was queried
     score: Optional[float] = None
     rejected_views: int = 0
@@ -37,10 +38,26 @@ class Candidate:
         """Revoke permission, not the instance's votes or capture identity. O(1)."""
         self.score = None
 
+    def select(self, origin, tolerance):
+        """Require older steering and terminal points to agree with the verifier's surface. O(points)."""
+        selection = self.cloud.select(origin)
+        if selection is None:
+            return None
+        for point, source in ((self.cloud.terminal_xyz, self.cloud.terminal_source),
+                              (selection[0], self.cloud.goal_source)):
+            if not source or source['track_id'] != self.id or self.support is None:
+                raise ValueError('ASCENT cloud has no owning candidate view')
+            if source['step'] != self.seen:
+                delta = self.support[:, :len(point)] - point
+                if np.min(np.einsum('ij,ij->i', delta, delta)) > tolerance ** 2:
+                    return self.cloud.select(origin, only_step=self.seen)
+        return selection
+
 
 class AscentTracks:
     """One association bank per floor. Only the chosen track supplies a goal and a range."""
     association_m = 0.45
+    surface_m = 0.2  # same scale as one connected DBSCAN neighborhood
     continuity_steps = 2
     max_gap = 6
     cooldown = 16
@@ -70,7 +87,7 @@ class AscentTracks:
                 return t
         return None
 
-    def admit(self, obs, detection, cluster, record):
+    def admit(self, obs, detection, cluster, record, *, mask=None):
         points, provisional, origin = cluster
         centre = np.median(points, axis=0)
         box = tuple(map(float, detection.xyxy))
@@ -87,7 +104,7 @@ class AscentTracks:
         if t.seen == obs.step:
             record.update(track_id=t.id, drop="duplicate_view")
             return
-        source = {"step": int(obs.step), "bbox": box}
+        source = {"step": int(obs.step), "bbox": box, "track_id": t.id, "label": detection.cls}
         if not t.cloud.add(points, provisional, origin, source=source):
             record.update(drop="cloud_" + t.cloud.last_admission)
             if t.cloud.last_admission != 'refinement_range' or not (t.cloud.trusted or t.cloud.provisional):
@@ -100,7 +117,7 @@ class AscentTracks:
         self.tracks[t.id] = t
         t.seen, t.bbox, t.confidence = int(obs.step), box, float(detection.conf)
         t.view_xy = float(obs.pose.x), float(obs.pose.y)
-        t.jpeg = candidate_view(obs.rgb, box)
+        t.jpeg, t.support = candidate_view(obs.rgb, box, mask), points
         record.update(track_id=t.id, provisional_points=int(provisional.sum()))
 
     def choices(self, origin, step, current):
@@ -108,7 +125,7 @@ class AscentTracks:
         for t in self.tracks.values():
             if t.retired_from is not None or step - t.seen > self.max_gap:
                 continue
-            selected = t.cloud.select(origin)
+            selected = t.select(origin, self.surface_m)
             if selected is not None:
                 xy, distance = selected
                 # Do not switch a verified approach on one flicker; beyond that grace a
@@ -121,6 +138,6 @@ class AscentTracks:
     def retire(self, track, step, xy):
         track.cloud.suppress()  # only this candidate; other objects on the floor survive
         track.invalidate()
-        track.jpeg = None
+        track.jpeg = track.support = None
         track.retry_after = step + self.cooldown
         track.retired_from = xy

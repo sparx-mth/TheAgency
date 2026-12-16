@@ -6,9 +6,11 @@ import math
 
 import numpy as np
 
+from sparx_agency.core.common.math.bbox import clip_xyxy
 from sparx_agency.core.mapping.objects.pointcloud_fusion.clustering import largest_dbscan_cluster
 from sparx_agency.core.mapping.objects.pointcloud_fusion.extraction import erode
 from sparx_agency.core.mapping.objects.pointcloud_fusion.voxels import random_subset
+from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
 from sparx_agency.core.planning.object_search.perception.cycle import PerBoxTargetStairCycle
 from sparx_agency.core.planning.objnav.camera_geometry import backproject_depth, world_T_camera_optical
 
@@ -41,6 +43,23 @@ def at_image_edge(mask):
                 (left >= 2 * (width // 3) and right >= int(0.95 * width)))
 
 
+def owned_mask(mask, box, shape, record):
+    """Clip SAM's potentially larger component to its own XYXY prompt. O(pixels)."""
+    if mask is None:
+        return None
+    if mask.shape != shape:
+        raise ValueError('ASCENT mask and depth must be pixel aligned')
+    h, w = shape
+    x0, y0, x1, y1 = clip_xyxy(box, w, h)
+    region = np.s_[math.floor(y0):math.ceil(y1), math.floor(x0):math.ceil(x1)]
+    owned = np.zeros(shape, dtype=bool)
+    owned[region] = mask[region]
+    record['outside_box_px'] = int(np.count_nonzero(mask) - np.count_nonzero(owned))
+    if not owned.any() and record['outside_box_px']:
+        record['drop'] = 'mask_disjoint'
+    return owned
+
+
 def mask_cluster(obs, mask, rng, record):
     """Return measured points and their reliability, or record the first failed stage."""
     if mask is None:
@@ -49,7 +68,7 @@ def mask_cluster(obs, mask, rng, record):
     inner = erode(mask, 5)
     record.update(mask_px=int(np.count_nonzero(mask)), eroded_px=int(np.count_nonzero(inner)))
     if not record["eroded_px"]:
-        record["drop"] = "mask_erosion"
+        record.setdefault("drop", "mask_erosion")
         return None
     depth = np.where(inner, obs.depth_m, np.nan)
     world = backproject_depth(depth, obs.camera, obs.pose)
@@ -57,7 +76,8 @@ def mask_cluster(obs, mask, rng, record):
     if not len(world):
         record["drop"] = "depth"
         return None
-    points = largest_dbscan_cluster(random_subset(world, 5000, rng), eps_m=0.2, min_samples=100, first_seed=True)
+    points = largest_dbscan_cluster(random_subset(world, 5000, rng), eps_m=AscentTracks.surface_m,
+                                    min_samples=100, first_seed=True)
     record["cluster_points"] = len(points)
     if not len(points):
         record["drop"] = "clustering"
@@ -93,11 +113,11 @@ def observe_boxes(closing, obs, origin):
         elif d.conf < closing.threshold:
             record["drop"] = "threshold"
         else:
-            mask = (cycle.masks or {}).get(d)
+            mask = owned_mask((cycle.masks or {}).get(d), d.xyxy, obs.depth_m.shape, record)
             missing |= mask is None
             cluster = mask_cluster(obs, mask, closing.rng, record)
             if cluster is not None:
-                bank.admit(obs, d, cluster, record)
+                bank.admit(obs, d, cluster, record, mask=mask)
                 if record.get("admission") == "admitted":
                     admitted[record["track_id"]] = (d, record)
             if record.get("drop") in ("mask_missing", "mask_erosion", "depth", "clustering", "cloud_first_sighting_range"):
