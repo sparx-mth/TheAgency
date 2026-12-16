@@ -129,6 +129,7 @@ def configure_ascent(policy, info):
         info["perception_fusion"] = "ASCENT floor-local instance tracks; shared VLM crop and scene check"
         info["segmentation"].update(scope="each emitted target box", depth="eroded mask to largest 3D DBSCAN cluster")
         info["ascent_closing"] = {"verification": "candidate crop + marked scene (not BLIP-2 cosine)",
+                                 "stop_on_last_step": True,
                                  "association_m": AscentTracks.association_m, "max_gap_steps": AscentTracks.max_gap,
                                  "cooldown_steps": AscentTracks.cooldown, "no_route_limit": ApproachMotion.no_route_limit,
                                  "block_limit": ApproachMotion.blocked_limit, "in_place_limit": ApproachMotion.in_place_limit,

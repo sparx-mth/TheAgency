@@ -16,7 +16,7 @@ timeout or counterfactual is not an additional successful episode.
 
 ## Steps
 - [x] Verify primary journals, episode identity and pre-action STOP estimate.
-- [ ] Test and dispatch a distinct budget STOP, including spawn and safety precedence.
+- [x] Test and dispatch a distinct budget STOP, including spawn and safety precedence.
 - [ ] Separate negative evidence from fresh permission; bound relooks and switched pursuit.
 - [ ] Check candidate, mask, verifier and terminal-point ownership, including recent views.
 - [ ] Validate detector counters, vocabulary and routing with positive and negative views.
@@ -38,6 +38,10 @@ validation for a frozen configuration. No annotation or scoring inputs to policy
   using that row's path, strict distance <0.1, not the action-500 endpoint:
   +65 (44 seating, 43 in pLe4wQe7qrG), **40.2733% / 14.8046%** hypothetical.
   Independent outputs under `runs/mp3d_conversion_063/`. No historical writes.
+- 2026-12-16: Four new tests reproduced final turns / verification instead of STOP.
+  ASCENT now uses the policy's last-slot dispatch, distinct `LAST_STEP` phase;
+  no scoring changes. 78 focused tests passed, including a full 500-decision
+  agent/converter loop, active approach, spawn recovery and earlier safety halt.
 
 ## Result
 Pending. Track the best fully measured run separately from every subset.

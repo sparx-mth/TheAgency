@@ -64,12 +64,23 @@ class AscentClosing:
     def bank(self):
         return self.banks[self.floor]
 
+    def forces_last_stop(self, step):
+        """Reserve the last legal action even during spawn recovery. O(1)."""
+        return step == self.policy.episode.max_steps - 1
+
     def observe(self, obs):
         if self.processed == obs.step:
             return
         self.processed = obs.step
         self.observer_xy = (float(obs.pose.x), float(obs.pose.y))
         self.trace = {"step": obs.step, "boxes": [], "verification": "not_called", "stop": "not_eligible"}
+        if self.forces_last_stop(obs.step):
+            self._release("action budget")
+            # Own dispatch, not a target claim. Keep phase distinct for historical STOP audits.
+            self.active, self.phase = True, "LAST_STEP"
+            self.trace.update(takeover="action_budget", stop="last_step_stop")
+            self.counts["last_step_stops"] += 1
+            return
         if self.floor != self.policy.mapping.floor_id:
             self._release("floor changed")
             self.floor = self.policy.mapping.floor_id
@@ -173,6 +184,9 @@ class AscentClosing:
     def plan(self, obs, world):
         if not self.active:
             raise RuntimeError("inactive ascent closing must not own an action")
+        if self.phase == "LAST_STEP":
+            return NavigationCommand.stop_here(dict(kind="last_step_stop", closing_method=self.method,
+                                                    target_confirmed=False, reason="last permitted action"))
         if self.floor != self.policy.mapping.floor_id:
             self._release("floor changed during map update")
             return None
