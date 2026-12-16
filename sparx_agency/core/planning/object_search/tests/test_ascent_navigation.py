@@ -36,6 +36,12 @@ def test_cumulative_departure_walks_the_source_trail_not_a_veto_loop(sign):
     p.plan(replace(obs, step=14, pose=AgentPose(2., 0., sign * .37)))
     assert not b.retreating and not atlas.in_transition and not p.floor_guard.off_plane
     assert len(atlas.floors) == 1
+    returned = replace(obs, step=15, pose=AgentPose(2., 0., sign * .37))
+    p.plan(returned)
+    for x in (2.5, 2.75, 3.):
+        assert not p.floor_guard.goal_allowed(returned, p.last_world, (x, 0.), 'frontier')
+    assert p.floor_guard.goal_allowed(returned, p.last_world, (2., 0.), 'frontier')
+    assert p.floor_guard.goal_allowed(returned, p.last_world, (1.75, 0.), 'frontier')
 
 
 def test_budget_stop_still_wins_over_a_return_to_floor():

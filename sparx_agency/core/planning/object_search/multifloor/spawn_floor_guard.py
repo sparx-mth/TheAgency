@@ -226,7 +226,8 @@ class SpawnFloorGuard:
         # as the drops are judged against their own thresholds; a cell the camera never measured is anchored to the
         # plane in force when the terrain first reported it.
         self.step_ref_z: Dict[int, np.ndarray] = {}
-        self._level_heights: List[float] = []
+        self._level_samples: List[tuple] = []
+        self._departures: Dict[int, set] = {}
         self.mask: Optional[np.ndarray] = None
         self.freed: Optional[np.ndarray] = None    # the step cells written free on the last action (the ledger reads it)
         # The layers the last action's mask and overlay were made of, by name (the ledger attributes changes to them).
@@ -291,6 +292,14 @@ class SpawnFloorGuard:
             walked = walked_exemption(self.policy, world, obs.pose)
             exempt = int((mask & walked).sum())
             mask &= ~walked
+        # Walking a surface proves it was passable, not that it belongs to this
+        # storey. Only exclude measured departure cells *after* the trail return.
+        if floor_id in self._departures and not self.policy.mapping.atlas.in_transition:
+            here = world.world_to_grid(obs.pose.x, obs.pose.y)
+            for point in self._departures[floor_id]:
+                gx, gy = world.world_to_grid(*point)
+                if (gx, gy) != here and world.in_bounds(gx, gy):
+                    mask[gy, gx] = True
         self.stats["drop_cells"] = int(landed.sum())
         self.stats["drop_cells_crossed"] = int(crossed_only.sum())
         self.stats["stair_cells"] = 0 if stairs is None else int(stairs.sum())
@@ -560,31 +569,33 @@ class SpawnFloorGuard:
         atlas = getattr(mapping, "atlas", None)
         terrain = getattr(getattr(self.policy, "building", None), "terrain", None)
         if atlas is None or not atlas.params.enabled or atlas.in_transition or terrain is None or not atlas.floors:
-            self._level_heights = []
+            self._level_samples = []
             return
         plane = float(atlas.elevation_m)
         offset = float(obs.pose.z) - plane
         if not float(atlas.params.stable_height_m) < abs(offset) <= float(atlas.params.departure_m):
-            self._level_heights = []
+            self._level_samples = []
             return
-        self._level_heights = (self._level_heights + [float(obs.pose.z)])[-REMEASURE_SAMPLES:]
-        if (len(self._level_heights) < REMEASURE_SAMPLES
-                or max(self._level_heights) - min(self._level_heights) > REMEASURE_LEVEL_M):
+        self._level_samples = (self._level_samples + [obs.pose.position()])[-REMEASURE_SAMPLES:]
+        heights = [point[2] for point in self._level_samples]
+        if len(heights) < REMEASURE_SAMPLES or max(heights) - min(heights) > REMEASURE_LEVEL_M:
             return
         area = float(terrain.plateau_area(obs.pose))
         if area < float(atlas.params.min_floor_area_m2):
             return
-        height = sum(self._level_heights) / len(self._level_heights)
+        height = sum(heights) / len(heights)
         provisional = self.provisional
-        if (not provisional and self.policy.building.confinement_only and mapping.floor_id == self.spawn_floor
+        if (not provisional and mapping.floor_id == self.spawn_floor and self.policy.building.confinement_only
                 and mapping.floor_id not in self.half_levels and abs(height - self.spawn_z) > self.bound_m):
             # A series of small steps can leave the accepted plane without ever
             # tripping the atlas's single-departure threshold. Keep the last legal
             # elevation as the return destination. Do not rebase or relax the guard.
-            self._level_heights = []
+            points = self._departures.setdefault(mapping.floor_id, set())
+            points.update((x, y) for x, y, z in self._level_samples if abs(z - self.spawn_z) > self.bound_m)
+            self._level_samples = []
             atlas.begin_transition(obs.pose)
             self._record({'action': obs.step, 'event': 'remeasure_return', 'height_m': height,
-                          'plane_m': plane, 'spawn_m': self.spawn_z})
+                          'plane_m': plane, 'spawn_m': self.spawn_z, 'observed_positions': len(points)})
             return
         if not atlas.remeasure(height):
             return
@@ -595,7 +606,7 @@ class SpawnFloorGuard:
             if building is not None and building.flights_seen_from_spawn and building.switch is not None:
                 # A step off a flight onto the floor: the flight's other end is the switch's storey (spawn_switch.py).
                 building.switch.settled(obs, int(mapping.floor_id), plane, height, "remeasure")
-        self._level_heights = []
+        self._level_samples = []
         self.stats["plane_remeasured"] += 1
         self._record({"action": obs.step, "event": "storey_plane_remeasured", "floor_id": int(mapping.floor_id),
                       "height_m": round(height, 3), "offset_m": round(height - plane, 3),
