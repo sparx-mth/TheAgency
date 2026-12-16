@@ -220,3 +220,16 @@ latent bug they only expose by moving the trajectory, and the collisions showed 
 All five office changes stay. The toy flight-ratio assertion now asks only that sharing flies less
 than not sharing: one deterministic trajectory gave 0.55-0.92 across equivalent code variants, so the
 former `< 0.8` tested a trajectory, not the code. Campaigns hold the effect size.
+
+### Campaign 3 is void (2026-12-15 23:50 to ~03:40)
+
+Meant to rerun the overlap campaign on `4c2758b4`. 26 of 30 runs started before the session was
+closed; **none is usable**. Sim time reached per 600 s run halved run after run (609, 308, 156, 70 s),
+no run saved its own maps, and the 15-minute load average reached 398.
+
+Cause: `d53774ca` started the nodes as `ros_run <node> &`, where `ros_run` is a shell function. That
+backgrounds a subshell: `$!` is the subshell, and a background subshell in a non-interactive shell
+ignores SIGINT, so the cleanup's `kill -INT` never reached a node. Every run left its three nodes
+flying on; they piled up, fought over the same topics and starved Gazebo. Fixed in `f7b54b72`: nodes
+are started directly in the background so `$!` is the node, and anything alive after SIGINT gets
+SIGTERM. A 60 s check run saved both maps and left no node behind. Campaign 3 must be rerun.
