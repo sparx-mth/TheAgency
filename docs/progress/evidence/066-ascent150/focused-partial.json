@@ -1,0 +1,37 @@
+{
+  "before": {
+    "n": 78,
+    "successes": 29,
+    "sr": 0.3717948717948718,
+    "spl": 0.13801807082680354,
+    "steps": 23360,
+    "worker_s": 11293.34156492306,
+    "vlm_calls": 2853,
+    "wrong_target": 16,
+    "budget_stops": 31,
+    "budget_wins": 1
+  },
+  "after": {
+    "n": 78,
+    "successes": 35,
+    "sr": 0.44871794871794873,
+    "spl": 0.15310573562139962,
+    "steps": 20108,
+    "worker_s": 10666.404666801449,
+    "vlm_calls": 2699,
+    "wrong_target": 23,
+    "budget_stops": 18,
+    "budget_wins": 0
+  },
+  "gains": [
+    "EU6Fwq7SyZv/000036",
+    "QUCTc6BB5sX/000045",
+    "QUCTc6BB5sX/000070",
+    "QUCTc6BB5sX/000185",
+    "TbHJrupSAjP/000189",
+    "Z6MFQCViBuw/000004"
+  ],
+  "losses": [],
+  "shared_wins": 29,
+  "shared_spl_delta": 0.001065538622959302
+}
