@@ -16,7 +16,7 @@ GT is an offline reference only. This is selected validation data, not held-out 
 
 ## Steps
 - [x] Audit Git, original/GT, native, corrected, OFF, blocked ON and live trials.
-- [ ] Freeze 50 still failing, 50 recovered and 50 prior wins now lost; validate starts.
+- [x] Freeze 50 still failing, 50 recovered and 50 prior wins now lost; validate starts.
 - [ ] Run `1f114e6f` with all current fixes first. No pruning or answer replay.
 - [ ] Verify each change against an explicit matched control and execute serially.
 - [ ] Report both directions, shared-win SPL, STOP type and failure transitions.
@@ -27,6 +27,12 @@ original losses that remained losses or became wins under both fixed698 and
 the last complete OFF campaign; regressions are original detector wins lost in
 OFF. No ON data in the selection. Preserve all earlier artifacts. Optional
 acquisition experiments are not enabled in the current candidate.
+
+`selection/ids.json` (selection digest `c03476d2b756`) covers all 11 scenes
+and 21 categories. Pools: 519, 90, 108 respectively. Selection balances
+categories then scene load, ties by seeded hash. Matched reset poses checked.
+The original and OFF each win 50/150 by construction, but on disjoint groups;
+SPL 12.52% and 13.21%. Native and fixed historically ran only the 100 losses.
 
 ## Result
 Pending; use the primary journals and receipts in `runs/mp3d_target150_20261216`.
