@@ -41,7 +41,8 @@ def trace_action(policy):
     def timed(session, request, **kwargs):
         url = urlsplit(request.url)
         if (url.hostname not in ('localhost', '127.0.0.1') or request.method != 'POST'
-                or not (url.path.startswith(('/api/chat', '/detect', '/segment')) or url.path in ASCENT_ROUTES)):
+                or not (url.path.startswith(('/api/chat', '/detect', '/segment')) or url.path in ASCENT_ROUTES
+                        or url.path == '/frontier_itc')):
             return original(session, request, **kwargs)
         event: Dict[str, Any] = {'path': url.path, 'port': url.port}
         events.append(event)
@@ -55,7 +56,7 @@ def trace_action(policy):
             event['seconds'] = time.monotonic() - start
         event['status'] = response.status_code
         try:
-            if url.path in ASCENT_ROUTES:
+            if url.path in ASCENT_ROUTES or url.path == '/frontier_itc':
                 event.update(native_exchange(url.path, request.body, response.json()))
                 if 'X-Ascent-Inputs' in response.headers:
                     event['server_inputs'] = json.loads(response.headers['X-Ascent-Inputs'])

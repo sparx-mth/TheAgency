@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # One-click MP3D ObjectNav benchmark: data check (the public episodes fetched if absent), services up, preflight,
 # one process per scene over the published split, the aggregate, services down.
-# Visual RPT defaults to --preset ascent (ASCENT_ROOT, ASCENT_PY, external frontier VLM).
+# Visual RPT defaults to --preset ascent (ASCENT_ROOT, ASCENT_PY, shared BLIP-2).
 # --detector-backend yolo_world restores legacy defaults. See ascent_native/README.md for native setup.
 #
 #   mp3d/run_benchmark.sh                                   # the full published val split (2,195 episodes / 11 scenes / 21 categories), lean records
@@ -192,9 +192,6 @@ if [[ -n "$PRESET" ]]; then
   case "$PRESET" in
     ascent|ascent-legacy-closing)
       [[ "${REQUESTED_BACKEND:-ascent}" == ascent ]] || die "--preset $PRESET requires the ascent detector backend"
-      # Keep the existing frontier profile. Only BLIP-2 verifies ASCENT targets.
-      export LLM_MODEL="${LLM_MODEL:-qwen3-vl:8b-instruct}"
-      export LLM_NUM_CTX="${LLM_NUM_CTX:-${OLLAMA_CONTEXT_LENGTH:-8192}}"
       DETECTOR_BACKEND=ascent; SEGMENTATION=1 ;;
     pigeon|pigeon-legacy-closing)
       # PIGEON's detector pair and MobileSAM masks; the two presets differ in the closing alone.
@@ -218,7 +215,7 @@ if [[ "$PERCEPTION" == service && "$DETECTOR_BACKEND" == ascent ]]; then
   HAB_PY="${ASCENT_PY:-$HAB_PY}"
   DETECT_PY="$HAB_PY"
   [[ "$HABITAT_RENDER" == gpu && "$GPU_DEVICE" == 0 ]] || die "ASCENT requires the CUDA EGL renderer on logical GPU 0"
-  [[ "$AGENT" == rpt && "$LLM_SERVERS" == 1 ]] || die "ASCENT requires visual RPT and one external frontier VLM"
+  [[ "$AGENT" == rpt && "$LLM_SERVERS" == 1 ]] || die "ASCENT requires visual RPT and one shared BLIP-2 host"
   OLLAMA_MODE=external
   SEGMENTATION=1
 fi

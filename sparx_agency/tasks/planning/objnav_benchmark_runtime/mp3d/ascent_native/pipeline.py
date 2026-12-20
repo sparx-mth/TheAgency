@@ -24,6 +24,8 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import pu
 
 
 PENDING = -1  # Not a legal Habitat action; never sent to the simulator.
+FRONTIER_MODEL = 'blip2_image_text_matching/pretrain'
+FRONTIER_PROMPT = 'Seems like there is a {} ahead.'
 ROUTES = {'_coco_object_detector': 'dfine', '_object_detector': 'gdino', '_mobile_sam': 'mobile_sam',
           '_itm': 'blip2itm', '_ram': 'ram'}
 
@@ -101,12 +103,24 @@ class NativePipeline:
         response.raise_for_status()
         data = response.json()
         ram_device = 'cpu' if self.receipt['packages']['profile'] == 'sm120' else 'cuda:0'
-        if (data.get('source') != self.receipt['source'] or data.get('packages') != self.receipt['packages']
+        if (data.get('frontier_route') != '/frontier_itc' or data.get('source') != self.receipt['source']
+                or data.get('packages') != self.receipt['packages']
                 or data.get('ram', {}).get('device') != ram_device
                 or self.identity is not None and self.identity != data):
             raise RuntimeError('ASCENT source, packages or model host changed; use the pinned native service')
         self.identity = data
         return data
+
+    def score_frontier(self, target, sheet):
+        """Use the shared network, never the target controller's stored similarity."""
+        wire = import_module('model_api.server_wrapper_out')
+        payload = dict(image=wire.image_to_str(sheet, quality=90), method='cosine', txt=FRONTIER_PROMPT.format(target))
+        response = requests.post(self.url + '/frontier_itc', json=payload, timeout=self.timeout_s)
+        response.raise_for_status()
+        score = response.json()['response']
+        if type(score) not in (int, float) or not np.isfinite(score):
+            raise ValueError('Invalid BLIP-2 frontier similarity')
+        return float(np.clip(score, 0., 1.))
 
     @contextmanager
     def _random_stream(self):

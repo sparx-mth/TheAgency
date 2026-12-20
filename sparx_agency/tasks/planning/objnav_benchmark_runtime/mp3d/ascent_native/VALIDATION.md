@@ -2,7 +2,7 @@
 
 **Source audit:** No known replacement target decision rule remains in the default MP3D `ascent` preset. Detection, segmentation, memory, verification, rejection and target STOP execute the pinned upstream methods. This does **not** establish 100% behavioral parity on the release GPU stack. The measurements below predate the final non-target motion handoff and read-only trace changes.
 
-**Scope:** RPT* still chooses where to explore. The existing Qwen model scores boxed frontier views only; it is not used to confirm targets. BLIP-2 ITC on the entire unmarked image is the sole target verifier. Explicit `ascent-legacy-closing`, PIGEON, standalone detector probes and oracle modes are not implementations of this contract.
+**Scope:** RPT* chooses where to explore. The same BLIP-2 instance scores marked frontier views and separately verifies targets on whole unmarked frames. The earlier Qwen-based exploration measurements below do not validate the new frontier scores or trajectories. Explicit `ascent-legacy-closing`, PIGEON, standalone probes and oracle modes are outside the native target contract.
 
 ## What changed
 

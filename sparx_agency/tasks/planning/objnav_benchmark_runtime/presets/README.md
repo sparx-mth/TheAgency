@@ -11,7 +11,7 @@ entrypoint's `--policy-config` by hand.
 | `ascent` | `ascent.json`: `target_closing.method = "ascent"`, `segmentation = true` | Native ASCENT host: D-FINE-X, GroundingDINO, BLIP-2 and RAM++ | MobileSAM on the same host |
 | `ascent-legacy-closing` | `ascent-legacy-closing.json`: `target_closing.method = "legacy"`, `segmentation = true` | the same | the same |
 
-All four named presets require the **existing** frontier VLM endpoint (`LLM_BASE_URL`, `LLM_MODEL`); they never start an Ollama replica. Use the same `LLM_NUM_CTX=8192`, model, partition, seed and episode IDs for paired runs. PIGEON shares the VLM for its checks. ASCENT never does. Neither paper detector needs YOLO-World weights.
+Both ASCENT presets use the native BLIP-2 host for frontier scoring without a chat service. The ASCENT closer shares that instance for unmarked target verification. PIGEON still needs its external VLM. Keep the model, partition, seed and episode IDs fixed in paired runs.
 
 ## `pigeon`
 

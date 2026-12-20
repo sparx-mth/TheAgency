@@ -23,6 +23,34 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import M
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_detector import HttpDetector
 
 
+@pytest.mark.parametrize('similarity,expected', [(-.1, 0.), (.21, .21), (1.01, 1.), (float('nan'), None)])
+def test_shared_frontier_itc(monkeypatch, similarity, expected):
+    from sparx_agency.core.planning.object_search.frontier_views.scoring import ask_frontier
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native import pipeline
+
+    client = object.__new__(NativePipeline)
+    client.url, client.timeout_s = 'http://localhost:18093', 10
+    views = [np.full((3, 4, 3), i, np.uint8) for i in (10, 20)]
+
+    def encode(sheet, quality):
+        assert quality == 90
+        np.testing.assert_array_equal(sheet, np.concatenate(views, axis=1))
+        return 'encoded'
+
+    def post(url, json, timeout):
+        assert url == client.url + '/frontier_itc' and timeout == 10
+        assert json == dict(image='encoded', method='cosine', txt='Seems like there is a chair ahead.')
+        return SimpleNamespace(raise_for_status=lambda: None, json=lambda: {'response': similarity})
+
+    monkeypatch.setattr(pipeline, 'import_module', lambda name: SimpleNamespace(image_to_str=encode))
+    monkeypatch.setattr(pipeline.requests, 'post', post)
+    if expected is None:
+        with pytest.raises(ValueError, match='similarity'):
+            ask_frontier(client, 'chair', views)
+    else:
+        assert ask_frontier(client, 'chair', views) == expected
+
+
 def test_composed_target_settings_cannot_drift_from_vlfm():
     settings = dict(coco_threshold=.8, non_coco_threshold=.4, text_prompt='Seems like there is a target_object ahead.',
                     object_map_erosion_size=5, pointnav_policy_path='third_party/vlfm/data/pointnav_weights.pth',

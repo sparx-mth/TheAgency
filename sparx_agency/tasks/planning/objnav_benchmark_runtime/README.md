@@ -14,7 +14,7 @@ predicts only the episode's target aliases plus stairs; GT measures only those
 instances. See the [24 GiB serving profile](QUICKSTART.md#21-frontier-vlm-on-a-24-gib-rtx-4090).
 MP3D visual RPT defaults to `cognav_cc` with the `ascent` preset (D-FINE-X, Grounding DINO,
 MobileSAM, BLIP-2 ITC and PointNav). See [native environment and paired replay](mp3d/ascent_native/README.md).
-ASCENT uses Habitat-Lab/Sim 0.3.1 and the original model clients. Qwen scores frontiers only.
+ASCENT uses Habitat-Lab/Sim 0.3.1 and shares one BLIP-2 between frontier scoring and target verification. No Ollama service is required.
 The legacy target-closing rules described below do not apply to this preset.
 To change **only which frontier cells one VLM question represents**,
 pass `--clustering-block baseline` or choose `cognav_cc`, `vlfm_contour`, `apexnav_pca`,

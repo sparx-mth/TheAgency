@@ -108,7 +108,7 @@ def test_custom_search_settings_cannot_silently_replace_or_tune_native_targets(s
         build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
 
 
-def test_default_mp3d_policy_uses_fixed698_profile(services, monkeypatch):
+def test_default_mp3d_policy_shares_blip(services, monkeypatch):
     for key in ("LLM_MODEL", "LLM_NUM_CTX", "OLLAMA_CONTEXT_LENGTH"):
         monkeypatch.delenv(key, raising=False)
     args = parser().parse_args([])
@@ -124,9 +124,10 @@ def test_default_mp3d_policy_uses_fixed698_profile(services, monkeypatch):
     assert info['detector_url'] == info['segmenter_url'] == args.detector_url
     assert info['episode_detector_prompts']['chair'] == ['chair']
     assert info['episode_detector_prompts']['stool'] == ['stool']
-    assert info["llm"]["model"] == "qwen3-vl:8b-instruct"
-    assert info["llm"]["num_ctx"] == 8192
-    assert info["llm"]["seed"] == args.seed == 17
+    assert policy.vlm_client is policy.ascent
+    assert info['llm']['model'] == pipeline.FRONTIER_MODEL
+    assert info['llm']['base_url'] == info['detector_url']
+    assert args.seed == 17
 
 
 @pytest.mark.parametrize("block", [None, *PARTITIONS])
@@ -144,14 +145,15 @@ def test_mp3d_launcher_keeps_ascent_when_selecting_clustering(services, block):
     assert isinstance(policy.closing, AscentClosing)
 
 
-def test_fixed698_defaults_allow_explicit_overrides(services, monkeypatch):
+def test_ascent_ignores_chat_overrides(services, monkeypatch):
+    monkeypatch.setattr(llm, 'VerifiedLLMClient', lambda *_: pytest.fail('unexpected chat client'))
     monkeypatch.setenv("LLM_MODEL", "qwen2.5vl:7b")
     monkeypatch.setenv("LLM_NUM_CTX", "4096")
     args = parser().parse_args(["--seed", "0"])
     _, info = build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
-    assert info["llm"]["model"] == "qwen2.5vl:7b"
-    assert info["llm"]["num_ctx"] == 4096
-    assert info["llm"]["seed"] == 0
+    assert info['llm']['backend'] == 'blip2'
+    assert info['frontier_search']['model'] == pipeline.FRONTIER_MODEL
+    assert args.seed == 0
 
 
 @pytest.mark.parametrize("name,closing", [("ascent", "ascent"), ("ascent-legacy-closing", "legacy")])

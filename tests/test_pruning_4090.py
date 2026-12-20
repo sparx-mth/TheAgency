@@ -1,5 +1,4 @@
 """Offline campaign rehearsals. All journals and Git destinations are pytest temporaries."""
-from contextlib import nullcontext
 import gzip
 from importlib import import_module
 import json
@@ -68,13 +67,13 @@ def test_transition_only_after_validation(tmp_path, monkeypatch, bad_off):
     monkeypatch.setattr(sys,'argv',['test','--jobs','2'])
     monkeypatch.setattr(runner,'prepare',lambda: {})
     monkeypatch.setattr(runner,'recover',lambda *_:None)
-    monkeypatch.setattr(runner.rt,'manifest_sha256',lambda *_:'fixture')
-    monkeypatch.setattr(runner.rt,'private_server',lambda *args:nullcontext())
+    monkeypatch.setattr(runner.rt,'manifest_sha256',lambda *_:pytest.fail('unexpected Ollama manifest'))
+    monkeypatch.setattr(runner.rt,'private_server',lambda *args:pytest.fail('unexpected Ollama server'))
     monkeypatch.setattr(runner,'HAB',Path(sys.executable))
     monkeypatch.setattr(runner.rt,'BIN',Path(sys.executable))
     monkeypatch.setattr(runner,'environment',lambda:dict(ASCENT_PY=sys.executable))
     monkeypatch.setattr(runner.shutil,'disk_usage',lambda *_:SimpleNamespace(free=100*2**30))
-    monkeypatch.setattr(runner,'warm',lambda *_:calls.append('calibration') or 'fixture')
+    monkeypatch.setattr(runner,'lock_frontier_model',lambda: calls.append('calibration') or 'fixture')
     monkeypatch.setattr(runner,'launch',lambda arm,*args:calls.append('launch '+arm))
     def collect(plan,arm,model):
         calls.append('validate '+arm)
@@ -113,7 +112,7 @@ def test_report_and_invalid_pair_gates(tmp_path, monkeypatch):
             folder=tmp_path/arm/i[0]/'shard_0'
             rec=runner.recording(folder,i)
             rec.mkdir(parents=True)
-            routes = ('/dfine', '/gdino', '/ram', '/mobile_sam', '/blip2itm', '/api/chat')
+            routes = ('/dfine', '/gdino', '/ram', '/mobile_sam', '/blip2itm', '/frontier_itc')
             audit=dict(http=[dict(path=p,status=200,seconds=.1) for p in routes],probes=[])
             (rec/'steps.jsonl').write_text(json.dumps(dict(step=0,pose={},method=dict(state='test'),decision=dict(action='STOP'),frontier_geometry={},audit=audit))+'\n')
             seal_steps(rec,SimpleNamespace(steps=1,episode_id=i,agent_error=None))

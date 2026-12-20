@@ -907,7 +907,9 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
                 "frontier_search": {"nodes": asdict(NodeSettings()),
                                     "views": asdict(self.settings.frontier_lifecycle.limit_views(ViewSettings())),
                                     "lifecycle": dict(lifecycle),
-                                    "prompt": PROMPT_VERSION, "valuation": "one independent probability per node"}}
+                                    "prompt": 'boxed-blip2-itc-v1' if self.ascent is not None else PROMPT_VERSION,
+                                    "valuation": ('boxed sheet ITC clipped to [0,1]' if self.ascent is not None
+                                                  else 'one independent probability per node')}}
 
     def episode_info(self):
         warmup = {"actions": self.warmup_actions, "budget": self.warmup_turns, "bound": self.settings.warmup_steps}

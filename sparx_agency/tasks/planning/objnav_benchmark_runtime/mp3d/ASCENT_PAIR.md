@@ -23,13 +23,13 @@ native=runs/mp3d_ascent_loss698/native_cbed01f9
 
 **Dev is a controlled diagnostic slice of val, not an unbiased SR estimate.** It contains one case from each historical loss mechanism, extra picture/shower/seating cases and one prior detector win per selected loss. Controls are matched by target and scene when available; the original detector had no picture/shower/seating wins. `--selection cohort` freezes exactly the 698 (conditional recovery only). `--selection full` freezes all 2,195 official starts. Use new paths for each selection and each change. Never tune thresholds on the full cohort. The evaluator's success rule, step budget and stair policy are unchanged.
 
-**Only on an available workstation** with [the native environment](ascent_native/README.md), installed MP3D assets, and the same externally managed frontier endpoint (`LLM_BASE_URL`):
+**Only on an available workstation** with [the native environment](ascent_native/README.md) and installed MP3D assets:
 
 ```bash
 "$py" -m "$pair" run "$study/fixed-dev" --resources-free
 ```
 
-The current trial executes `ascent-legacy-closing` then `ascent`, serially, using the same Lab 0.3.1 build, native model host, frontier configuration, ordered IDs and log-only recording. The actor uses the ASCENT seed; the frontier VLM retains seed 17 and 8192 context. The optional `--pre-fix` source runs under its historical protocol. Do **not** use `--against` across different protocols. The old outcomes describe the selection, not a controlled estimate of the effect of any one change.
+The current trial executes `ascent-legacy-closing` then `ascent`, serially, using the same Lab 0.3.1 build, native BLIP-2 frontier scorer, ordered IDs and log-only recording. RPT retains seed 17. Historical chat trials are read-only. Do not use `--against` across different protocols or frontier models.
 
 **Read and share:** `original_failed_698_ids.txt` is the original baseline. `share/<arm>_failed_698_ids.txt` contains only actually scored failures in that arm and cohort. `share/outcomes.csv` has one row per selected start and arm. `share/summary.json` reports paired coverage, gained/lost ID lists and net = gained − lost, SR, mean SPL (including failures), **target** STOPs outside the official zone, total actions and mean steps. A failed target STOP is a location error, not proof of misclassification. Safety halts do not count as target STOPs. Pending and agent-error rows are explicit and excluded from paired denominators; before a run metrics are null, **not zero**. A dev failure list is not the other 686 unrun cohort members. Do not report a partial or conditional result as full validation.
 

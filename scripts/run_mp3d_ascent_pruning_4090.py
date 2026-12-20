@@ -4,7 +4,7 @@
 From TheAgency: python3 scripts/run_mp3d_ascent_pruning_4090.py
 --check validates data and policy arguments without GPU inference. --status reads
 checkpoints. --report rebuilds the final comparison without starting services.
-Requires ASCENT_ROOT, the release ASCENT_PY environment and the office Ollama install.
+Requires ASCENT_ROOT and the release ASCENT_PY environment.
 """
 from __future__ import annotations
 
@@ -35,7 +35,8 @@ from pruning_integrity import recover, release_lock, require_control, verify_tra
 from pruning_recorder_migration import BOUNDARY, attach_transition, control_lock, shard_plan
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import micro_frontier_ab as ab
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.reference import (
-    checkout, load_reference, verify_model_files)
+    BLIP_WEIGHTS, checkout, load_reference, verify_model_files)
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import FRONTIER_MODEL as MODEL
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import compact, digest, read, require, save
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.shard_plan import plan_shards
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
@@ -43,8 +44,7 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_diagnosti
 
 rt = ab.rt
 MP3D = REPO/rt.MP3D
-ROOT = REPO/'runs/mp3d_val_ascent_lab031_cognav_pruning_4090'
-MODEL = 'qwen3-vl:8b-instruct'
+ROOT = REPO/'runs/mp3d_val_ascent_blip2_cognav_pruning_4090'
 BLOCK = 'cognav_cc'
 ARMS = ('off', 'on')
 COUNT = 2195
@@ -88,7 +88,7 @@ def prepare(*, inspect_only=False):
     require(a['frontier_lifecycle'].pop(ab.FLAG) is False and b['frontier_lifecycle'].pop(ab.FLAG) is True and a == b,
             'Invalid treatment isolation')
     plan = dict(targets=targets, scenes=dict(counts), source=ab.source_fingerprint(REPO/'sparx_agency'),
-                release=release_lock(ds,ids), vlm_manifest=rt.manifest_sha256(MODEL),
+                release=release_lock(ds,ids), vlm_manifest=BLIP_WEIGHTS,
                 revision=subprocess.check_output(['git','rev-parse','HEAD'], cwd=REPO, text=True).strip(),
                 ascent_runtime=native,
                 mask_sha256=hashlib.sha256((root/'pretrained_weights/mobile_sam.pt').read_bytes()).hexdigest(),
@@ -108,7 +108,7 @@ def environment():
     # Use the same service settings as --preset ascent. Passing a custom policy
     # instead of --preset avoids the launcher replacing the pruning override.
     env = rt.environment(REPO, MODEL, ROOT/'unused')
-    for key in ('LLM_ANSWERS_RECORD','LLM_ANSWERS_REPLAY'):
+    for key in [k for k in env if k.startswith(('LLM_', 'OLLAMA_'))]:
         env.pop(key, None)
     if 'TORCH_HOME' in os.environ:
         env['TORCH_HOME'] = os.environ['TORCH_HOME']
@@ -116,28 +116,21 @@ def environment():
                DETECTOR_HOST='127.0.0.1', DETECTOR_PORT=str(PORTS[0]), MP3D_ACTION_TRACE='1',
                HAB_PY=str(HAB), ASCENT_PY=str(HAB), ASCENT_ROOT=str(checkout()), MODELS=str(rt.MODELS),
                HABITAT_VRAM_MIB=str(WORKER_MIB),
-               GPU_PLAN_YOLO='gpu', YOLO_VRAM_MIB=str(DETECT_MIB), GPU_PLAN_HABITAT='gpu', GPU_PLAN_LLM='gpu',
-               LLM_NUM_CTX='8192', OLLAMA_CONTEXT_LENGTH='8192', LLM_NUM_GPU='', LLM_VRAM_MIB='0',
+               GPU_PLAN_YOLO='gpu', YOLO_VRAM_MIB=str(DETECT_MIB), GPU_PLAN_HABITAT='gpu', GPU_PLAN_LLM='cpu',
+               LLM_VRAM_MIB='0',
                OBJNAV_DURABLE_RECORDINGS='1', PYTHONHASHSEED='17', NO_PROXY='localhost,127.0.0.1',
                HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', PYTHONDONTWRITEBYTECODE='1')
     return env
 
 
 def capacity(total, free, ram, cores, cap):
-    # VLM is already resident. Keep headroom for detector inference and the desktop.
+    # DETECT_MIB includes the one shared BLIP-2 instance.
     vram = free - DETECT_MIB - max(2048, int(total*(1-rt.CAP)))
     return max(0, min(cap, cores-2, int((ram-8192)//6144), int(vram//WORKER_MIB)))
 
 
-def warm(env):
-    # The generic warm_admission helper checks 4096-token models, not this 8192 preset.
-    probe = [str(HAB), '-m', rt.__name__, '--image-probe','3']
-    subprocess.run(probe, cwd=REPO, env=env, check=True, timeout=360)
-    model_id = rt.tag_digest(MODEL)
-    models = rt.api('/api/ps')['models']
-    require(len(models) == 1 and models[0]['digest'] == model_id and
-            models[0]['size_vram'] == models[0]['size'] > 0 and
-            models[0]['context_length'] in (8192,8192*rt.slots(MODEL)), 'VLM did not load fully on GPU with 8192 context')
+def lock_frontier_model():
+    model_id = BLIP_WEIGHTS['blip2_pretrained.pth']
     lock_value(ROOT/'model.json', {'name':MODEL,'digest':model_id})
     return model_id
 
@@ -252,8 +245,8 @@ def collect(plan, arm, model_id):
             require(all(v is not None and math.isfinite(v) for v in (r.spl,r.soft_spl,r.distance_to_goal_m,r.path_length_m)),
                     f'Invalid metrics: {i}')
             rows[i] = dict(wall_s=r.wall_s, termination=r.termination, cells_settled=(gaps or {}).get('cells_settled',0),
-                           failed_stop=bool(r.stop_called and not r.success),vlm_requests=trace['calls'].get('/api/chat',0),
-                           vlm_s=trace['seconds'].get('/api/chat',0),
+                           failed_stop=bool(r.stop_called and not r.success),vlm_requests=trace['calls'].get('/frontier_itc',0),
+                           vlm_s=trace['seconds'].get('/frontier_itc',0),
                            success=r.success,spl=r.spl,soft_spl=r.soft_spl,steps=r.steps,path_m=r.path_length_m,
                            dtg_m=r.distance_to_goal_m,wrong_stop=record['wrong_stop'],calls=p['frontier_search']['calls'],
                            failed_calls=p['exploration_fallback']['stats'].get('frontier_vlm_failures',0),
@@ -282,7 +275,7 @@ def validate_worker(cfg, plan, arm, model_id):
             and m['target_closing']['method'] == 'ascent' and 'ascent_closing' in m
             and m['pipeline_variant'] == 'rpt' and not m['ground_truth_semantics'] and not m.get('llm_answers')
             and m['llm_identity']['digest'] == model_id and m['llm']['model'] == MODEL
-            and m['llm']['num_ctx'] == 8192 and m['llm']['temperature'] == 0 and m['llm']['seed'] == 17,
+            and m['llm']['backend'] == 'blip2' and m['frontier_search']['model'] == MODEL,
             'Runtime receipt mismatch: '+arm)
     for policy in (m, cfg['policy']):
         for lifecycle in (policy['adaptation']['frontier_lifecycle'], policy['frontier_search']['lifecycle']):
@@ -323,7 +316,7 @@ def report(plan, off, on):
     lines = ['# MP3D v1 val — ASCENT + CogNav, micro-frontier pruning', '',
              f'{COUNT} starts per arm. {len(ids)} valid pairs. {len(errors)} pairs with agent errors excluded from both sides.',
              'Primary: SPL. Secondary: SR. Rates are percentages; differences are ON minus OFF in percentage points.',
-             'Wrong STOP = unsuccessful target-closing STOP; failed STOP includes safety STOPs. STOPs, failed calls, probes, gaps and settled cells are totals. Other costs are means per episode. Calls count frontier attempts; VLM requests include frontier retries, not BLIP-2.',
+             'Wrong STOP = unsuccessful target-closing STOP; failed STOP includes safety STOPs. STOPs, failed calls, probes, gaps and settled cells are totals. Other costs are means per episode. VLM requests count frontier ITC only, not target verification.',
              '[Detailed audit](audit.md) · [Relative changes](effects.csv) · [Reproduction](reproduction.md)',
              '', '|Metric|OFF|ON|Difference|','|---|---:|---:|---:|']
     for key in fields:
@@ -400,20 +393,17 @@ def main():
                 return
             recover(ROOT,ARMS,plan)
             env = environment()
-            for path in (HAB, rt.BIN):
-                require(path.is_file(), f'Missing office dependency: {path}')
+            require(HAB.is_file(), f'Missing office dependency: {HAB}')
             require(shutil.disk_usage(ROOT).free >= 40*2**30,'Free at least 40 GiB for log-only records')
-            rt.manifest_sha256(MODEL)
-            with (ROOT/'ollama.log').open('a') as log, rt.private_server(REPO,MODEL,env,log):
-                model_id = warm(env)
-                if not (ROOT/'off.validated.json').exists():
-                    launch('off',env,args.jobs)
-                off,base = collect(plan,'off',model_id)
-                lock_value(ROOT/'off.validated.json',base)
-                if not (ROOT/'on.validated.json').exists():
-                    launch('on',env,args.jobs)
-                on,other = collect(plan,'on',model_id)
-                lock_value(ROOT/'on.validated.json',other)
+            model_id = lock_frontier_model()
+            if not (ROOT/'off.validated.json').exists():
+                launch('off',env,args.jobs)
+            off,base = collect(plan,'off',model_id)
+            lock_value(ROOT/'off.validated.json',base)
+            if not (ROOT/'on.validated.json').exists():
+                launch('on',env,args.jobs)
+            on,other = collect(plan,'on',model_id)
+            lock_value(ROOT/'on.validated.json',other)
         require(base==other,'Service, dataset or policy changed beyond the pruning switch')
         report(plan,off,on)
 

@@ -36,7 +36,7 @@ def identity(root, source, packages, device, ram_device, operator):
                     wire=WIRE, checkpoint_sha256=DFINE.sha256)
     masks = dict(backend='model_api.sam_out', checkpoint_sha256=MODEL_WEIGHTS['mobile_sam.pt'],
                  mobile_sam_revision=source['MobileSAM'], model_type='vit_t', multimask_output=False, wire=WIRE)
-    return dict(source=source, packages=packages,
+    return dict(source=source, packages=packages, frontier_route='/frontier_itc',
                 detector=dict(model='D-FINE-X + GroundingDINO', device=device, metadata=detector),
                 segmenter=dict(model='mobile_sam.pt', device=device, metadata=masks),
                 blip2=dict(name='blip2_image_text_matching', model_type='pretrain', match_head='itc',
@@ -134,6 +134,7 @@ def create_app(models, *, audit_inputs=False):
     def tags():
         return flask.jsonify(ram.predict(image(flask.request.json)))
 
+    @app.post('/frontier_itc')
     @app.post('/blip2itm')
     def similarity():
         data = flask.request.json

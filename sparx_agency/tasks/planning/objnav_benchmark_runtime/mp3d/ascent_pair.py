@@ -86,6 +86,8 @@ def dev_starts(failures, old, seed):
 def build_plan(cohort, source, selection, history=None, population=None, pre_fix=False):
     """Freeze inputs without starting workers or assuming that both closing arms will run."""
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import FRONTIER_MODEL
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.reference import BLIP_WEIGHTS
     prov, cohort_ids, old, failures, dataset = load_reference(cohort, history, population)
     ids = (dev_starts(failures, old, prov['seed']) if selection == 'dev' else
            list(cohort_ids) if selection == 'cohort' else sorted(old))
@@ -105,7 +107,8 @@ def build_plan(cohort, source, selection, history=None, population=None, pre_fix
     return dict(selection=selection, source=str(source), source_sha256=fingerprint,
                     launch_receipts=launch_receipts(source), picture_retry=None,
                     native_lock=str((cohort.parent/'native_cbed01f9/run.lock').resolve()),
-                    seed=prov['seed'], model=prov['model'], model_digest=prov['model_digest'], ids=ids,
+                    seed=prov['seed'], model=prov['model'] if pre_fix else FRONTIER_MODEL,
+                    model_digest=prov['model_digest'] if pre_fix else BLIP_WEIGHTS['blip2_pretrained.pth'], ids=ids,
                     original={i: old[i] for i in ids}, cohort=cohort_ids, cohort_sha256=prov['ids_txt_sha256'],
                     historical_698=stats(old[i] for i in cohort_ids),
                     protocol=old_cfg['protocol'] if pre_fix else asdict(MP3D_V1.with_ascent_runtime()),
@@ -145,10 +148,9 @@ def run(root, resources_free, against=None):
     plan = read(root / 'trial.json')
     source = Path(plan['source'])
     env = dict(os.environ, OBJNAV_REPO=str(source), PYTHONPATH=str(source), SPLIT='val', SEED=str(plan['seed']),
-               VALIDATE_STARTS='1', EXCLUDE_UNREACHABLE='0', PERCEPTION='service', SEGMENTER_DEVICE='cpu',
-               LLM_BACKEND='ollama', LLM_MODEL=plan['model'], LLM_REASONING_MODEL=plan['model'], LLM_NUM_CTX='8192',
-               LLM_REASONING_NUM_CTX='8192', LLM_SEED=str(plan['seed']), LLM_TEMPERATURE='0', LLM_MAX_TOKENS='32',
-               LLM_NUM_BATCH='256', LLM_KEEP_ALIVE='20m', LLM_TIMEOUT_S='180', HF_HUB_OFFLINE='1')
+               VALIDATE_STARTS='1', EXCLUDE_UNREACHABLE='0', PERCEPTION='service', HF_HUB_OFFLINE='1')
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import FRONTIER_MODEL
+    require(plan['model'] == FRONTIER_MODEL, 'Historical chat trials are read-only; prepare a new BLIP-2 pair')
     with (root/'pair.lock').open('a') as lock:
         fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         for arm in ARMS:

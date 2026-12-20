@@ -163,19 +163,15 @@ def audit(plan, checked):
 
 def check_services():
     services = {}
-    for url in (rt.URL+'/api/ps',*[f'http://127.0.0.1:{port}/health' for port in run.PORTS]):
+    for port in run.PORTS:
+        url = f'http://127.0.0.1:{port}/health'
         try:
             with urlopen(url,timeout=10) as response:
                 data = json.load(response)
-            if url.endswith('/ps'):
-                services[url] = any(m['digest']==read(ROOT/'model.json')['digest'] and
-                                    m['size_vram']==m['size']>0 and m['context_length'] in (8192,8192*rt.slots(run.MODEL))
-                                    for m in data['models'])
-            else:
-                runtime = read(ROOT/'experiment.json')['ascent_runtime']
-                services[url] = (data.get('source') == runtime['source'] and data.get('packages') == runtime['packages']
-                                 and data['blip2']['match_head'] == 'itc'
-                                 and all(data[k]['device'] == 'cuda:0' for k in ('detector', 'segmenter', 'blip2', 'ram')))
+            runtime = read(ROOT/'experiment.json')['ascent_runtime']
+            services[url] = (data.get('source') == runtime['source'] and data.get('packages') == runtime['packages']
+                             and data['blip2']['match_head'] == 'itc' and data.get('frontier_route') == '/frontier_itc'
+                             and all(data[k]['device'] == 'cuda:0' for k in ('detector', 'segmenter', 'blip2', 'ram')))
         except (OSError, KeyError, ValueError):
             services[url] = False
     return services
@@ -224,7 +220,6 @@ def execute(revision):
     require(not git('status','--porcelain','--','scripts','sparx_agency','tests'), 'Implementation changed')
     if (ROOT/'analysis.validated').exists():
         return finish(revision)
-    run.rt.manifest_sha256(run.MODEL)
     plan = run.prepare()  # Checks the recursive ASCENT checkout and the original policy and server weights.
     if not (ROOT/'started.json').exists():
         save(ROOT/'started.json',dict(utc=now(),revision=revision))

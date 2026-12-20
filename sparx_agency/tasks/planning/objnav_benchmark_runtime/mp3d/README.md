@@ -2,7 +2,7 @@
 
 **Default visual RPT (`--preset ascent`):** use the [native ASCENT runtime](ascent_native/README.md).
 It requires `ASCENT_ROOT`, `ASCENT_PY`, the 0.3.1 headless Bullet build, pinned Habitat-Lab,
-the original vision models and PointNav, and your existing frontier VLM service. The older detector
+the original vision models and PointNav. BLIP-2 also scores frontiers without Qwen. The older detector
 and separate mask servers are not substitutes. The runtime guide links the validation results.
 
 For native ASCENT versus legacy closing on the same starts, see [the offline-first paired study](ASCENT_PAIR.md), including the exact 698 historical losses and separate regression controls.

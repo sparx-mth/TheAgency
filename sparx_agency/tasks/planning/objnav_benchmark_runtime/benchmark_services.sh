@@ -54,11 +54,17 @@ if data.get("blip2", {}).get("match_head") != "itc":
 print(",".join(data["detector"]["metadata"]["preprocessing"]["open_prompts"]))' > "$SERVICE_DIR/vocabulary.txt" \
     || die "Expected native ASCENT at $DETECTOR_URL, not a scoped detector"
   SEGMENTER_FLAGS=(--segmentation)
-  say "ASCENT model_api at $DETECTOR_URL; external VLM for frontier scoring only" | tee -a "$LOG"
+  say "ASCENT model_api at $DETECTOR_URL; one BLIP-2 for frontiers and targets" | tee -a "$LOG"
 }
 
 objnav_services_up() {
-  objnav_model_defaults
+  local native_blip=0
+  if [[ "$PERCEPTION" == service && "$DETECTOR_BACKEND" == ascent ]]; then
+    native_blip=1
+    export GPU_PLAN_LLM=cpu LLM_VRAM_MIB=0 LLM_MODEL=blip2_image_text_matching/pretrain
+  else
+    objnav_model_defaults
+  fi
   [[ -n "${RUN_MODULE:-}" ]] || die "benchmark_services.sh: the launcher must set RUN_MODULE before objnav_services_up"
   [[ -n "${SERVICE_DIR:-}" && -n "${LOG:-}" ]] || die "benchmark_services.sh: the launcher must set SERVICE_DIR and LOG before objnav_services_up"
 
@@ -87,7 +93,7 @@ objnav_services_up() {
   # /api/tags says a server exists, not that the requested vision model is in VRAM.
   # Budget a cold model even on a live server, but never change an existing server's layer placement.
   LLM_SERVER_UP=0
-  if [[ "$AGENT" != falcon-yolo ]]; then
+  if [[ "$AGENT" != falcon-yolo && "$native_blip" == 0 ]]; then
     if [[ "$LLM_BACKEND" == openai || "$LLM_BACKEND" == openai-compat ]]; then
       # Externally managed (e.g. local vLLM): already reserved, or not on this card. Factory probes /models + images.
       [[ "${LLM_SERVERS:-1}" == 1 ]] || die "--llm-servers starts native Ollama replicas, not OpenAI-compatible servers"
@@ -173,7 +179,9 @@ PY
     RESOURCE_MONITOR_PID=$!
   fi
 
-  if [[ "$AGENT" == falcon-yolo ]]; then
+  if [[ "$native_blip" == 1 ]]; then
+    say 'Frontier scoring uses native BLIP-2; no chat server' | tee -a "$LOG"
+  elif [[ "$AGENT" == falcon-yolo ]]; then
     say "LLM: none (--agent falcon-yolo: goal-free FALCON + YOLO + the same closing; Ollama is neither started nor checked)" | tee -a "$LOG"
   elif [[ "$LLM_BACKEND" != ollama ]]; then
     say "Frontier VLM: external $LLM_BACKEND server, model $LLM_MODEL (left running)" | tee -a "$LOG"

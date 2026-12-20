@@ -41,8 +41,8 @@ def require_control(cfg, plan, arm, flag):
             m['method'] == 'sparx-rpt-vlm-frontiers' and m['local_exploration'] == 'frontier' and
             m['kinematic']['enabled'] and 'Hybrid A*' in m['kinematic']['rule'] and not m['ground_truth_stairs'] and
             closing['match_threshold'] == .15 and
-            m['llm']['backend'] == 'ollama' and m['llm']['reasoning_model'] == m['llm']['model'] and
-            m['llm']['reasoning_num_ctx'] == 8192 and m['llm']['base_url'] == 'http://127.0.0.1:11461' and
+            m['llm']['backend'] == 'blip2' and m['llm']['base_url'] == m['detector_url'] and
+            m['blip2']['weights'] == plan['vlm_manifest'] and
             cfg['split'] == 'val' and cfg['protocol']['dataset_version'] == 'v1' and cfg['protocol']['max_steps'] == 500 and
             cfg['published_split'] and not cfg['recording']['frames'] and not cfg['shuffle'] and
             cfg['published_geodesic_agreement']['accepted'], 'Runtime receipt mismatch: policy/protocol')
@@ -108,7 +108,7 @@ def recover(root, arms, plan):
 def verify_trace(rec, row):
     summary = read(rec/'trace_summary.json')
     calls = summary['calls']
-    require(calls.get('/blip2itm', 0) >= row.steps and not any(k.startswith(('/detect', '/segment')) for k in calls),
+    require(calls.get('/blip2itm', 0) >= row.steps and not any(k.startswith(('/detect', '/segment', '/api/chat')) for k in calls),
             'Missing native target traffic or obsolete service: '+str(rec))
     require(summary['episode_id'] == row.episode_id and not summary['transport_errors'] and
             sum(summary['actions'].values()) == row.steps and read(rec/'evaluation.json')['episode_id'] == row.episode_id,

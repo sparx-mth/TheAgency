@@ -96,6 +96,8 @@ EXTRA_OLLAMA_PIDS=() CAMPAIGN_PID=""
 if [[ -n "$SHARD_EPISODES" ]]; then
   CAMPAIGN_ARGS+=(--shard-episodes "$SHARD_EPISODES" --vram-cap "${VRAM_CAP:-0.88}" --renderer-mib "${HABITAT_VRAM_MIB:-1400}")
   [[ -n "$JOBS_FILE" ]] && CAMPAIGN_ARGS+=(--jobs-file "$JOBS_FILE")
+fi
+if [[ -n "$SHARD_EPISODES" && "$DETECTOR_BACKEND" != ascent ]]; then
   LLM_URLS=("$LLM_BASE_URL")
   LLM_HOST_PORT="${LLM_BASE_URL#http://}"
   for (( k = 1; k < LLM_SERVERS; k++ )); do

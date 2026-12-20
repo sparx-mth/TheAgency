@@ -35,7 +35,6 @@ from __future__ import annotations
 
 from dataclasses import asdict
 import json
-import os
 
 from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
@@ -178,21 +177,15 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     pigeon_arm = preset_services.check_selection(settings, args, label_mapper, oracle)
     config = client = answers = exclusive = None
     services = []
-    if not baseline:
-        if visual:
-            settings.validate_frontier_method()
+    if visual:
+        settings.validate_frontier_method()
+    if not baseline and (oracle or args.detector_backend != 'ascent'):
         from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
         from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
         from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
         from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
         config = LLMConfig.from_env(vision=visual)
-        # Direct MP3D runs bypass the launcher's fixed698 defaults.
-        if getattr(args, "detector_backend", None) == "ascent":
-            if "LLM_MODEL" not in os.environ:
-                config.model = config.reasoning_model = "qwen3-vl:8b-instruct"
-            if "LLM_NUM_CTX" not in os.environ:
-                config.num_ctx = config.reasoning_num_ctx = int(os.getenv("OLLAMA_CONTEXT_LENGTH") or 8192)
         config.seed = args.seed
         answers = LLMAnswerStore.from_env()          # LLM_ANSWERS_RECORD / LLM_ANSWERS_REPLAY
         exclusive = ExclusiveColdStart.from_env(config.base_url) if config.backend == "ollama" else None
@@ -227,6 +220,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         if args.detector_backend == 'ascent':
             from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import NativePipeline
             ascent = NativePipeline(args, legacy=settings.target_closing.method == 'legacy')
+            client = ascent
             detector = None
             services.append(('ascent', ascent))
         else:
@@ -329,6 +323,12 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             info.update(segmenter=identities["segmenter"], segmenter_url=None)
         return policy, info
     if ascent is not None:
+        from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import FRONTIER_MODEL, FRONTIER_PROMPT
+        info['frontier_search'].update(model=FRONTIER_MODEL, caption=FRONTIER_PROMPT)
+        info.update(llm=dict(backend='blip2', model=FRONTIER_MODEL, base_url=ascent.url),
+                    llm_identity=dict(model=FRONTIER_MODEL, digest=identities['blip2']['weights']['blip2_pretrained.pth']),
+                    episode_detector_prompts={c: policy.episode_prompts(label_mapper.target_labels(c))
+                                              for c in label_mapper.categories()})
         info.update(detector=identities['detector'], segmenter=identities['segmenter'], blip2=identities['blip2'],
                     ram=identities['ram'], detector_url=ascent.url, segmenter_url=ascent.url)
         return policy, info
