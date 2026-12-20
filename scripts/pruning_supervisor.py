@@ -156,7 +156,8 @@ def audit(plan, checked):
             if not (ROOT/'receipts.json').exists():
                 m = cfg['method']
                 save(ROOT/'receipts.json',dict(revision=plan['revision'],renderer=cfg['renderer'],runtime=cfg['runtime'],
-                     **{k:m[k] for k in ('detector','segmenter','llm_identity','planner','target_closing')}))
+                     **{k:m[k] for k in ('detector','segmenter','blip2','ram','ascent_runtime','ascent_closing',
+                                         'llm_identity','planner','target_closing')}))
             checked[p]=stamp
 
 
@@ -171,7 +172,10 @@ def check_services():
                                     m['size_vram']==m['size']>0 and m['context_length'] in (8192,8192*rt.slots(run.MODEL))
                                     for m in data['models'])
             else:
-                services[url] = data.get('ok') is True and data.get('device')=='cuda:0'
+                runtime = read(ROOT/'experiment.json')['ascent_runtime']
+                services[url] = (data.get('source') == runtime['source'] and data.get('packages') == runtime['packages']
+                                 and data['blip2']['match_head'] == 'itc'
+                                 and all(data[k]['device'] == 'cuda:0' for k in ('detector', 'segmenter', 'blip2', 'ram')))
         except (OSError, KeyError, ValueError):
             services[url] = False
     return services
@@ -220,11 +224,8 @@ def execute(revision):
     require(not git('status','--porcelain','--','scripts','sparx_agency','tests'), 'Implementation changed')
     if (ROOT/'analysis.validated').exists():
         return finish(revision)
-    for release in run.RELEASES.values():
-        release.verify_checkpoint(run.VISION/release.filename)
-        release.verify_checkout(run.VISION)
     run.rt.manifest_sha256(run.MODEL)
-    plan = run.prepare()
+    plan = run.prepare()  # Checks the recursive ASCENT checkout and the original policy and server weights.
     if not (ROOT/'started.json').exists():
         save(ROOT/'started.json',dict(utc=now(),revision=revision))
     retries = read(RETRY) if RETRY.exists() else {}

@@ -30,10 +30,17 @@ def require_control(cfg, plan, arm, flag):
     """Verify the runtime (not requested flags) and remove only the treatment from a copy."""
     m = cfg['method']
     check_ascent_services(m, m['ascent_perception']['open_threshold'])
+    closing = m['ascent_closing']
+    require(m['ascent_runtime'] == plan['ascent_runtime'] and cfg['publishable'] and
+            cfg['reference_habitat_sim_version_match'] and cfg['runtime']['habitat-sim'] == '0.3.1' and
+            m['detector_url'] == m['segmenter_url'] and closing['implementation'] == 'Ascent_Policy.act' and
+            closing['verification'] == 'BLIP-2 pretrain ITC' and closing['score_lag'] == 1 and
+            closing['controller'] == 'WrappedPointNavResNetPolicy' and closing['handoff'] == '_explore',
+            'Native ASCENT runtime or target control changed')
     require(m['segmenter']['metadata'].get('mobile_sam_revision') == MOBILE_REV and
             m['method'] == 'sparx-rpt-vlm-frontiers' and m['local_exploration'] == 'frontier' and
             m['kinematic']['enabled'] and 'Hybrid A*' in m['kinematic']['rule'] and not m['ground_truth_stairs'] and
-            m['ascent_closing']['association_m'] == .45 and m['ascent_closing']['match_threshold'] == .15 and
+            closing['match_threshold'] == .15 and
             m['llm']['backend'] == 'ollama' and m['llm']['reasoning_model'] == m['llm']['model'] and
             m['llm']['reasoning_num_ctx'] == 8192 and m['llm']['base_url'] == 'http://127.0.0.1:11461' and
             cfg['split'] == 'val' and cfg['protocol']['dataset_version'] == 'v1' and cfg['protocol']['max_steps'] == 500 and
@@ -100,6 +107,9 @@ def recover(root, arms, plan):
 
 def verify_trace(rec, row):
     summary = read(rec/'trace_summary.json')
+    calls = summary['calls']
+    require(calls.get('/blip2itm', 0) >= row.steps and not any(k.startswith(('/detect', '/segment')) for k in calls),
+            'Missing native target traffic or obsolete service: '+str(rec))
     require(summary['episode_id'] == row.episode_id and not summary['transport_errors'] and
             sum(summary['actions'].values()) == row.steps and read(rec/'evaluation.json')['episode_id'] == row.episode_id,
             'Incomplete trace: '+str(rec))

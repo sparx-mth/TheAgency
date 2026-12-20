@@ -4,14 +4,14 @@ from pathlib import Path
 import pytest
 
 from sparx_agency.core.planning.exploration.frontier_partitions import PARTITIONS
-from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION
-from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
-from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
+from sparx_agency.core.planning.object_search.closing.ascent_handoff import AscentClosing, AscentPerception
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
 from sparx_agency.core.planning.objnav.types.episode import ObjNavEpisode
+from sparx_agency.tasks.mapping.scene_graph.serve.native_mobile_sam import MOBILE_REV
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.habitat.entrypoint import method_defaults
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native import pipeline, serve
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.run import parser
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import build_policy
@@ -31,7 +31,7 @@ def test_mp3d_default_uses_complete_ascent_preset():
     assert args.detector_backend == "ascent"
     assert args.policy_config == PRESETS / "ascent.json"
     assert json.loads(args.policy_config.read_text()) == {"segmentation": True, "target_closing": {"method": "ascent"}}
-    assert args.segmenter_url == "http://127.0.0.1:18096"
+    assert args.segmenter_url is None
 
 
 @pytest.mark.parametrize("flags", [["--perception", "ground-truth"], ["--agent", "falcon-yolo"],
@@ -48,20 +48,32 @@ def test_mp3d_explicit_ascent_ablation_is_preserved():
     assert args.policy_config == config
 
 
-class Detector(ServiceDetector):
+@pytest.mark.parametrize('name', ['ascent.json', 'ascent-legacy-closing.json'])
+def test_builtin_policy_paths_also_select_the_native_runtime(name):
+    args = parser().parse_args(['--policy-config', str(PRESETS / name)])
+    assert args.detector_backend == 'ascent' and args.policy_config == PRESETS / name
+
+
+class NativeHost:
     caption = CAPTION + " stair ."
     backbone = "Swin-T OGC"
+    profile = 'release'
+
+    def __init__(self, args, *, legacy=False):
+        self.legacy, self.url = legacy, args.detector_url
+        self.receipt = {'packages': {'profile': self.profile}}
+
+    def reset(self, episode):
+        self.episode = episode
 
     def health(self):
-        return {"metadata": {"backend": "ascent", "checkpoint_sha256": "test",
-                             "components": {k: {"checkpoint_files": {v.filename: v.sha256}, "checkpoint_sha256": v.sha256,
-                                                "checkpoint_source": v.receipt()} for k, v in RELEASES.items()},
-                             "preprocessing": {"caption": self.caption, "picture_retry": PICTURE_RETRY,
-                                               "open_vocab": {"captions": [self.caption],
-                                 "backbone": self.backbone, "box_threshold": 0.35, "text_threshold": 0.25}},
-                             "detector_config": {"conf_thresh": 0.4, "closed": {"conf_thresh": 0.8},
-                                                 "open_vocab_backend": "grounding_dino",
-                                                 "open_vocab_config": {"conf_thresh": 0.4}}}}
+        host = serve.identity(Path('reference'), {'MobileSAM': MOBILE_REV}, self.receipt['packages'],
+                              'cuda:0', 'cuda:0', 'test-operator')
+        prep = host['detector']['metadata']['preprocessing']
+        prep['caption'] = self.caption
+        prep['open_vocab']['backbone'] = self.backbone
+        host['segmenter']['metadata']['checkpoint_sha256'] = Masks.digest
+        return host
 
 
 class Masks(ServiceSegmenter):
@@ -73,15 +85,27 @@ class Masks(ServiceSegmenter):
 
 def build(name, backend="ascent"):
     args = arguments(agent="rpt", perception="service", detector_backend=backend,
-                     policy_config=PRESETS / (name + ".json"), segmenter_url="http://localhost:2")
+                     policy_config=PRESETS / (name + ".json"),
+                     segmenter_url=None if backend == 'ascent' else "http://localhost:2")
     return build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
 
 
 @pytest.fixture
 def services(monkeypatch):
-    monkeypatch.setattr(http_detector, "HttpDetector", Detector)
-    monkeypatch.setattr(http_segmenter, "HttpSegmenter", Masks)
+    monkeypatch.setattr(pipeline, 'NativePipeline', NativeHost)
     monkeypatch.setattr(llm, "VerifiedLLMClient", VerifiedModel)
+
+
+def test_custom_search_settings_cannot_silently_replace_or_tune_native_targets(services, tmp_path):
+    policy_file = tmp_path / 'search.json'
+    args = parser().parse_args(['--detector-backend', 'ascent', '--policy-config', str(policy_file)])
+    policy_file.write_text(json.dumps({'frontier_lifecycle': {'partition': 'baseline'}}))
+    policy, _ = build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
+    assert policy.native_closing and policy.settings.segmentation
+    assert policy.settings.frontier_lifecycle.partition == 'baseline'
+    policy_file.write_text(json.dumps({'target_closing': {'confidence': .97}}))
+    with pytest.raises(ValueError, match='tuning overrides'):
+        build_policy(args, MAPPER, defaults=method_defaults(MP3D_V1))
 
 
 def test_default_mp3d_policy_uses_fixed698_profile(services, monkeypatch):
@@ -94,7 +118,12 @@ def test_default_mp3d_policy_uses_fixed698_profile(services, monkeypatch):
     assert isinstance(policy.perception, AscentPerception)
     assert isinstance(policy.closing, AscentClosing)
     assert policy.settings.frontier_lifecycle.partition == "cognav_cc"
-    assert policy.closing.verifier.client is policy.vlm_client
+    assert policy.perception.pipeline is policy.ascent
+    assert info['ascent_closing']['verification'] == 'BLIP-2 pretrain ITC'
+    assert info['ascent_closing']['score_lag'] == 1
+    assert info['detector_url'] == info['segmenter_url'] == args.detector_url
+    assert info['episode_detector_prompts']['chair'] == ['chair']
+    assert info['episode_detector_prompts']['stool'] == ['stool']
     assert info["llm"]["model"] == "qwen3-vl:8b-instruct"
     assert info["llm"]["num_ctx"] == 8192
     assert info["llm"]["seed"] == args.seed == 17
@@ -103,7 +132,7 @@ def test_default_mp3d_policy_uses_fixed698_profile(services, monkeypatch):
 @pytest.mark.parametrize("block", [None, *PARTITIONS])
 def test_mp3d_launcher_keeps_ascent_when_selecting_clustering(services, block):
     flags = ["--detector-backend", "ascent", "--policy-config", str(PRESETS / "ascent.json"),
-             "--segmentation", "--segmenter-url", "http://localhost:2", "--segmenter-model", "mobile_sam.pt"]
+             "--segmentation"]
     if block is not None:
         flags.extend(["--clustering-block", block])
     policy, _ = build_policy(parser().parse_args(flags), MAPPER, defaults=method_defaults(MP3D_V1))
@@ -132,20 +161,21 @@ def test_record_and_real_reset_agree_on_perception_and_closing(services, name, c
                  MAPPER.target_labels("chair"))
     assert isinstance(policy.perception, AscentPerception)
     assert info["target_closing"]["method"] == closing
-    assert info["ascent_perception"]["caption"] == Detector.caption
+    assert info["ascent_perception"]["caption"] == NativeHost.caption
     assert ("ascent_closing" in info) == (closing == "ascent")
     if closing == "ascent":
         assert isinstance(policy.closing, AscentClosing)
-        assert policy.closing.verifier.client is policy.vlm_client
+        assert not policy.ascent.legacy and policy.native_closing
     else:
         assert type(policy.closing).__name__ == "TargetClosing"
+        assert policy.ascent.legacy and not policy.native_closing
 
 
 def test_ordinary_closed_open_cannot_masquerade_as_ascent(services, monkeypatch):
     for arm in ("ascent", "ascent-legacy-closing"):
         with pytest.raises(ValueError, match="requires the ascent detector"):
             build(arm, "closed_open")
-    monkeypatch.setattr(Detector, "caption", "chair .")
+    monkeypatch.setattr(NativeHost, "caption", "chair .")
     with pytest.raises(RuntimeError, match="fixed MP3D caption"):
         build("ascent")
 
@@ -157,26 +187,45 @@ def test_comparison_files_still_select_only_the_original_methods():
 
 
 def test_caption_and_filenames_do_not_prove_checkpoint_parity(services, monkeypatch):
-    monkeypatch.setattr(Detector, "backbone", "Swin-B")
+    monkeypatch.setattr(NativeHost, "backbone", "Swin-B")
     with pytest.raises(RuntimeError, match="Swin-T OGC"):
         build("ascent")
-    monkeypatch.setattr(Detector, "backbone", "Swin-T OGC")
+    monkeypatch.setattr(NativeHost, "backbone", "Swin-T OGC")
     monkeypatch.setattr(Masks, "digest", "other checkpoint")
     with pytest.raises(RuntimeError, match="MobileSAM"):
         build("ascent")
 
 
 def test_old_native_detector_is_not_the_treatment():
-    identity = {"detector": Detector("local", ()).health(), "segmenter": Masks("local").health()}
-    del identity["detector"]["metadata"]["preprocessing"]["picture_retry"]
-    with pytest.raises(RuntimeError, match="scoped picture retry"):
+    identity = NativeHost(arguments()).health()
+    identity['detector']['metadata']['preprocessing']['picture_retry'] = 'localized'
+    with pytest.raises(RuntimeError, match="native model_api"):
         check_ascent_services(identity, 0.4)
+
+
+@pytest.mark.parametrize('field,value', [('name', 'qwen3-vl'), ('model_type', 'finetuned'),
+                                         ('match_head', 'itm'), ('weights', {}), ('wire', {})])
+def test_no_verification_substitute(field, value):
+    identity = NativeHost(arguments()).health()
+    identity['blip2'][field] = value
+    with pytest.raises(RuntimeError, match='BLIP-2'):
+        check_ascent_services(identity, 0.4)
+
+
+def test_diagnostic_profile_not_publishable(services, monkeypatch):
+    monkeypatch.setattr(NativeHost, 'profile', 'sm120')
+    assert build('ascent')[1]['publishable'] is False
+
+
+def test_separate_sam_endpoint_is_not_native():
+    with pytest.raises(ValueError, match='separate segmenter'):
+        pipeline.NativePipeline(arguments(segmenter_url='http://localhost:2'))
 
 
 @pytest.mark.parametrize("name", RELEASES)
 @pytest.mark.parametrize("difference", ["format", "bytes", "source", "code"])
 def test_native_service_requires_original_artifact_and_provenance(name, difference):
-    identity = {"detector": Detector("local", ()).health(), "segmenter": Masks("local").health()}
+    identity = NativeHost(arguments()).health()
     component = identity["detector"]["metadata"]["components"][name]
     release = RELEASES[name]
     if difference == "format":

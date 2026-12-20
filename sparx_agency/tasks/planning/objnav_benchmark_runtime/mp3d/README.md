@@ -1,5 +1,10 @@
 # MP3D ObjectNav — execution guide
 
+**Default visual RPT (`--preset ascent`):** use the [native ASCENT runtime](ascent_native/README.md).
+It requires `ASCENT_ROOT`, `ASCENT_PY`, the 0.3.1 headless Bullet build, pinned Habitat-Lab,
+the original vision models and PointNav, and your existing frontier VLM service. The older detector
+and separate mask servers are not substitutes. The runtime guide links the validation results.
+
 For native ASCENT versus legacy closing on the same starts, see [the offline-first paired study](ASCENT_PAIR.md), including the exact 698 historical losses and separate regression controls.
 
 ## Micro-frontier pruning on the laptop
@@ -360,7 +365,7 @@ a bulletin board. And unlisted same-class instances are common for `picture`
 
 ### 1.1 Environments
 
-Identical to HM3D's (see `../hm3d/README.md` §1.1): the habitat-sim 0.2.4 conda
+For **non-ASCENT** runs only, as on HM3D (see `../hm3d/README.md` §1.1): the habitat-sim 0.2.4 conda
 environment (`HAB_PY`; the launcher finds `~/miniconda3/envs/objnav-habitat` or
 `~/miniconda3/envs/habitat` itself), the detector venv (`DETECT_PY`,
 `~/.venvs/objnav-detector`), Ollama, FFmpeg for recordings. The lightweight

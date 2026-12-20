@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # One-click MP3D ObjectNav benchmark: data check (the public episodes fetched if absent), services up, preflight,
 # one process per scene over the published split, the aggregate, services down.
-# Visual RPT defaults to --preset ascent (external VLM); --detector-backend yolo_world restores legacy defaults.
+# Visual RPT defaults to --preset ascent (ASCENT_ROOT, ASCENT_PY, external frontier VLM).
+# --detector-backend yolo_world restores legacy defaults. See ascent_native/README.md for native setup.
 #
 #   mp3d/run_benchmark.sh                                   # the full published val split (2,195 episodes / 11 scenes / 21 categories), lean records
 #   mp3d/run_benchmark.sh --jobs 6                          # ... six scenes at once (give Ollama OLLAMA_NUM_PARALLEL slots)
@@ -105,7 +106,7 @@ POOL_MODULE=sparx_agency.tasks.planning.objnav_benchmark_runtime.scene_pool   # 
 
 # -- the command line -----------------------------------------------------------------------
 EPISODE_FILE="" VERSION="v1" OUTPUT="" SCENE="" LIMIT="" SMOKE=0 RECORD=0 RECORD_LOG=0 PREFLIGHT=0 STATUS="" LEAN=1 CATEGORY="" AGENT="rpt" JOBS=1 SCENES=() EXTRA=() ACCEPT=() STALL_MINUTES=""
-SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET="" CUSTOM_POLICY=0
+SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET="" CUSTOM_POLICY=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --preset) PRESET="$2"; shift 2 ;;                          # a named method preset: its policy config and the services it needs (../presets/)
@@ -118,7 +119,8 @@ while [[ $# -gt 0 ]]; do
     --agent) AGENT="$2"; EXTRA+=(--agent "$2"); shift 2 ;;   # rpt (default) or falcon-yolo: the baseline needs no LLM
     --detector-backend) REQUESTED_BACKEND="$2"; shift 2 ;;
     --detector-backend=*) REQUESTED_BACKEND="${1#*=}"; shift ;;
-    --policy-config|--policy-config=*) CUSTOM_POLICY=1; EXTRA+=("$1"); shift ;;
+    --policy-config) CUSTOM_POLICY="$2"; shift 2 ;;
+    --policy-config=*) CUSTOM_POLICY="${1#*=}"; shift ;;
     --perception) PERCEPTION="$2"; shift 2 ;;                  # service (default) or ground-truth: benchmark_services.sh PERCEPTION
     --standard-inputs) echo "Use mp3d.run --standard-inputs --detector-backend grounding_dino with a separately served detector (mp3d/README.md)." >&2; exit 2 ;;
     --ground-truth-min-pixels) GT_MIN_PIXELS="$2"; shift 2 ;;  # the oracle's resolution floor (benchmark_services.sh GT_MIN_PIXELS)
@@ -169,7 +171,16 @@ die() { say "ERROR: $*" >&2; exit 1; }
 case "$VERSION" in v1) SCENE_ROOT=mp3d; PUBLISHED_SCENES=11; PUBLISHED_EPISODES=2195 ;; *) die "--version must be v1 (the one published MP3D ObjectNav dataset)" ;; esac
 # -- a named preset: one policy config and the services it runs on (../presets/README.md) --------------------------
 DETECTOR_BACKEND="${REQUESTED_BACKEND:-$DETECTOR_BACKEND}"
-if [[ -z "$PRESET" && "$CUSTOM_POLICY" == 0 && "$AGENT" == rpt && "$PERCEPTION" == service && "${REQUESTED_BACKEND:-ascent}" == ascent ]]; then
+if [[ -n "$CUSTOM_POLICY" ]]; then
+  [[ -z "$PRESET" ]] || die "Use --preset or --policy-config, not both"
+  if [[ "$CUSTOM_POLICY" -ef "$HERE/../presets/ascent.json" ]]; then
+    PRESET=ascent
+  elif [[ "$CUSTOM_POLICY" -ef "$HERE/../presets/ascent-legacy-closing.json" ]]; then
+    PRESET=ascent-legacy-closing
+  else
+    EXTRA+=(--policy-config "$CUSTOM_POLICY")
+  fi
+elif [[ -z "$PRESET" && "$AGENT" == rpt && "$PERCEPTION" == service && "${REQUESTED_BACKEND:-ascent}" == ascent ]]; then
   PRESET=ascent
 fi
 if [[ -n "$PRESET" ]]; then
@@ -180,13 +191,11 @@ if [[ -n "$PRESET" ]]; then
   OLLAMA_MODE=external
   case "$PRESET" in
     ascent|ascent-legacy-closing)
-      # MP3D fixed698 profile: same VLM for frontier scoring and instance verification.
+      [[ "${REQUESTED_BACKEND:-ascent}" == ascent ]] || die "--preset $PRESET requires the ascent detector backend"
+      # Keep the existing frontier profile. Only BLIP-2 verifies ASCENT targets.
       export LLM_MODEL="${LLM_MODEL:-qwen3-vl:8b-instruct}"
       export LLM_NUM_CTX="${LLM_NUM_CTX:-${OLLAMA_CONTEXT_LENGTH:-8192}}"
-      DETECTOR_BACKEND=ascent; SEGMENTATION=1; OPEN_BACKEND=grounding_dino
-      DFINE_CONF=0.80; DETECTOR_CONF=0.40
-      DFINE_MODEL="${DFINE_MODEL:-$MODELS/native-vision/dfine_x_obj2coco.pth}"
-      OPEN_MODEL="${OPEN_MODEL:-$MODELS/native-vision/groundingdino_swint_ogc.pth}" ;;
+      DETECTOR_BACKEND=ascent; SEGMENTATION=1 ;;
     pigeon|pigeon-legacy-closing)
       # PIGEON's detector pair and MobileSAM masks; the two presets differ in the closing alone.
       DETECTOR_BACKEND=pigeon; SEGMENTATION=1
@@ -202,9 +211,20 @@ if [[ -n "$PRESET" ]]; then
 fi
 MP3D_EPISODES_DIR="${MP3D_EPISODES_DIR:-$DATA/objectnav/mp3d/$VERSION/$SPLIT}"
 [[ -z "$SCENE" || -z "$EPISODE_FILE" ]] || die "--scene takes --episode-ids ID ...; --episode-ids-file is for campaigns only"
+if [[ "$PERCEPTION" == service && "$DETECTOR_BACKEND" == ascent ]]; then
+  [[ -n "${ASCENT_ROOT:-}" && -f "$ASCENT_ROOT/experiments/eval_ascent_mp3d.yaml" ]] \
+    || die "Set ASCENT_ROOT to the recursive ASCENT 8f7bbf90 checkout (ascent_native/README.md)"
+  export ASCENT_ROOT="$(realpath "$ASCENT_ROOT")" PYTHONDONTWRITEBYTECODE=1
+  HAB_PY="${ASCENT_PY:-$HAB_PY}"
+  DETECT_PY="$HAB_PY"
+  [[ "$HABITAT_RENDER" == gpu && "$GPU_DEVICE" == 0 ]] || die "ASCENT requires the CUDA EGL renderer on logical GPU 0"
+  [[ "$AGENT" == rpt && "$LLM_SERVERS" == 1 ]] || die "ASCENT requires visual RPT and one external frontier VLM"
+  OLLAMA_MODE=external
+  SEGMENTATION=1
+fi
 [[ -x "$HAB_PY" ]] || die "Habitat interpreter not found at $HAB_PY (set HAB_PY; see mp3d/README.md section 1)"
 [[ "$PERCEPTION" == service || "$PERCEPTION" == ground-truth ]] || die "--perception must be service or ground-truth"
-if [[ "$PERCEPTION" == service ]]; then
+if [[ "$PERCEPTION" == service && "$DETECTOR_BACKEND" != ascent ]]; then
   [[ -x "$DETECT_PY" ]] || die "detector interpreter not found at $DETECT_PY (set DETECT_PY; see mp3d/README.md section 1)"
   if [[ "$DETECTOR_BACKEND" == yolo_world || ( "$DETECTOR_BACKEND" == closed_open && "$OPEN_BACKEND" == yolo_world && -z "$OPEN_MODEL" ) ]]; then
     [[ -f "$YOLO_WEIGHTS" ]] || die "no YOLO-World weights at $YOLO_WEIGHTS (set YOLO_WEIGHTS or MODELS)"

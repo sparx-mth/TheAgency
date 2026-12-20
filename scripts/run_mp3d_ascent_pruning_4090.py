@@ -4,7 +4,7 @@
 From TheAgency: python3 scripts/run_mp3d_ascent_pruning_4090.py
 --check validates data and policy arguments without GPU inference. --status reads
 checkpoints. --report rebuilds the final comparison without starting services.
-Requires the office objnav-habitat, native ASCENT, MobileSAM and Ollama installs.
+Requires ASCENT_ROOT, the release ASCENT_PY environment and the office Ollama install.
 """
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from collections import Counter
 SCRIPT = Path(__file__).resolve()
 REPO = next(p for p in (*SCRIPT.parents, Path.cwd(), Path.home()/'GIT/TheAgency')
             if (p/'sparx_agency/tasks/planning/objnav_benchmark_runtime').is_dir())
-HAB = Path.home()/'miniconda3/envs/objnav-habitat/bin/python'
+HAB = Path(os.environ.get('ASCENT_PY') or Path.home()/'miniconda3/envs/ascent_nav/bin/python').expanduser()
 if __name__ == '__main__' and HAB.is_file() and not HAB.samefile(sys.executable):
     os.execv(HAB, [str(HAB), '-u', str(SCRIPT), *sys.argv[1:]])
 sys.path.insert(0, str(REPO))
@@ -34,6 +34,8 @@ import numpy as np
 from pruning_integrity import recover, release_lock, require_control, verify_trace
 from pruning_recorder_migration import BOUNDARY, attach_transition, control_lock, shard_plan
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import micro_frontier_ab as ab
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.reference import (
+    checkout, load_reference, verify_model_files)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import compact, digest, read, require, save
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.shard_plan import plan_shards
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
@@ -41,17 +43,15 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.gt_yolo_diagnosti
 
 rt = ab.rt
 MP3D = REPO/rt.MP3D
-ROOT = REPO/'runs/mp3d_val_ascent_cognav_pruning_4090'
+ROOT = REPO/'runs/mp3d_val_ascent_lab031_cognav_pruning_4090'
 MODEL = 'qwen3-vl:8b-instruct'
 BLOCK = 'cognav_cc'
 ARMS = ('off', 'on')
 COUNT = 2195
 CHUNK = 20
-PORTS = (18293, 18296)
-VISION = rt.MODELS/'native-vision'
-ASCENT_PY = VISION/'env-ascent/bin/python'
-DETECT_PY = ASCENT_PY  # Native MobileSAM and its timm dependency; separate CUDA process.
-DETECT_MIB = 5120
+PORTS = (18293,)
+DETECT_MIB = 8192  # One serial host, including BLIP-2 and RAM++.
+WORKER_MIB = max(rt.PROFILE.renderer_mib, 2048)  # Each renderer also owns RedNet, Places and PointNav.
 
 
 def lock_value(path, value):
@@ -62,9 +62,13 @@ def lock_value(path, value):
 
 
 def prepare(*, inspect_only=False):
+    root = checkout()
+    _, _, native = load_reference(root)
+    require(native['packages']['profile'] == 'release', 'Office runs require the pinned release environment')
+    verify_model_files(root)
     data = Path.home()/'datasets'
     ds = ab.run.MP3DDataset(data/'objectnav/mp3d/v1/val', data/'scene_datasets',
-                           ab.run.protocol_for('v1').with_split('val'))
+                           ab.run.protocol_for('v1').with_split('val').with_ascent_runtime())
     ids = list(ds.episode_ids())
     targets = {i: ds.episodes[i].category for i in ids}
     counts = Counter(i.split('/')[0] for i in ids)
@@ -77,7 +81,7 @@ def prepare(*, inspect_only=False):
                                                 'partition': BLOCK, ab.FLAG: arm == 'on'})
         lock_value(ROOT/f'{arm}.json', cfg)
         args = ab.run.parser().parse_args(['--detector-backend','ascent','--segmentation',
-            '--segmenter-url',f'http://127.0.0.1:{PORTS[1]}','--policy-config',str(ROOT/f'{arm}.json'),
+            '--detector-url',f'http://127.0.0.1:{PORTS[0]}','--policy-config',str(ROOT/f'{arm}.json'),
             '--clustering-block',BLOCK,'--agent','rpt','--perception','service','--seed','17'])
         require(args.clustering_block == BLOCK and args.perception == 'service', 'Invalid service flags')
     a, b = [read(ROOT/f'{arm}.json') for arm in ARMS]
@@ -86,7 +90,8 @@ def prepare(*, inspect_only=False):
     plan = dict(targets=targets, scenes=dict(counts), source=ab.source_fingerprint(REPO/'sparx_agency'),
                 release=release_lock(ds,ids), vlm_manifest=rt.manifest_sha256(MODEL),
                 revision=subprocess.check_output(['git','rev-parse','HEAD'], cwd=REPO, text=True).strip(),
-                mask_sha256=hashlib.sha256((rt.MODELS/'mobile_sam.pt').read_bytes()).hexdigest(),
+                ascent_runtime=native,
+                mask_sha256=hashlib.sha256((root/'pretrained_weights/mobile_sam.pt').read_bytes()).hexdigest(),
                 model=MODEL, clustering=BLOCK, preset=preset, seed=17, chunk=CHUNK, split='val')
     if inspect_only:
         return plan
@@ -105,13 +110,12 @@ def environment():
     env = rt.environment(REPO, MODEL, ROOT/'unused')
     for key in ('LLM_ANSWERS_RECORD','LLM_ANSWERS_REPLAY'):
         env.pop(key, None)
+    if 'TORCH_HOME' in os.environ:
+        env['TORCH_HOME'] = os.environ['TORCH_HOME']
     env.update(PERCEPTION='service', SEGMENTATION='1', DETECTOR_BACKEND='ascent',
-               DETECTOR_HOST='127.0.0.1', DETECTOR_PORT=str(PORTS[0]), SEGMENTER_PORT=str(PORTS[1]),
-               DFINE_MODEL=str(VISION/'dfine_x_obj2coco.pth'), OPEN_MODEL=str(VISION/'groundingdino_swint_ogc.pth'),
-               DFINE_CONF='0.80', DETECTOR_CONF='0.40', OPEN_BACKEND='grounding_dino',
-               SAM_WEIGHTS=str(rt.MODELS/'mobile_sam.pt'), SEGMENTER_DEVICE='cuda:0', SEGMENTER_THREADS='4',
-               MP3D_ACTION_TRACE='1', MP3D_NATIVE_MOBILE_SAM=str(VISION/'mobile-sam'),
-               DETECT_PY=str(DETECT_PY), ASCENT_PY=str(ASCENT_PY), MODELS=str(rt.MODELS),
+               DETECTOR_HOST='127.0.0.1', DETECTOR_PORT=str(PORTS[0]), MP3D_ACTION_TRACE='1',
+               HAB_PY=str(HAB), ASCENT_PY=str(HAB), ASCENT_ROOT=str(checkout()), MODELS=str(rt.MODELS),
+               HABITAT_VRAM_MIB=str(WORKER_MIB),
                GPU_PLAN_YOLO='gpu', YOLO_VRAM_MIB=str(DETECT_MIB), GPU_PLAN_HABITAT='gpu', GPU_PLAN_LLM='gpu',
                LLM_NUM_CTX='8192', OLLAMA_CONTEXT_LENGTH='8192', LLM_NUM_GPU='', LLM_VRAM_MIB='0',
                OBJNAV_DURABLE_RECORDINGS='1', PYTHONHASHSEED='17', NO_PROXY='localhost,127.0.0.1',
@@ -122,7 +126,7 @@ def environment():
 def capacity(total, free, ram, cores, cap):
     # VLM is already resident. Keep headroom for detector inference and the desktop.
     vram = free - DETECT_MIB - max(2048, int(total*(1-rt.CAP)))
-    return max(0, min(cap, cores-2, int((ram-8192)//6144), int(vram//rt.PROFILE.renderer_mib)))
+    return max(0, min(cap, cores-2, int((ram-8192)//6144), int(vram//WORKER_MIB)))
 
 
 def warm(env):
@@ -201,7 +205,7 @@ def launch(arm, env, maximum):
                 new = active-1
                 ceiling = new
                 retry_raise = last_change+900
-            elif (ram > 8192+6144 and used+rt.PROFILE.renderer_mib < total*rt.CAP and
+            elif (ram > 8192+6144 and used+WORKER_MIB < total*rt.CAP and
                   len(recent_util) == 5 and sum(recent_util)/5 < 95 and
                   active < min(ceiling,len(os.sched_getaffinity(0))-2) and rate):
                 new += 1
@@ -319,7 +323,7 @@ def report(plan, off, on):
     lines = ['# MP3D v1 val — ASCENT + CogNav, micro-frontier pruning', '',
              f'{COUNT} starts per arm. {len(ids)} valid pairs. {len(errors)} pairs with agent errors excluded from both sides.',
              'Primary: SPL. Secondary: SR. Rates are percentages; differences are ON minus OFF in percentage points.',
-             'Wrong STOP = unsuccessful target-closing STOP; failed STOP includes safety STOPs. STOPs, failed calls, probes, gaps and settled cells are totals. Other costs are means per episode. Calls count frontier attempts; VLM requests include verification and retries.',
+             'Wrong STOP = unsuccessful target-closing STOP; failed STOP includes safety STOPs. STOPs, failed calls, probes, gaps and settled cells are totals. Other costs are means per episode. Calls count frontier attempts; VLM requests include frontier retries, not BLIP-2.',
              '[Detailed audit](audit.md) · [Relative changes](effects.csv) · [Reproduction](reproduction.md)',
              '', '|Metric|OFF|ON|Difference|','|---|---:|---:|---:|']
     for key in fields:
@@ -396,7 +400,7 @@ def main():
                 return
             recover(ROOT,ARMS,plan)
             env = environment()
-            for path in (HAB,rt.BIN,DETECT_PY,ASCENT_PY,*(Path(env[k]) for k in ('DFINE_MODEL','OPEN_MODEL','SAM_WEIGHTS'))):
+            for path in (HAB, rt.BIN):
                 require(path.is_file(), f'Missing office dependency: {path}')
             require(shutil.disk_usage(ROOT).free >= 40*2**30,'Free at least 40 GiB for log-only records')
             rt.manifest_sha256(MODEL)

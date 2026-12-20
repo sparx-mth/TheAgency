@@ -36,6 +36,6 @@ def build_closing(policy, *, target_only: bool = False):
         from sparx_agency.core.planning.object_search.closing.pigeon_closing import PigeonClosing
         return PigeonClosing(policy, target_only=target_only)
     if method == "ascent":
-        from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
+        from sparx_agency.core.planning.object_search.closing.ascent_handoff import AscentClosing
         return AscentClosing(policy, target_only=target_only)
     raise ValueError("target_closing.method must be one of %s, got %r" % (", ".join(METHODS), method))

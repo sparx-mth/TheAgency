@@ -82,25 +82,33 @@ def configure_pigeon(policy, info):
 
 
 def check_ascent_services(identities, mask_floor):
-    from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
     from sparx_agency.core.mapping.detection.ascent_grounding import BOX_GATE, TEXT_GATE
     from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
+    from sparx_agency.core.mapping.detection.ascent_vocabulary import COCO, GOALS, LABELS, STAIR_SCORE
+    from sparx_agency.tasks.mapping.scene_graph.serve.native_mobile_sam import MOBILE_REV
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.reference import (
+        BLIP_WEIGHTS, MODEL_WEIGHTS, WIRE)
 
     meta = identities["detector"]["metadata"]
     cfg = meta["detector_config"]
     prep = meta.get("preprocessing", {})
     open_prep = prep.get("open_vocab", {})
     caption = CAPTION + " stair ."
-    if (cfg.get("closed", {}).get("conf_thresh") != COCO_SCORE or cfg.get("open_vocab_backend") != "grounding_dino"
+    if (meta.get('backend') != 'ascent' or cfg.get('conf_thresh') != OPEN_SCORE
+            or cfg.get("closed", {}).get("conf_thresh") != COCO_SCORE or cfg.get("open_vocab_backend") != "grounding_dino"
             or cfg.get("open_vocab_config", {}).get("conf_thresh") != OPEN_SCORE
-            or prep.get("caption") != caption or open_prep.get("captions") != [caption]):
+            or prep.get("caption") != caption or open_prep.get("captions") != [caption]
+            or prep.get('closed_prompts') != list(COCO) or prep.get('open_prompts') != [*LABELS, 'stair']):
         raise RuntimeError("ascent needs the fixed MP3D caption and the 0.80/0.40 detector gates")
     components = meta.get("components", {})
     if (open_prep.get("backbone") != "Swin-T OGC" or open_prep.get("box_threshold") != BOX_GATE
             or open_prep.get("text_threshold") != TEXT_GATE):
         raise RuntimeError("ascent requires the Swin-T OGC phrase decoder")
-    if prep.get("picture_retry") != PICTURE_RETRY:
-        raise RuntimeError("ascent requires the scoped picture retry service; do not reuse an old running detector")
+    if (meta.get('wire') != WIRE or prep.get('picture_retry') or prep.get('goal_names') != GOALS
+            or prep.get('stair_threshold') != STAIR_SCORE or prep.get('mixed_fallback_caption') != CAPTION
+            or prep.get('closed') != {'resolution': [640, 640], 'server_gate_exclusive': 0.4}
+            or open_prep.get('resize') is not False or not open_prep.get('operator_sha256')):
+        raise RuntimeError('ASCENT requires the native model_api JPEG and routing contract, not /detect/scoped')
     for name, release in RELEASES.items():
         identity = components.get(name, {})
         if (identity.get("checkpoint_files") != {release.filename: release.sha256}
@@ -108,33 +116,40 @@ def check_ascent_services(identities, mask_floor):
                 or identity.get("checkpoint_source") != release.receipt()):
             raise RuntimeError(f"ascent requires {release.filename} from {release.url}; no converted snapshots")
     _require_mobile_sam(identities)
+    mask = identities['segmenter']['metadata']
+    if (mask.get('mobile_sam_revision') != MOBILE_REV or mask.get('model_type') != 'vit_t'
+            or mask.get('multimask_output') is not False or mask.get('wire') != WIRE):
+        raise RuntimeError('ASCENT requires pinned single-prompt MobileSAM')
+    blip = identities.get('blip2', {})
+    if (blip.get('name') != 'blip2_image_text_matching' or blip.get('model_type') != 'pretrain'
+            or blip.get('match_head') != 'itc' or blip.get('weights') != BLIP_WEIGHTS or blip.get('wire') != WIRE):
+        raise RuntimeError('ASCENT requires native BLIP-2 pretrain ITC')
+    if identities.get('ram', {}).get('weights') != MODEL_WEIGHTS['ram_plus_swin_large_14m.pth']:
+        raise RuntimeError('ASCENT requires native RAM++')
+    if any(identities[name].get('device') != 'cuda:0' for name in ('detector', 'segmenter', 'blip2')):
+        raise RuntimeError('ASCENT requires CUDA target inference')
     if mask_floor > OPEN_SCORE:
         raise RuntimeError("ascent needs MobileSAM masks for all emitted target boxes")
     return OPEN_SCORE  # no weaker box is used; legacy's 0.30 tracking floor is not the emission gate
 
 
 def configure_ascent(policy, info):
-    from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
-    from sparx_agency.core.planning.object_search.closing.ascent_closing import AscentClosing
-    from sparx_agency.core.planning.object_search.closing.ascent_motion import ApproachMotion
-    from sparx_agency.core.planning.object_search.closing.ascent_observation import AscentPerception
-    from sparx_agency.core.planning.object_search.closing.ascent_verifier import MATCH_THRESHOLD
-    from sparx_agency.core.planning.object_search.closing.ascent_tracks import AscentTracks
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.reference import TARGET_PROMPT
 
-    policy.perception_type = AscentPerception  # selected before episode reset, never inside exploration
-    info["ascent_perception"] = {"source": "Zeying-Gong/ascent@8f7bbf906c84", "caption": CAPTION + " stair .",
-                                "episode_scope": "post-inference output filter", "mixed_fallback_caption": CAPTION,
-                                "closed_threshold": COCO_SCORE, "open_threshold": OPEN_SCORE, "picture_retry": PICTURE_RETRY}
-    if policy.settings.target_closing.method == "ascent":
-        info["perception_fusion"] = "ASCENT floor-local instance tracks; shared VLM crop and scene check"
-        info["segmentation"].update(scope="each emitted target box", depth="eroded mask to largest 3D DBSCAN cluster")
-        info["ascent_closing"] = {"verification": "candidate crop + marked scene (not BLIP-2 cosine)",
-                                 "association_m": AscentTracks.association_m, "max_gap_steps": AscentTracks.max_gap,
-                                 "cooldown_steps": AscentTracks.cooldown, "no_route_limit": ApproachMotion.no_route_limit,
-                                 "block_limit": ApproachMotion.blocked_limit, "in_place_limit": ApproachMotion.in_place_limit,
-                                 "match_threshold": MATCH_THRESHOLD, "timeout_steps": AscentClosing.timeout_steps,
-                                 "stop_m": AscentClosing.stop_m, "near_m": AscentClosing.near_m,
-                                 "stalled_delta_m": AscentClosing.progress_m}
+    pipeline = policy.ascent
+    info['ascent_runtime'] = pipeline.receipt
+    info['ascent_perception'] = dict(caption=CAPTION + ' stair .', mixed_fallback_caption=CAPTION,
+                                     closed_threshold=COCO_SCORE, open_threshold=OPEN_SCORE,
+                                     episode_scope='VLFM task ID after full-caption inference')
+    if pipeline.receipt['packages']['profile'] != 'release':
+        info['publishable'] = False
+    if policy.native_closing:
+        info['ascent_closing'] = dict(implementation='Ascent_Policy.act', verification='BLIP-2 pretrain ITC',
+                                      prompt=TARGET_PROMPT, score_lag=1, input='whole unmarked RGB',
+                                      exploration_motion='RPT including non-target camera and stair movement',
+                                      controller='WrappedPointNavResNetPolicy', handoff='_explore',
+                                      match_threshold=0.15, timeout_steps=100, stop_m=0.6, near_m=1.0,
+                                      stalled_delta_m=0.1)
 
 
 def probe_pigeon(client, llm, settings):

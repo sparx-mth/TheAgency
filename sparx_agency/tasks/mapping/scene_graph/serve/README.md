@@ -184,6 +184,10 @@ Failures are recorded, not replaced with a successful weaker configuration.
 
 ## ASCENT's MP3D detector pair
 
+**Standalone probe only.** For scored MP3D runs use the [native target host](../../../planning/objnav_benchmark_runtime/mp3d/ascent_native/README.md),
+not this detector and a separate segmentation server. The probe uses the direct OpenCV JPEG-90 array convention,
+without the two channel reversals used by ordinary detector clients. Its scoped HTTP schema is not ASCENT's JSON API.
+
 `--backend ascent` loads the **original GitHub release files**, not the Hugging Face detector conversions used in earlier runs.
 [ASCENT's weight table](https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c8433a47c4d2c46a268cd1258c4057c/README.md#L131-L142) links the D-FINE asset directly. For GroundingDINO it names the file and links the project; the [pinned project's installation command](https://github.com/IDEA-Research/GroundingDINO/blob/856dde20aee659246248e20734ef9ba5214f5e44/README.md#L182-L187) selects the GitHub asset below.
 ASCENT does not publish hashes or the authors' transfer logs. The SHA-256 values below were measured on the official downloads. GroundingDINO's [other published raw `.pth` mirror](https://huggingface.co/ShilongLiu/GroundingDINO/blob/a94c9b567a2a374598f05c584e96798a170c56fb/groundingdino_swint_ogc.pth) has the same LFS SHA-256 and length (693,997,677 bytes); it is **not** a download source here.
@@ -197,7 +201,7 @@ ASCENT does not publish hashes or the authors' transfer logs. The SHA-256 values
 
 **For inference**, omit `--weights-only` to provision the pinned `dfine/` and `grounding/` source trees and GroundingDINO's `bert-base-uncased/` tokenizer/bootstrap. Only this auxiliary BERT bundle comes from the Hub; all learned detector parameters, including DINO's text encoder, are loaded from the `.pth` releases. Nothing is downloaded by the service.
 
-Use a separate native environment (`ASCENT_PY`, default `$MODELS/native-vision/env-ascent/bin/python`). Install device-appropriate PyTorch 2.1.0/torchvision 0.16.0 there, then `requirements-ascent.txt`, and run the full provisioner with that interpreter. For CUDA, build GroundingDINO's extension **in its provisioned `grounding/` checkout** with `"$ASCENT_PY" setup.py build_ext --inplace` and a matching CUDA toolkit; CPU inference does not require the extension. `DETECT_PY` still serves MobileSAM. The [preset](../../../planning/objnav_benchmark_runtime/presets/README.md#source-and-parity) checks the source records and raw weight hashes from the live service, not just its name or caption.
+Use a separate detector-only environment for this probe. Install device-appropriate PyTorch 2.1.0/torchvision 0.16.0 there, then `requirements-ascent.txt`, and run the full provisioner with that interpreter. For CUDA, build GroundingDINO's extension **in its provisioned `grounding/` checkout** with `python setup.py build_ext --inplace` and a matching CUDA toolkit; CPU probe inference does not require the extension. The [native preset](../../../planning/objnav_benchmark_runtime/presets/README.md#source-and-parity) has its own runtime and verifies original gitlinks and weight bytes.
 
 ## PIGEON's detector pair (`--backend pigeon`)
 

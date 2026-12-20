@@ -6,12 +6,20 @@ from collections import Counter
 import numpy as np
 
 from sparx_agency.core.mapping.detection.ascent_releases import DFINE
-from sparx_agency.core.mapping.detection.dfine import DFineDetector, coco_label_for_prompt
+from sparx_agency.core.mapping.detection.ascent_vocabulary import AscentBox
+from sparx_agency.core.mapping.detection.dfine import DFineDetector
 from sparx_agency.core.mapping.detection.pigeon_classes import COCO_CLASSES
 
-# The deployed native postprocessor returns contiguous COCO-80 label indices,
-# as in ASCENT's pinned VLFM. Reuse the service's existing prompt alias decoder.
-_LABELS = {i: coco_label_for_prompt(label) for i, label in enumerate(COCO_CLASSES)}
+
+def proposals(labels, boxes, scores, width, height):
+    """Replicate the float32 normalized wire, then the map controller's NumPy scaling."""
+    keep = scores > 0.4
+    fractions = boxes[keep].copy()
+    fractions[:, [0, 2]] /= width
+    fractions[:, [1, 3]] /= height
+    pixels = fractions * np.array([width, height, width, height])
+    return [AscentBox(COCO_CLASSES[int(index)], float(score), (x1, y1, x2, y2), width, height)
+            for index, score, (x1, y1, x2, y2) in zip(labels[keep], scores[keep], pixels.tolist())]
 
 
 class AscentDFineDetector(DFineDetector):
@@ -40,14 +48,13 @@ class AscentDFineDetector(DFineDetector):
             raise ValueError("ASCENT expects non-empty HxWx3 uint8 RGB")
         h, w = image.shape[:2]
         model = self._ensure_model()
-        pixels = F.to_tensor(F.resize(Image.fromarray(image), [640, 640])).unsqueeze(0).to(self.cfg.device)
-        with torch.inference_mode():
+        pixels = F.to_tensor(F.resize(Image.fromarray(image).convert('RGB'), [640, 640])).unsqueeze(0).to(self.cfg.device)
+        with torch.no_grad():
             labels, boxes, scores = self._processor(model(pixels), torch.tensor([[w, h]], device=self.cfg.device))
-        keep = scores >= self.cfg.conf_thresh
-        self.below_gate = dict(Counter(_LABELS.get(int(i), "unmapped") for i in labels[~keep].tolist()))
-        raw = {"labels": labels[keep], "boxes": boxes[keep], "scores": scores[keep]}
-        return self._decode_detections(raw, _LABELS, w, h)
+        found = proposals(labels.cpu().numpy(), boxes.cpu().numpy(), scores.cpu().numpy(), w, h)
+        self.below_gate = dict(Counter(d.label for d in found if d.score < self.cfg.conf_thresh))
+        return found  # the inclusive policy cutoff belongs to the router, not the server
 
     def preprocessing(self):
         return {"input": "RGB -> PIL resize 640x640 -> ToTensor", "closed_set": "native COCO-80",
-                "active_coco_map": self.coco_to_prompt, "config": DFINE.config}
+                "server_gate_exclusive": 0.4, "boxes": "normalized xyxy -> float pixels", "config": DFINE.config}

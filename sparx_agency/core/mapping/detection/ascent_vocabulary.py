@@ -3,6 +3,8 @@
 Keys are dataset categories, values are inference names, not extra labels for
 the existing policy presets. Only the table row has mixed COCO/open aliases.
 """
+from dataclasses import dataclass
+from typing import Tuple
 
 GOALS = {
     "chair": "chair", "table": "table|dining table|coffee table|side table|desk",
@@ -21,6 +23,12 @@ OPEN_SCORE = 0.40
 STAIR_SCORE = 0.60
 
 
-def target_floor(category):
-    """Least possible target score after branch selection (mixed aliases can fall back)."""
-    return COCO_SCORE if all(name in COCO for name in GOALS[category].split("|")) else OPEN_SCORE
+@dataclass(frozen=True)
+class AscentBox:
+    """Float pixel coordinates for diagnostics; unlike Detection2D these are not servo boxes."""
+
+    label: str
+    score: float
+    bbox_xyxy: Tuple[float, float, float, float]
+    frame_w: int
+    frame_h: int

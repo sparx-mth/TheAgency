@@ -89,12 +89,15 @@ def __getattr__(name):
 class _ObservedSearchPolicy:
     """Shared observed mapping, collision handling, closing and route execution for both comparison arms."""
 
+    ascent = None
+    native_closing = False
+
     def __init__(self, detector, settings=None, segmenter=None, frame_log=None):
         self.detector, self.segmenter = detector, segmenter
         self.frame_log = frame_log
         self.settings = settings or RPTSettings()
         s = self.settings
-        if s.segmentation and segmenter is None:
+        if s.segmentation and segmenter is None and self.ascent is None:
             raise ValueError("RPTSettings.segmentation is on but no segmenter was given; no silent box fallback")
         if s.local_exploration == "falcon":
             self.name = "sparx-rpt-llm-falcon-planar"
@@ -366,9 +369,10 @@ class _ObservedSearchPolicy:
             elif self.building and self.building.phase != "SEARCH":
                 phase = self.building.phase
             transition = self.building.transition if self.building else None
-            command = self.camera_control.apply(
-                observation, command, "TARGET_CLOSING" if self.closing.active else self.building.phase if self.building else "SEARCH",
-                transition.direction if transition else 0, transition.close_support if transition else False)
+            if not self.native_closing or self.closing.action is None:
+                command = self.camera_control.apply(
+                    observation, command, "TARGET_CLOSING" if self.closing.active else self.building.phase if self.building else "SEARCH",
+                    transition.direction if transition else 0, transition.close_support if transition else False)
             self.telemetry.phase = phase
             self._decision_step = observation.step
             self._decision_command = replace(command, info=dict(command.info, explorer=self.settings.local_exploration,
@@ -396,6 +400,8 @@ class _ObservedSearchPolicy:
         if observation.step < self._notified_step:
             raise ValueError("Action ledger regressed")
         self._notified_step = observation.step
+        if self.ascent is not None:
+            self.ascent.emitted(action)
         self.kinematic.note_action(observation, action)
         if self.closing.active:
             self.closing.note_action(action)
@@ -440,13 +446,17 @@ class _ObservedSearchPolicy:
             self.frame_log.add(observation)
         self.perception.observe(observation)
         spawn_priority = False
+        if self.native_closing:
+            self.closing.observe(observation)
         if not self.uses_room_loop and self.building:
             self.building.prepare_observation(observation)  # also measure treads while closing or following an RGB bearing
-            spawn_priority = self._spawn_priority(observation)
-        if not spawn_priority or (hasattr(self.closing, "forces_last_stop") and self.closing.forces_last_stop(observation.step)):
-            self.closing.observe(observation)
-        elif hasattr(self.closing, "record_skipped"):
-            self.closing.record_skipped(observation, "spawn_priority")
+            if not self.native_closing or self.closing.action is None:
+                spawn_priority = self._spawn_priority(observation)
+        if not self.native_closing:
+            if not spawn_priority or (hasattr(self.closing, "forces_last_stop") and self.closing.forces_last_stop(observation.step)):
+                self.closing.observe(observation)
+            elif hasattr(self.closing, "record_skipped"):
+                self.closing.record_skipped(observation, "spawn_priority")
         if self.closing.active:
             if self.uses_room_loop:
                 self.pursuit.notify_takeover(observation)
@@ -477,12 +487,7 @@ class _ObservedSearchPolicy:
                 if self.closing.failure is None:
                     self.closing.failure = "%s: %s" % (type(exc).__name__, exc)
                 raise
-            if command is not None or self.closing.active or self.settings.target_closing.method != "ascent":
-                return command
-            # ASCENT's alternative viewpoint has no route on the map just integrated. The closing
-            # released it. Neither integrate a second frame nor convert a release hold into a turn.
-            self._action_owner = "search"
-            return self._decision_with_fallback(observation, world, False)
+            return command
         if self.building and self.uses_room_loop:
             self.building.prepare_observation(observation)
         started = time.monotonic()
@@ -514,6 +519,10 @@ class _ObservedSearchPolicy:
             self.sight.observe(observation, world)
         confirmed = self._perceive(observation) if self.uses_room_loop else False
         self._observe_search(observation, world)
+        if self.native_closing and self.closing.action is not None:
+            # Initialization observes the ordinary search map and frontier frames, but
+            # ASCENT's scan, not the field-of-view rotation budget, owns the action.
+            return self.closing.plan(observation, world)
         return self._decision_with_fallback(observation, world, confirmed)
 
     def _decision_with_fallback(self, observation, world, confirmed):
@@ -730,9 +739,19 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     perception_type = TargetStairCycle
     episode_prompts = staticmethod(target_stair_prompts)
 
-    def __init__(self, detector, vlm_client, settings=None, segmenter=None, frame_log=None):
+    def __init__(self, detector, vlm_client, settings=None, segmenter=None, frame_log=None, *, ascent=None):
         settings = settings or RPTSettings()
         settings.validate_frontier_method()
+        self.ascent = ascent
+        self.native_closing = settings.target_closing.method == 'ascent'
+        if self.native_closing and ascent is None:
+            raise ValueError('ASCENT requires the pinned native target pipeline')
+        if ascent is not None:
+            from sparx_agency.core.mapping.detection.ascent_vocabulary import GOALS
+            from sparx_agency.core.planning.object_search.closing.ascent_handoff import AscentPerception
+            self.perception_type = AscentPerception
+            # Recorded post-filter vocabulary only. The two full detector queries belong to the native actor.
+            self.episode_prompts = lambda target: GOALS[target.category].split('|')
         settings = replace(settings, target_closing=replace(settings.target_closing, support_surface_resilience=False),
                            doorway_scrape=replace(settings.doorway_scrape, doorways_only=False))
         if frame_log is None:
@@ -816,7 +835,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             self.fallback.record_failure(observation, "frontier_observation", exc)
 
     def _search(self, observation, world, confirmed):
-        command = rotation_command(self, observation)
+        command = None if self.native_closing else rotation_command(self, observation)
         if command is not None:
             return command
         if self.frontiers.current is not None:
@@ -852,6 +871,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         return command
 
     def filter_action(self, observation, action):
+        if self.native_closing and self.closing.action is not None:
+            return action  # Native PointNav and near-range steps are not RPT routes.
         # Direct closing/inspection steps do not always have an A* path. The measured
         # stair/drop exclusion applies to them too. A trail retreat returns to the storey.
         if self._action_owner == "spawn_recovery" and self.building.transition is not None:
@@ -872,21 +893,31 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         lifecycle = config['adaptation']['frontier_lifecycle']
         if lifecycle['partition'] == 'baseline':
             del lifecycle['partition']  # absence means baseline in pre-existing exact-config locks
+        if self.ascent is not None:
+            config['segmentation'].update(scope='native single-prompt target and stair boxes',
+                                          unmasked_target_box='no fallback: native MobileSAM required')
+        if self.native_closing:
+            config['segmentation']['depth'] = 'native filtered Lab depth, erosion and Open3D DBSCAN'
         return {**config, "frame_log": self.frame_log.describe(),
-                "detector_scope": "episode target aliases + stairs",
+                "detector_scope": ('VLFM MP3D post-filter and stair' if self.ascent is not None else
+                                   'episode target aliases + stairs'),
                 "floor_change_decision": "recover a provisional stair spawn; avoid subsequent flights",
-                "perception_fusion": "target-only depth in TargetClosing; RGB-only bearing until depth is valid",
+                "perception_fusion": ('ASCENT ObjectPointCloudMap per floor; episode-wide confirmation' if self.native_closing
+                                      else 'target-only depth in TargetClosing; RGB-only bearing until depth is valid'),
                 "frontier_search": {"nodes": asdict(NodeSettings()),
                                     "views": asdict(self.settings.frontier_lifecycle.limit_views(ViewSettings())),
                                     "lifecycle": dict(lifecycle),
                                     "prompt": PROMPT_VERSION, "valuation": "one independent probability per node"}}
 
     def episode_info(self):
+        warmup = {"actions": self.warmup_actions, "budget": self.warmup_turns, "bound": self.settings.warmup_steps}
+        if self.native_closing:
+            warmup = {'owner': 'ASCENT', 'actions': self.closing.counts['initialize'], 'frontier_scoring': warmup}
         return {"method": self.name, "pipeline_variant": self.variant, "frontier_search": self.frontiers.diagnostics(),
                 **({"frontier_gaps": dict(self.frontier_gaps.stats)} if self.frontier_gaps is not None else {}),
                 "detector_prompts": list(getattr(self.closing, "detector_prompts", None) or self.episode_prompts(self.target)),
                 "solver_records": self._solver_records, "plan_calls": self._plan_calls, **self._llm_answer_counts(),
-                "warmup": {"actions": self.warmup_actions, "budget": self.warmup_turns, "bound": self.settings.warmup_steps},
+                "warmup": warmup,
                 "target_closing": self.closing.diagnostics(), "perception": self.perception.diagnostics(),
                 "exploration_fallback": self.fallback.diagnostics(), "exploration_metrics": self.telemetry.report(),
                 "building": self.building.diagnostics() if self.building else None,

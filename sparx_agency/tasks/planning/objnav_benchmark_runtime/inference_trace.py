@@ -1,4 +1,5 @@
 """Opt-in local service timings for a dedicated single-agent recording worker."""
+import base64
 import gzip
 import hashlib
 import json
@@ -8,6 +9,23 @@ from collections import Counter
 from contextlib import contextmanager
 from typing import Any, Dict, List
 from urllib.parse import urlsplit
+
+
+ASCENT_ROUTES = ('/dfine', '/gdino', '/mobile_sam', '/ram', '/blip2itm')
+
+
+def native_exchange(path, body, reply):
+    """Hash the actual encoded array on the wire, never a second encoding of a saved view."""
+    import cv2
+    import numpy as np
+
+    payload = json.loads(body)
+    image = base64.b64decode(payload.pop('image'))
+    decoded = cv2.imdecode(np.frombuffer(image, dtype=np.uint8), cv2.IMREAD_ANYCOLOR)
+    if path == '/mobile_sam':
+        reply = {'mask_sha256': hashlib.sha256(base64.b64decode(reply['cropped_mask'])).hexdigest()}
+    return dict(jpeg_sha256=hashlib.sha256(image).hexdigest(), decoded_sha256=hashlib.sha256(decoded).hexdigest(),
+                inputs=payload, outputs=reply)
 
 
 @contextmanager
@@ -23,7 +41,7 @@ def trace_action(policy):
     def timed(session, request, **kwargs):
         url = urlsplit(request.url)
         if (url.hostname not in ('localhost', '127.0.0.1') or request.method != 'POST'
-                or not url.path.startswith(('/api/chat', '/detect', '/segment'))):
+                or not (url.path.startswith(('/api/chat', '/detect', '/segment')) or url.path in ASCENT_ROUTES)):
             return original(session, request, **kwargs)
         event: Dict[str, Any] = {'path': url.path, 'port': url.port}
         events.append(event)
@@ -37,7 +55,11 @@ def trace_action(policy):
             event['seconds'] = time.monotonic() - start
         event['status'] = response.status_code
         try:
-            if url.path == '/api/chat':
+            if url.path in ASCENT_ROUTES:
+                event.update(native_exchange(url.path, request.body, response.json()))
+                if 'X-Ascent-Inputs' in response.headers:
+                    event['server_inputs'] = json.loads(response.headers['X-Ascent-Inputs'])
+            elif url.path == '/api/chat':
                 payload = json.loads(request.body)
                 event['messages'] = [{k: m.get(k) for k in ('role', 'content')} for m in payload['messages']]
                 event['model'] = payload['model']

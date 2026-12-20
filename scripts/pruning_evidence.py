@@ -90,9 +90,11 @@ def export(root, plan, off, on, ids, metrics, stats):
     totals['total_worker_seconds'] = [sum(a[i]['wall_s'] for i in ids) for a in (off,on)]
     for path in sorted({k for a in costs.values() for x in a.values() for k in x['seconds']}):
         totals['HTTP '+path] = [sum(x['seconds'].get(path,0) for x in costs[a].values()) for a in ('off','on')]
-    if not all(sum(sum(v for k,v in r['calls'].items() if k.startswith('/detect')) for r in a.values()) and
-               sum(r['calls'].get('/segment',0) for r in a.values()) for a in costs.values()):
-        raise ValueError('No live detector or segmentation calls in an arm')
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.inference_trace import ASCENT_ROUTES
+    for arm, records in costs.items():
+        for route in ASCENT_ROUTES:
+            if not any(row['calls'].get(route) for row in records.values()):
+                raise ValueError(f'No live {route} calls in {arm}')
     effects = []
     for key,(x,y) in [(k,(v['off'],v['on'])) for k,v in metrics.items()] + list(totals.items()):
         effects.append(dict(metric=key,off=x,on=y,absolute=y-x,relative_pct=100*(y-x)/x if x else None))
@@ -148,7 +150,7 @@ def export(root, plan, off, on, ids, metrics, stats):
 
 Source revision `{plan['revision']}`. Use a clean checkout with the MP3D v1 validation split and the workstation installations referenced in the launcher. Run `python3 scripts/run_mp3d_ascent_pruning_4090.py --check` and then `python3 scripts/run_mp3d_ascent_pruning_4090.py`. Both arms use live inference, so responses and timing need not be bitwise identical. `--report` requires the local raw recordings. No production default is changed.
 
-Run with native MobileSAM (`vit_t` at `{plan['release']['mobile_sam_revision']}` in `~/models/objnav/native-vision/mobile-sam`) in the ASCENT environment with timm. Use the original D-FINE-X and Swin-T OGC releases, the pinned MobileSAM weights, and the private Ollama install. See control.json for the full common policy with the treatment removed. Apply off.json or on.json as indicated; experiment.json pins the source, model manifest and dataset file hashes. The OFF and ON validated files contain matched per-shard control hashes.
+Set `ASCENT_ROOT` to the recursive ASCENT 8f7bbf90 checkout and `ASCENT_PY` to its pinned interpreter. Use MobileSAM (`vit_t` at `{plan['release']['mobile_sam_revision']}`), the original D-FINE-X and Swin-T OGC releases, RAM++, BLIP-2 pretrain ITC, RedNet, Places365 and VLFM PointNav. The private Ollama install is for frontier scoring only. See control.json for the full common policy with the treatment removed. Apply off.json or on.json as indicated; experiment.json pins the source, runtime, model manifest and dataset file hashes. The OFF and ON validated files contain matched per-shard control hashes.
 
 See [comparison](comparison.md), [paired failure investigation](audit.md), [costs](costs.json), [effects](effects.csv), [scene and category means](breakdown.csv) and [leave-one-scene-out sensitivity](leave_scene_out.csv). Relative changes are percentages of OFF, blank for zero denominators. Breakdown rates are fractions. Latency totals in effects are seconds. The paired permutation uses seed 17 with 100,000 sign flips; the 10,000 bootstrap draws use the repository's deterministic ss/spl and ss/sr seeds. See episodes.csv for the exact paired inputs. Raw steps.jsonl.gz, masks, map journals, trajectories, and worker logs stay on the workstation. No weights or MP3D assets are included.
 {note}

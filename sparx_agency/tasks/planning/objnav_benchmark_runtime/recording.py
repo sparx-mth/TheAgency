@@ -297,8 +297,13 @@ class EpisodeRecorder:
 		xyz = closing.get("xyz")
 		range_text = "N/A" if xyz is None else "%.2f m" % math.hypot(xyz[0] - observation.pose.x, xyz[1] - observation.pose.y)
 		elapsed = max(time.monotonic() - self.started, 1e-6)
-		lock_text = "PERSISTENT LOCK: %s | visible: %s | %s | target range: %s | elapsed: %.1fs | FPS: %.2f" % (
-			closing.get("persistent_lock", False), closing.get("visible", False), closing.get("phase", "SEARCH"),
+		status = "PERSISTENT LOCK: %s" % closing.get("persistent_lock", False)
+		if closing.get("method") == "ascent":
+			status = "BLIP-2 CONFIRMED: %s" % closing["confirmed"]
+			distance = closing.get("range_m")
+			range_text = "N/A" if distance is None else "%.2f m" % distance
+		lock_text = "%s | visible: %s | %s | target range: %s | elapsed: %.1fs | FPS: %.2f" % (
+			status, closing.get("visible", False), closing.get("phase", "SEARCH"),
 			range_text, elapsed, observation.step / elapsed)
 		cv2.putText(frame, lock_text, (12, 891), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
 			(80, 230, 255), 1, cv2.LINE_AA)

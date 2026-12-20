@@ -125,6 +125,13 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     overrides = json.loads(args.policy_config.read_text()) if args.policy_config else {}
     if not isinstance(overrides, dict):
         raise ValueError("--policy-config must hold a JSON object")
+    if visual and not oracle and args.detector_backend == 'ascent':
+        overrides.setdefault('segmentation', True)
+        closing = overrides.setdefault('target_closing', {})
+        if not isinstance(closing, dict):
+            raise ValueError('ASCENT target_closing must be a JSON object')
+        if closing.setdefault('method', 'ascent') == 'ascent' and set(closing) != {'method'}:
+            raise ValueError('ASCENT uses the pinned actor; target_closing tuning overrides are not supported')
     if not visual and 'frontier_lifecycle' in overrides:
         raise ValueError('frontier_lifecycle is only supported by --agent rpt')
     clustering_block = getattr(args, "clustering_block", None)
@@ -193,7 +200,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         llm.exclusive = exclusive
         client = VerifiedLLMClient(llm) if visual else VerifiedRoomClient(llm)
         services.append(("VLM" if visual else "LLM", client))
-    segmenter = None
+    ascent = segmenter = None
     if oracle:
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.perception import (
             DEFAULT_MIN_PIXELS, DEFAULT_ON_OBJECT_M, GroundTruthDetector, GroundTruthSegmenter)
@@ -217,11 +224,17 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         if visual and args.detector_backend not in scoped_backends:
             raise ValueError("--agent rpt requires %s for episode-specific service prompts in this input mode"
                              % (" or ".join(scoped_backends),))
-        detector = HttpDetector(public_service_url(args.detector_url), detector_vocabulary(args.agent, label_mapper),
-                                expected_backend=args.detector_backend,
-                                timeout_s=getattr(args, "detector_timeout_s", 30.0), **({"episode_scoped": True} if visual else {}))
-        services.append(("detector", detector))
-        if settings.segmentation:
+        if args.detector_backend == 'ascent':
+            from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import NativePipeline
+            ascent = NativePipeline(args, legacy=settings.target_closing.method == 'legacy')
+            detector = None
+            services.append(('ascent', ascent))
+        else:
+            detector = HttpDetector(public_service_url(args.detector_url), detector_vocabulary(args.agent, label_mapper),
+                                    expected_backend=args.detector_backend,
+                                    timeout_s=getattr(args, "detector_timeout_s", 30.0), **({"episode_scoped": True} if visual else {}))
+            services.append(("detector", detector))
+        if settings.segmentation and ascent is None:
             from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_segmenter import HttpSegmenter
             if not getattr(args, "segmenter_url", None):
                 raise RuntimeError("segmentation is on (--segmentation / policy config) but no --segmenter-url was given; "
@@ -239,6 +252,11 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             problems.append("%s: %s" % (name, exc))
     if problems:
         raise RuntimeError("; ".join(problems))
+    if ascent is not None:
+        host = identities.pop('ascent')
+        identities.update({key: host[key] for key in ('detector', 'segmenter', 'blip2', 'ram')})
+        if identities['detector']['metadata']['backend'] != 'ascent':
+            raise RuntimeError('Wrong ASCENT model host')
     backend = identities["detector"]["metadata"].get("backend")
     if pigeon_arm:
         preset_services.check_pigeon_services(identities, detector, settings.target_closing)
@@ -253,7 +271,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         floor = settings.detection_confidence
     elif visual:
         from sparx_agency.core.planning.object_search.policy import RPTSearchPolicy
-        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
+        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log, ascent=ascent)
         floor = target_mask_floor(settings)
     else:
         from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy
@@ -309,6 +327,10 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
                                   "category_table_sha256": identities["detector"]["metadata"]["checkpoint_sha256"]})
         if segmenter is not None:
             info.update(segmenter=identities["segmenter"], segmenter_url=None)
+        return policy, info
+    if ascent is not None:
+        info.update(detector=identities['detector'], segmenter=identities['segmenter'], blip2=identities['blip2'],
+                    ram=identities['ram'], detector_url=ascent.url, segmenter_url=ascent.url)
         return policy, info
     info.update(detector=identities["detector"], detector_url=args.detector_url, detector_timeout_s=detector.timeout_s)
     if segmenter is not None:

@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import argparse
 import csv
+from dataclasses import asdict
 import fcntl
 import hashlib
 import json
@@ -84,7 +85,7 @@ def dev_starts(failures, old, seed):
 
 def build_plan(cohort, source, selection, history=None, population=None, pre_fix=False):
     """Freeze inputs without starting workers or assuming that both closing arms will run."""
-    from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
     prov, cohort_ids, old, failures, dataset = load_reference(cohort, history, population)
     ids = (dev_starts(failures, old, prov['seed']) if selection == 'dev' else
            list(cohort_ids) if selection == 'cohort' else sorted(old))
@@ -98,12 +99,16 @@ def build_plan(cohort, source, selection, history=None, population=None, pre_fix
     if pre_fix:
         reference = read(cohort.parent/'native_cbed01f9/experiment.json')
         require(fingerprint == reference['source_sha256'], '--pre-fix needs the frozen native weights-only source')
+    else:
+        require((source / LAUNCHER).parent.joinpath('ascent_native/pipeline.py').is_file(),
+                'Current trials require the native ASCENT pipeline')
     return dict(selection=selection, source=str(source), source_sha256=fingerprint,
-                    launch_receipts=launch_receipts(source), picture_retry=None if pre_fix else PICTURE_RETRY,
+                    launch_receipts=launch_receipts(source), picture_retry=None,
                     native_lock=str((cohort.parent/'native_cbed01f9/run.lock').resolve()),
                     seed=prov['seed'], model=prov['model'], model_digest=prov['model_digest'], ids=ids,
                     original={i: old[i] for i in ids}, cohort=cohort_ids, cohort_sha256=prov['ids_txt_sha256'],
-                    historical_698=stats(old[i] for i in cohort_ids), protocol=old_cfg['protocol'],
+                    historical_698=stats(old[i] for i in cohort_ids),
+                    protocol=old_cfg['protocol'] if pre_fix else asdict(MP3D_V1.with_ascent_runtime()),
                     evaluation=old_cfg['evaluation'], stairs=m['allow_stair_traversal'], multifloor=m['adaptation']['multifloor'],
                     mask_sha256=m['segmenter']['metadata']['checkpoint_sha256'],
                     files={Path(f['path']).name: f['sha256'] for f in dataset['files']})
@@ -120,9 +125,10 @@ def prepare(root, cohort, source, selection, history=None, population=None, pre_
 
 
 def command(root, source, arm, *, jobs=1):
+    common = ['--clustering-block', 'cognav_cc'] if (source / LAUNCHER).parent.joinpath('ascent_native/pipeline.py').is_file() else []
     return ['bash', str(source / LAUNCHER), '--preset', arm, '--agent', 'rpt', '--jobs', str(jobs),
             '--record-log-only', '--episode-ids-file', str(root/'episode_ids.json'), '--output', str(root/arm),
-            '--allow-shared-gpu']
+            '--allow-shared-gpu', *common]
 
 
 def require_idle_reference(path):

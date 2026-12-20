@@ -1,7 +1,6 @@
-# MP3D adapter extras, on top of ../requirements.txt.
-# Install habitat-sim in its own conda environment (this workstation: conda env
-# "objnav-habitat", habitat-sim 0.2.4); it is not pip-installable into the
-# numpy-only test environment, and nothing here needs habitat-lab: the
-# evaluator is reimplemented against its published definitions.
+# Legacy/non-ASCENT MP3D adapter extras on top of ../requirements.txt.
+# Both ASCENT presets instead use ascent_native/README.md and the pinned
+# 0.3.1 headless Bullet conda build with the authors' Habitat-Lab gitlink.
+# Simulator packages are installed via conda, not into the CPU unit-test venv.
 habitat-sim==0.2.4
 numpy-quaternion

@@ -13,7 +13,7 @@ import numpy as np
 from sparx_agency.core.mapping.detection.registry import default_detection_registry
 from sparx_agency.core.mapping.detection.snapshots import snapshot_files
 from sparx_agency.tasks.common.model_registry.download.verify import sha256_of
-from sparx_agency.tasks.mapping.scene_graph.serve.contract import JPEG_QUALITY
+from sparx_agency.tasks.mapping.scene_graph.serve.contract import ASCENT_JPEG, JPEG_QUALITY
 from sparx_agency.tasks.mapping.scene_graph.serve.pigeon_backend import pigeon_config, pigeon_identity
 
 
@@ -229,7 +229,8 @@ def detector_metadata(detector, backend, identity, *, allow_shared_gpu=False):
     config = dict(asdict(detector.cfg), conf_thresh=detector.cfg.conf_thresh)
     return dict(identity, backend=backend, detector_config=config,
                 packages=packages, preprocessing=preprocessing,
-                wire={"encoding": "JPEG", "quality": JPEG_QUALITY, "decoder": "OpenCV BGR -> RGB"},
+                wire=ASCENT_JPEG if backend == 'ascent' else
+                {"encoding": "JPEG", "quality": JPEG_QUALITY, "decoder": "OpenCV BGR -> RGB"},
                 runtime={"torch_threads": torch.get_num_threads(),
                          "cuda_version": torch.version.cuda,
                          "allow_shared_gpu": bool(allow_shared_gpu),

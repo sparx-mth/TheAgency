@@ -170,6 +170,11 @@ class HabitatObjNavEnv(ObjNavEnv):
                 self._simulator.pathfinder, points)
         return self._distances[key]
 
+    def _reset_simulator(self, row, seed):
+        """Use the same episode selection at validation and execution, including Lab adapters."""
+        glb, navmesh = self._dataset.scene_assets(row)
+        return self._simulator.reset(glb, navmesh, row.start_position, row.start_rotation_wxyz, seed)
+
     def validate_starts(self, episode_ids=None, *, progress=None):
         """Measure ``l`` for every selected episode, up front, one scene at a time.
 
@@ -195,9 +200,7 @@ class HabitatObjNavEnv(ObjNavEnv):
         self.navmesh_by_scene = {}
         self.published_geodesic_agreement = []
         for done, (scene_key, rows) in enumerate(sorted(by_scene.items()), start=1):
-            glb, navmesh = self._dataset.scene_assets(rows[0])
-            self._simulator.reset(glb, navmesh, rows[0].start_position,
-                                  rows[0].start_rotation_wxyz, self._seed)
+            self._reset_simulator(rows[0], self._seed)
             self._distances = {}
             describe = getattr(self._simulator, "navmesh_provenance", None)
             if describe is not None:
@@ -252,8 +255,7 @@ class HabitatObjNavEnv(ObjNavEnv):
         tag = "%d/%s" % (self._seed, episode_id)
         seed = int.from_bytes(hashlib.sha256(tag.encode()).digest()[:4], "big")
         reloading = self._simulator_scene() != str(glb)
-        frame = self._simulator.reset(glb, navmesh, row.start_position,
-                                      row.start_rotation_wxyz, seed)
+        frame = self._reset_simulator(row, seed)
         if reloading:
             self._distances = {}
         if self._ground_truth is not None and (reloading or self._ground_truth.scene_key != row.scene_key):

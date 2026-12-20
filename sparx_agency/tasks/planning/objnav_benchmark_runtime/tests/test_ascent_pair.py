@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
+from sparx_agency.tasks.mapping.scene_graph.serve.contract import ASCENT_JPEG
 from sparx_agency.tasks.planning.objnav_benchmark.records import ACTION_NAMES
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_box_probe import TARGETS, compare
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair import command, require_idle_reference, run
@@ -24,7 +24,7 @@ def config(plan, arm) -> dict:
                 recording={'enabled': True, 'video': False}, navmesh_by_scene={'room': {}},
                 agent_converter={}, runtime={}, renderer='test', kinematics={},
                 method=dict(target_closing=dict(closing), adaptation={'target_closing': dict(closing), 'multifloor': {}},
-                            detector={'metadata': {'backend': 'ascent', 'preprocessing': {'picture_retry': 'test retry'}, 'components': {
+                            detector={'metadata': {'backend': 'ascent', 'preprocessing': {}, 'components': {
                                 k: {'checkpoint_sha256': v.sha256} for k, v in RELEASES.items()}}},
                             segmenter={'metadata': {'checkpoint_sha256': 'sam'}}, segmentation={'enabled': True},
                             ground_truth_semantics=False, llm_identity={'digest': 'vlm'},
@@ -46,7 +46,7 @@ def row(n, ok, target_stop, steps, error=False):
 def trial(root):
     plan = dict(ids=IDS, cohort=IDS[:2], original={i: dict(target='chair', success=n >= 2, spl=.5 if n >= 2 else 0,
                 steps=50, wrong_stop=False) for n, i in enumerate(IDS)},
-                historical_698={}, selection='test', source_sha256='src', protocol={'max_steps': 500}, picture_retry='test retry',
+                historical_698={}, selection='test', source_sha256='src', protocol={'max_steps': 500}, picture_retry=None,
                 evaluation={}, model='test', model_digest='vlm', mask_sha256='sam', multifloor={}, stairs=False, seed=17,
                 files={n: n for n in ('val.json.gz','room.json.gz','room.glb','room.navmesh')})
     save(root/'trial.json', plan); save(root/'episode_ids.json', IDS)
@@ -94,7 +94,7 @@ def test_drift_is_an_error_not_an_improvement(tmp_path, bad):
     if bad == 'vlm': cfg['method']['llm_identity']['digest'] = 'other'
     if bad == 'stairs': cfg['method']['allow_stair_traversal'] = True
     if bad == 'converter': cfg['agent_converter']['heading_hysteresis_deg'] = 1.
-    if bad == 'retry': cfg['method']['detector']['metadata']['preprocessing'].clear()
+    if bad == 'retry': cfg['method']['detector']['metadata']['preprocessing']['picture_retry'] = 'localized'
     save(tmp_path/'ascent/room/run.json', {'config':cfg})
     with pytest.raises(ValueError):
         publish(tmp_path)
@@ -131,13 +131,16 @@ def test_paired_arm_refuses_busy_reference(tmp_path):
 
 def test_fixed_view_probe_does_not_cancel_a_new_distractor_with_a_positive():
     box = [1,1,6,6]
-    before = {'index_sha256':'test', 'detector':{'metadata':{'wire':{}, 'preprocessing':{}, 'detector_config':{},
+    before = {'index_sha256':'test', 'detector':{'metadata':{'wire':ASCENT_JPEG, 'preprocessing':{}, 'detector_config':{},
               'components':{k:{'checkpoint_sha256':r.sha256} for k,r in RELEASES.items()}}}, 'frames':{}}
     for label in TARGETS:
         before['frames'][label] = dict(truth=label, refs=[box], sha256=label,
                                        queries={q:dict(wire=label, boxes=[], scores=[]) for q in TARGETS})
     after = deepcopy(before)
-    after['detector']['metadata']['preprocessing']['picture_retry'] = PICTURE_RETRY
+    after['detector']['metadata']['preprocessing']['picture_retry'] = 'localized'
+    with pytest.raises(ValueError, match='without picture retry'):
+        compare(before, after)
+    after['detector']['metadata']['preprocessing'].clear()
     for label in ('picture', 'shower'):
         after['frames'][label]['queries']['picture'].update(boxes=[box], scores=[.4])
     result = compare(before, after)

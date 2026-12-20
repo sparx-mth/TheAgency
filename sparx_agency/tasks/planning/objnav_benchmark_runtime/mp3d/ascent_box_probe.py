@@ -5,11 +5,11 @@ import hashlib
 from pathlib import Path
 
 from sparx_agency.core.common.math.bbox import iou
-from sparx_agency.core.mapping.detection.ascent import PICTURE_RETRY
 from sparx_agency.core.mapping.detection.ascent_releases import RELEASES
 from sparx_agency.core.mapping.detection.ascent_vocabulary import OPEN_SCORE
 from sparx_agency.core.planning.object_search.perception.target_prompts import target_stair_prompts
 from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
+from sparx_agency.tasks.mapping.scene_graph.serve.contract import ASCENT_JPEG
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_pair_report import digest, read, require, save
 
 TARGETS = ('picture', 'shower', 'seating')
@@ -50,9 +50,9 @@ def compare(before, after):
     for key in ('components', 'detector_config', 'wire'):
         require(before['detector']['metadata'][key] == after['detector']['metadata'][key], 'different native '+key)
     old, new = (run['detector']['metadata'] for run in (before, after))
-    require(not old['preprocessing'].get('picture_retry') and new['preprocessing'].get('picture_retry') == PICTURE_RETRY
+    require(new['wire'] == ASCENT_JPEG and not any(meta['preprocessing'].get('picture_retry') for meta in (old, new))
             and all(new['components'][k]['checkpoint_sha256'] == r.sha256 for k, r in RELEASES.items()),
-            'expected native reference followed by corrected detector')
+            'expected direct-array ASCENT detector probes without picture retry')
     totals = [Counter() for _ in range(2)]
     regressions = []
     positive = set()

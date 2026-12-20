@@ -1,8 +1,9 @@
 """MP3D preflight and evaluation CLI; simulator and model contexts stay lazy.
 
-Everything reproducible about a run is assembled by :func:`prepare` *before*
-anything is loaded or rendered, so ``--preflight`` answers "would this run, and
-under exactly what configuration" without touching the GPU. Execution itself is
+The reproducibility record is assembled by :func:`prepare` before scoring.
+With ``--validate-starts`` preflight opens the actual simulator. For ASCENT
+that is the pinned Lab runtime; original inference is on the native model host.
+Execution itself is
 the shared
 :func:`~sparx_agency.tasks.planning.objnav_benchmark_runtime.evaluation.run_evaluation`
 -- this module adds no second scoring loop, no second logger and no second
@@ -44,16 +45,17 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import (
 #: YOLO-World service is pinned to the vocabulary it was started with.
 DEFAULT_DETECTOR_URL = "http://127.0.0.1:18093"
 ASCENT_PRESET = Path(__file__).resolve().parents[1] / "presets" / "ascent.json"
+ASCENT_PRESETS = (ASCENT_PRESET, ASCENT_PRESET.with_name('ascent-legacy-closing.json'))
 
 
 class _MP3DParser(argparse.ArgumentParser):
     def parse_known_args(self, args=None, namespace=None):
         options, extra = super().parse_known_args(args, namespace)
         if (options.agent == "rpt" and options.perception == PERCEPTION_SERVICE and not options.standard_inputs
-                and options.policy_config is None and options.detector_backend in (None, "ascent")):
+                and (options.policy_config is None or options.policy_config.resolve() in ASCENT_PRESETS)
+                and options.detector_backend in (None, "ascent")):
             options.detector_backend = "ascent"
-            options.policy_config = ASCENT_PRESET
-            options.segmenter_url = options.segmenter_url or "http://127.0.0.1:18096"
+            options.policy_config = options.policy_config or ASCENT_PRESET
         elif options.detector_backend is None:
             options.detector_backend = DEFAULT_DETECTOR_BACKEND
         # The shell launcher passes the preset explicitly; direct runs select it above.
@@ -92,7 +94,7 @@ def parser():
                    help="Only RGB, clipped depth, object category, episodic 2-D GPS and compass; "
                         "no world pose, altitude, episode identity, oracle, YOLO or replay. "
                         "Search requires --detector-backend %s" % STANDARD_DETECTOR)
-    p.add_argument("--seed", type=int, help="Navigation and VLM seed (ASCENT: 17, otherwise: 0)")
+    p.add_argument("--seed", type=int, help="RPT and frontier VLM seed (ASCENT: 17, otherwise: 0); native actor uses Lab's seed")
     p.add_argument("--gpu-device", type=int, default=0)
     p.add_argument("--limit", type=int)
     p.add_argument("--scenes", nargs="+", help="Scene hashes (e.g. 2azQ1b91cZZ), for a subset run")
@@ -233,6 +235,13 @@ def prepare(args):
     if args.record_log_only:
         args.record = True          # the log-only recording is a recording without its video
     protocol = protocol_for(args.version).with_split(args.split)
+    native = args.detector_backend == 'ascent' and args.perception == PERCEPTION_SERVICE
+    if native:
+        protocol = protocol.with_ascent_runtime()
+        if args.agent != 'rpt':
+            issues.append('ASCENT requires MP3D visual RPT')
+        if args.software_render or args.gpu_device != 0:
+            issues.append('ASCENT requires the native CUDA EGL renderer on logical GPU 0')
     standard_inputs = getattr(args, "standard_inputs", False)
     if standard_inputs:
         # A zero raw return and a below-minimum depth have the same published depth value.
@@ -279,6 +288,10 @@ def prepare(args):
         issues.append("Rendering GPU: %s" % exc)
     runtime = runtime_record(issues)
     sim_match = runtime.get("habitat-sim") == protocol.reference_habitat_sim_version
+    if native and not sim_match:
+        issues.append('ASCENT requires the pinned Habitat-Sim 0.3.1 headless Bullet build')
+    if native and issues:
+        return None, None, mp3d_label_mapper(), {}, issues
     oracle = args.perception == PERCEPTION_GROUND_TRUTH
     ground_truth = None
     dataset = env = policy = None
@@ -304,7 +317,11 @@ def prepare(args):
                     from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.source import GroundTruthSource
                     mapper = mp3d_label_mapper()
                     ground_truth = GroundTruthSource(mapper, MP3D_TABLE, vocabulary=detector_vocabulary(args.agent, mapper))
-            if not oracle or ground_truth is not None:
+            if native:
+                from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.environment import AscentEnv
+                env = AscentEnv(dataset, protocol, args.seed)
+                runtime['ascent_sensors'] = env.sensor_contract
+            elif not oracle or ground_truth is not None:
                 # habitat-sim matches gpu_device_id against the EGL devices' CUDA ids; -1 skips the match
                 # and takes EGL device 0, which the software-render launch makes Mesa's llvmpipe.
                 env = MP3DEnv(dataset, protocol, args.seed,
@@ -328,9 +345,11 @@ def prepare(args):
                 elif excluded:
                     env.excluded_episode_ids = tuple(excluded)
                     ids = tuple(i for i in ids if i not in set(excluded))
-        except (OSError, ValueError, KeyError, ImportError) as exc:
+        except (OSError, ValueError, KeyError, ImportError, RuntimeError, subprocess.CalledProcessError) as exc:
             issues.append("Dataset/scorer: %s" % exc)
     try:
+        if native and env is None:
+            raise RuntimeError('ASCENT requires the validated Lab environment')
         if oracle and ground_truth is None:
             raise RuntimeError("ground-truth perception has no annotations to read (see the issues above)")
         policy, method = _method(args, protocol, ground_truth)

@@ -130,8 +130,9 @@ class _DetectionHandler(BaseHTTPRequestHandler):
     def _handle_detect(self) -> None:
         ctx = self.server.ctx  # type: ignore[attr-defined]
         body = self._read_body()
-        bgr = decode_frame(body)
-        rgb = np.ascontiguousarray(bgr[:, :, ::-1])
+        ascent = ctx.metadata.get('backend') == 'ascent'
+        decoded = decode_frame(body, ascent=ascent)
+        rgb = decoded if ascent else np.ascontiguousarray(decoded[:, :, ::-1])
         t0 = time.perf_counter()
         with ctx.lock:
             classes = list(ctx.classes)
@@ -156,7 +157,7 @@ class _DetectionHandler(BaseHTTPRequestHandler):
                            if hasattr(ctx.detector, "diagnostics") else {})
             ctx.frames_served += 1
         self._send_json({
-            "w": int(bgr.shape[1]), "h": int(bgr.shape[0]),
+            "w": int(rgb.shape[1]), "h": int(rgb.shape[0]),
             "ms": float((time.perf_counter() - t0) * 1000.0),
             "peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0,
             "classes": classes, "metadata": metadata,

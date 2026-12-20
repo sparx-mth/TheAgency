@@ -41,7 +41,11 @@ print("  recording: %s" % ("off" if not rec.get("enabled") else
                            "video at %s fps%s" % (rec.get("fps"), " + stills" if rec.get("frames") else "")))
 llm = config["method"].get("llm")
 if llm and config["method"].get("pipeline_variant") == "rpt":
-    print("  shared frontier/verification VLM: %s at %s" % (llm["model"], llm["base_url"]))
+    print("  frontier VLM: %s at %s" % (llm["model"], llm["base_url"]))
+    if "ascent_runtime" in config["method"]:
+        native = config["method"]["ascent_runtime"]
+        print("  ASCENT: %s (%s); target closing: %s" % (native["source"]["ascent"][:8], native["packages"]["profile"],
+              "BLIP-2 pretrain ITC + PointNav" if "ascent_closing" in config["method"] else "legacy ablation"))
 else:
     print("  llm: %s" % ("none" if not llm else "%s (labels) + %s (node oracle) at %s" %
                           (llm["model"], llm["reasoning_model"], llm["base_url"])))
