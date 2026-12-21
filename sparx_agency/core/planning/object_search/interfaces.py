@@ -135,6 +135,20 @@ class Detector(Protocol):
         ...
 
 
+class StairSegmenter(Protocol):
+    """Frame-aligned binary stair mask from raw RGB and normalized optical depth."""
+
+    def stairs(self, step: int, rgb: np.ndarray, depth: np.ndarray) -> np.ndarray:
+        """Return an original-resolution boolean mask or raise a frame/identity error."""
+
+
+class SceneClassifier(Protocol):
+    """Optional comparison only; never used in the prior-free treatment."""
+
+    def classify_scene(self, step: int, rgb: np.ndarray, depth: np.ndarray) -> Sequence[str]:
+        """Return five ranked scene labels for this capture."""
+
+
 class Segmenter(Protocol):
     """A box-prompted instance segmenter: one boolean ``HxW`` mask per box, in box order.
 
