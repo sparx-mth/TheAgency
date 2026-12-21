@@ -10,8 +10,24 @@ entrypoint's `--policy-config` by hand.
 | `pigeon-legacy-closing` | `pigeon-legacy-closing.json`: `target_closing.method = "legacy"`, `segmentation = true` | the same | the same |
 | `ascent` | `ascent.json`: `target_closing.method = "ascent"`, `segmentation = true` | `--backend ascent` (D-FINE-X + GroundingDINO, fixed main MP3D caption; scoped picture retry) | MobileSAM |
 | `ascent-legacy-closing` | `ascent-legacy-closing.json`: `target_closing.method = "legacy"`, `segmentation = true` | the same | the same |
+| `ascent-multifloor-shadow` | `ascent-multifloor-shadow.json`: visual counterfactual reviews only | ASCENT + RedNet RGB-D | MobileSAM, separate stair and target clients |
+| `ascent-multifloor` | `ascent-multifloor.json`: active terminal alternatives and verified signed flights | the same | the same |
 
-All four named presets require the **existing** VLM endpoint (`LLM_BASE_URL`, `LLM_MODEL`); they never start an Ollama replica. Use the same `LLM_NUM_CTX=8192`, model, seed and episode IDs for paired runs. The visual agent uses one client and one model; a PIGEON verdict cannot be cached as a frontier probability. `MODELS` selects the local detector root. Neither paper detector needs YOLO-World weights.
+All named presets require the **existing** VLM endpoint (`LLM_BASE_URL`, `LLM_MODEL`); they never start an Ollama replica. Use the same `LLM_NUM_CTX=8192`, model, seed and episode IDs for paired runs. The visual agent uses one client and one model; a PIGEON verdict cannot be cached as a frontier probability. `MODELS` selects the local detector root. Neither paper detector needs YOLO-World weights.
+
+## Visual multi-floor comparisons (MP3D v1 only)
+
+The default remains `ascent`. Both opt-in files pin `cognav_cc`, the anchored rigid lifecycle, no pruning,
+no statistical priors and no strategic return. Shadow runs keep the original decision path and record recommendations;
+only active mode may consume an entry authorization. Neither works with oracle perception or `--standard-inputs`.
+See the [service setup](../../../mapping/scene_graph/serve/README.md#rednet-for-visual-floor-comparisons)
+and [pairing requirements](../mp3d/README.md#visual-multi-floor-rpt).
+
+For an isolated ablation, use a full copied config with `--detector-backend ascent`. `visual_multifloor.strategy`
+selects `fixed200`, `exhaustion`, `geometric`, `semantic` or `terminal`. Only `terminal` permits a change to
+`priors` (`ascent_floor`, `ascent_room`, `ascent_both`) **or** `allow_return=true`, never both.
+Statistical arms read pinned training data, and room arms also make cached Places365 requests.
+They are distinct from the prior-free treatment; never reuse a campaign directory across arms.
 
 ## `pigeon`
 

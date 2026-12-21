@@ -2,6 +2,34 @@
 
 For native ASCENT versus legacy closing on the same starts, see [the offline-first paired study](ASCENT_PAIR.md), including the exact 698 historical losses and separate regression controls.
 
+## Visual multi-floor RPT
+
+`--preset ascent-multifloor-shadow` and `--preset ascent-multifloor` are explicit MP3D v1 comparisons;
+the original `ascent` control is still the default. The shell launcher and `mp3d.run` also recognize the
+exact [preset paths](../presets/README.md#visual-multi-floor-comparisons-mp3d-v1-only). Provision the
+[trusted RedNet receipt](../../../mapping/scene_graph/serve/README.md#rednet-for-visual-floor-comparisons)
+separately. `--rednet-url` defaults to `http://127.0.0.1:18117`, `--rednet-timeout-s` to 30, and
+`--rednet-receipt` to `$MODELS/native-vision/rednet_semmap_mp3d_40.source.json`. Only statistical arms
+take `--ascent-priors-dir` (default `$MODELS/native-vision/ascent/statistic_priors`).
+`MODELS` defaults to `~/models/objnav`. No live evaluation is implied: **preflight can start services
+and fetch data**. For authorized comparisons use new roots, identical selections and seeds,
+`--full-records --record-log-only`, and the same frozen source, perception, closing, VLM and renderer.
+
+To analyze **completed** journals offline from the repository root:
+
+```bash
+python -m sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.multifloor_report \
+  A=runs/mf_v1_A F=runs/mf_v1_F --storey-m 0.5 --resamples 10000
+```
+
+The first arm is the reference. Incomplete, duplicate or unmatched selections and incompatible identities
+are errors; agent errors remain in the denominator. `--json` and `--markdown` write the analysis.
+The report uses paired bootstrap differences (seed 17) and exact McNemar. `--levels-csv none` omits
+supplementary survey labels. Optional `--stair-annotations` is an independent JSON object keyed by episode
+ID with lists of `{floor_id, direction, entry, visible}`: the source discovery ID, sign (+1 or -1), entry
+XY in metres and a visibility Boolean. Missing labels and empty denominators are unavailable, not zero.
+Never feed those labels to the policy. A shadow recommendation is not an executed change of storey.
+
 ## Micro-frontier pruning on the laptop
 
 From the repo root run `bash sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run_micro_frontier_ab.sh`.

@@ -199,6 +199,34 @@ ASCENT does not publish hashes or the authors' transfer logs. The SHA-256 values
 
 Use a separate native environment (`ASCENT_PY`, default `$MODELS/native-vision/env-ascent/bin/python`). Install device-appropriate PyTorch 2.1.0/torchvision 0.16.0 there, then `requirements-ascent.txt`, and run the full provisioner with that interpreter. For CUDA, build GroundingDINO's extension **in its provisioned `grounding/` checkout** with `"$ASCENT_PY" setup.py build_ext --inplace` and a matching CUDA toolkit; CPU inference does not require the extension. `DETECT_PY` still serves MobileSAM. The [preset](../../../planning/objnav_benchmark_runtime/presets/README.md#source-and-parity) checks the source records and raw weight hashes from the live service, not just its name or caption.
 
+## RedNet for visual floor comparisons
+
+Only the MP3D multi-floor treatments need this service. Use an isolated Python 3.9 interpreter
+with device-compatible torch 2.1.0 and torchvision 0.16.0, then install `requirements-rednet.txt`.
+Obtain `rednet_semmap_mp3d_40.pth` from the authors' [weight table](https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c8433a47c4d2c46a268cd1258c4057c/README.md#L131-L149).
+The table does **not** supply a digest. Obtain independent approval of the original SHA-256 before provisioning;
+neither a service response nor a hash calculated from untrusted bytes is an approval. Use a clean local ASCENT
+checkout at `8f7bbf906c8433a47c4d2c46a268cd1258c4057c`. From the repository root:
+
+```bash
+python -m sparx_agency.tasks.mapping.scene_graph.serve.provision_rednet \
+  --root "$MODELS" --checkout "$ASCENT_CHECKOUT" --weights "$REDNET_WEIGHTS" \
+  --expected-sha256 "$APPROVED_REDNET_SHA256"
+```
+
+This installs the checkout, weights and `rednet_semmap_mp3d_40.source.json` under `$MODELS/native-vision`.
+For a room comparison, initialize the pinned `third_party/places365` submodule in the source checkout
+and add `--places-weights "$PLACES_WEIGHTS" --places-expected-sha256 "$APPROVED_PLACES_SHA256"`
+for `resnet50_places365.pth.tar`. The provisioner checks the submodule and pins the label file separately.
+The floor-table conversion uses openpyxl in `REDNET_PY` before evaluation, not in the policy process.
+
+The launcher starts one shared service or verifies a running one, and stops only its own child.
+`REDNET_PY` defaults to the ASCENT interpreter. Defaults: `REDNET_DEVICE=cpu`, `REDNET_THREADS=4`,
+`REDNET_PORT=18117`. CUDA needs `cuda:N` on the selected GPU, explicit shared-GPU consent, automatic GPU
+planning and a full `REDNET_VRAM_MIB` reservation. The service does no downloads. `GET /health` and a
+synthetic `POST /stairs` (also `/scene` when enabled) must match the approved identities at startup.
+The wire protocol hashes the step, shape and exact RGB8 and normalized little-endian float32 depth bytes.
+
 ## PIGEON's detector pair (`--backend pigeon`)
 
 The perception front end of *PIGEON* (arXiv 2511.13207, `pechpo/pigeon` at
