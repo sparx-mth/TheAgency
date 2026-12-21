@@ -1,14 +1,21 @@
 """Full and lean visual evidence, replay and offline paired denominators."""
 import json
+from dataclasses import replace
 
 import pytest
 
 from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings
 from sparx_agency.core.planning.object_search.tests.test_visual_floor_transaction import enter
 from sparx_agency.core.planning.object_search.tests.visual_floor_rig import sample, visual_agent
+from sparx_agency.tasks.planning.objnav_benchmark.aggregate import summarise
+from sparx_agency.tasks.planning.objnav_benchmark.logger import MetricsLogger
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.frontier_view_replay import replay
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d import multifloor_report as report
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.progress import lean_episode_info
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_frontier_view_replay import write_run
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_mp3d import SCENE, row, write_release
+from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_mp3d_evaluation import record, run_config
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.visualization import method_snapshot
 
 
@@ -87,3 +94,84 @@ def test_tagged_replay_excludes_provisional_transit_and_prior_visits(tmp_path):
     assert result.events["selected"]
     for event in result.events["selected"]:
         assert all(result.capture_visits[v.step] == result.capture_visits[event.step] for v in event.views.views)
+
+
+def write_comparison(directory, release, mode, *, count=3, seed=17):
+    ids = list(release.episode_ids())[:count]
+    cfg = run_config(release, method="rpt", selected=ids)
+    policy, _, _ = visual_agent(mode)
+    method = policy.configuration()
+    method["method"] = "rpt"
+    services = dict(detector={"metadata": {"backend": "ascent"}}, segmenter={"model": "mobile_sam.pt"},
+                    vlm={"digest": "vlm"})
+    if mode != "off":
+        method["visual_multifloor"]["services"] = dict(
+            services, prior_assets={}, stair_threshold=.6,
+            rednet={"metadata": {"receipt": {"sha256": "pin"}, "stair_class_id": 17,
+                                 "preprocessing": "rednet-rgbd-v1", "scene": None}})
+    cfg.update(seed=seed, source_sha256="source", agent_converter={}, evaluation={}, kinematics={}, renderer="test",
+               policy=method, method=dict(method, detector=services["detector"], segmenter=services["segmenter"],
+                                          llm_identity=services["vlm"], llm={"seed": seed}),
+               dataset=release.manifest(hash_scenes=True), lean_records=False, recording=dict(enabled=True, video=False))
+    rows = []
+    for index, key in enumerate(ids):
+        error = "agent failed" if index == 2 and mode == "active" else None
+        success = index == (1 if mode == "active" else 0)
+        score = record(key, error=error, distance=.05 if success else 3.)
+        if mode == "active" and not error:
+            transitions = []
+            if index == 1:
+                phases = dict(approach_actions=3, align=2, validation=2, flight=15, exit=4, orientation=5)
+                transitions.append(dict(kind="new", direction=-1, commit_step=7, settled_step=24, status="arrived",
+                                        destination_id=1, retreat_step=None, reason="exit_verified", actual=phases,
+                                        quote=dict(phases, expected_actions=28, upper_actions=30), actual_actions=31,
+                                        remaining_on_landing=475, next_visit=dict(search_actions=10, gain20_m2=None,
+                                                                                  gain60_m2=None, first_target_step=35)))
+            visual = dict(schema=report.VERSION, shadow=False, summary=dict(episode_actions=score.steps, stop_reason="target_stop"),
+                          portals=[], approaches=[], reviews=[], transitions=transitions)
+            score = replace(score, agent_info={"policy": {"visual_multifloor": visual}})
+        rows.append(score)
+    with MetricsLogger(directory, cfg, argv=["pytest"]) as logger:
+        for result in rows:
+            logger.log(result)
+        logger.finish(summarise(rows))
+    return str(directory)
+
+
+def test_paired_complete_manifests_preserve_failures_and_signed_flips(tmp_path):
+    release = write_release(tmp_path, MP3D_V1, {SCENE: [row(), row(position=(1., 3.5, 2.)), row(position=(1., -2., 2.))]})
+    off = write_comparison(tmp_path / "off", release, "off")
+    active = write_comparison(tmp_path / "active", release, "active")
+    ids = release.episode_ids()
+    output = tmp_path / "comparison.json"
+    assert report.main(["A=" + off, "F=" + active, "--episodes-dir", str(release.episodes_dir),
+                        "--levels-csv", "none", "--resamples", "100", "--json", str(output)]) == 0
+    data = json.loads(output.read_text())
+    assert data["episodes"] == 3 and data["group_sizes"]["down"] == data["group_sizes"]["up"] == 1
+    pair = data["paired"]["F"]["all"]
+    assert pair["wins"] == [ids[1]] and pair["losses"] == [ids[0]] and pair["sr_points"] == 0
+    assert data["per_arm"]["F"]["all"]["errors"] == 1 and data["errors"]["F"] == [ids[2]]
+    metrics = data["outcomes"]["F"]
+    assert metrics["storey_2"]["useful"]["rate"] == metrics["direction_correct"]["rate"] == 1.
+    assert metrics["arrival_by_sign"]["up"]["rate"] is None and metrics["arrival_by_sign"]["down"]["rate"] == 1.
+    assert metrics["cost_mae"] == 3. and metrics["over_upper"]["rate"] == 1.
+    assert metrics["annotations"]["precision"]["rate"] is None and "n/a" in report.render(data)
+    assert pair == report.report([("A", off), ("F", active)], episodes_dir=release.episodes_dir,
+                                 levels_csv=None, resamples=100)["paired"]["F"]["all"]
+    mismatch = write_comparison(tmp_path / "mismatch", release, "active", seed=99)
+    with pytest.raises(ValueError, match="mismatched"):
+        report.report([("A", off), ("F", mismatch)], episodes_dir=release.episodes_dir)
+    short = write_comparison(tmp_path / "short", release, "active", count=2)
+    with pytest.raises(ValueError, match="episode IDs"):
+        report.report([("A", off), ("F", short)], episodes_dir=release.episodes_dir)
+    (tmp_path / "short" / "summary.json").unlink()
+    with pytest.raises(ValueError, match="incomplete"):
+        report.report([("A", off), ("F", short)], episodes_dir=release.episodes_dir)
+
+
+def test_annotations_match_each_visible_entry_once():
+    rows = {"test": {"confirmations": [dict(step=1, floor_id=0, direction=1, portal_id=i, entry=(.2*i, 0., 0.))
+                                       for i in range(2)]}}
+    label = dict(floor_id=0, direction=1, entry=(0., 0.), visible=True)
+    stats = report.annotation_scores(rows, {"test": [label, dict(label, visible=False)]})
+    assert stats["precision"]["rate"] == .5 and stats["recall"]["rate"] == 1.
