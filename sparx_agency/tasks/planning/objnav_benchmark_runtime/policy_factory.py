@@ -110,6 +110,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         raise ValueError("%s is set, but only rpt and rpt_room_llm keep a frame log; this run asked for --agent %s; "
                          "unset it for this run" % (FRAME_LOG_DIR_ENV, args.agent))
     if args.agent == "stop":
+        if args.policy_config and "visual_multifloor" in json.loads(args.policy_config.read_text()):
+            raise ValueError("visual_multifloor is only supported by --agent rpt")
         return StopDiagnostic(), {"method": "diagnostic-stop", "publishable": False}
     baseline = args.agent == "falcon-yolo"
     oracle = getattr(args, "perception", PERCEPTION_SERVICE) == PERCEPTION_GROUND_TRUTH
@@ -127,6 +129,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         raise ValueError("--policy-config must hold a JSON object")
     if not visual and 'frontier_lifecycle' in overrides:
         raise ValueError('frontier_lifecycle is only supported by --agent rpt')
+    if not visual and "visual_multifloor" in overrides:
+        raise ValueError("visual_multifloor is only supported by --agent rpt")
     clustering_block = getattr(args, "clustering_block", None)
     if clustering_block is not None:
         if clustering_block not in PARTITIONS:
@@ -253,7 +257,12 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         floor = settings.detection_confidence
     elif visual:
         from sparx_agency.core.planning.object_search.policy import RPTSearchPolicy
-        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log)
+        extra = {}
+        if settings.visual_multifloor.enabled:
+            if backend != "ascent":
+                raise RuntimeError("visual_multifloor requires ASCENT service identity")
+            extra = preset_services.visual_services(args, settings, identities)
+        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log, **extra)
         floor = target_mask_floor(settings)
     else:
         from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy

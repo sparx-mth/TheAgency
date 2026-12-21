@@ -740,7 +740,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     perception_type = TargetStairCycle
     episode_prompts = staticmethod(target_stair_prompts)
 
-    def __init__(self, detector, vlm_client, settings=None, segmenter=None, frame_log=None):
+    def __init__(self, detector, vlm_client, settings=None, segmenter=None, frame_log=None, *,
+                 stair_segmenter=None, stair_sam=None, visual_identity=None):
         settings = settings or RPTSettings()
         settings.validate_frontier_method()
         settings = replace(settings, target_closing=replace(settings.target_closing, support_surface_resilience=False),
@@ -749,6 +750,12 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             frame_log = EpisodeFrameLog(MemoryFrameStore())
         super().__init__(detector, settings, segmenter=segmenter, frame_log=frame_log)
         self.vlm_client = vlm_client
+        if settings.visual_multifloor.enabled:
+            if (stair_segmenter is None or stair_sam is None or stair_sam is segmenter or not visual_identity
+                    or ground_truth_semantics(detector, segmenter, stair_sam, stair_segmenter)):
+                raise ValueError("visual_multifloor requires verified RedNet and independent real stair SAM")
+            self.stair_segmenter, self.stair_sam = stair_segmenter, stair_sam
+            self.visual_identity = visual_identity
 
     @property
     def model_client(self):
@@ -889,12 +896,19 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
 
     def configuration(self):
         config = super().configuration()
+        change = "recover a provisional stair spawn; avoid subsequent flights"
+        if self.settings.visual_multifloor.enabled:
+            from sparx_agency.core.planning.object_search.multifloor.settings import VERSION
+            change = VERSION
+            config["visual_multifloor"] = dict(self.settings.visual_multifloor.configuration(),
+                                               services=self.visual_identity, height_input="observed_pose_z",
+                                               training_statistics=self.settings.visual_multifloor.priors != "none")
         lifecycle = config['adaptation']['frontier_lifecycle']
         if lifecycle['partition'] == 'baseline':
             del lifecycle['partition']  # absence means baseline in pre-existing exact-config locks
         return {**config, "frame_log": self.frame_log.describe(),
                 "detector_scope": "episode target aliases + stairs",
-                "floor_change_decision": "recover a provisional stair spawn; avoid subsequent flights",
+                "floor_change_decision": change,
                 "perception_fusion": "target-only depth in TargetClosing; RGB-only bearing until depth is valid",
                 "frontier_search": {"nodes": asdict(NodeSettings()),
                                     "views": asdict(self.settings.frontier_lifecycle.limit_views(ViewSettings())),

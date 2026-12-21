@@ -29,6 +29,15 @@ def check_selection(settings, args, mapper, oracle):
     method = settings.target_closing.method
     presets = Path(__file__).resolve().with_name("presets")
     selected = Path(args.policy_config).resolve() if args.policy_config else None
+    visual = settings.visual_multifloor
+    if visual.enabled and (backend != "ascent" or args.agent != "rpt" or mapper.name != "mp3d"
+                           or oracle or getattr(args, "standard_inputs", False)):
+        raise ValueError("visual_multifloor requires MP3D visual rpt with ASCENT, not GT or standard inputs")
+    if not visual.enabled and any(getattr(args, k, None) is not None
+                                  for k in ("rednet_url", "rednet_timeout_s", "rednet_receipt", "rednet_device")):
+        raise ValueError("RedNet flags require visual_multifloor")
+    if getattr(args, "ascent_priors_dir", None) and visual.priors == "none":
+        raise ValueError("statistics are not an input to this treatment")
     pigeon_arm = method == "pigeon" or selected == presets / "pigeon-legacy-closing.json"
     if method in ("ascent", "pigeon") and method != backend:
         raise ValueError(f"{method} closing requires the {method} detector backend")
@@ -40,6 +49,32 @@ def check_selection(settings, args, mapper, oracle):
                                               or mapper.name != "mp3d" or method not in (backend, "legacy")):
         raise ValueError(f"{backend} perception requires MP3D visual RPT, MobileSAM and {backend} or legacy closing")
     return pigeon_arm
+
+
+def visual_services(args, settings, identities, *, scene=None):
+    """Independent MobileSAM receipt state; pin and exercise RedNet before an episode starts."""
+    from sparx_agency.core.mapping.detection.ascent_vocabulary import STAIR_SCORE
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_rednet import HttpRedNet
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_segmenter import HttpSegmenter
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import public_service_url
+
+    _require_mobile_sam(identities)
+    prep = identities["detector"]["metadata"]["preprocessing"]
+    if prep.get("stair_threshold") != STAIR_SCORE:
+        raise RuntimeError("ASCENT service must preserve the original stair threshold")
+    if settings.visual_multifloor.room_prior != (scene is not None):
+        raise ValueError("Places365 identity must match room-prior selection")
+    sam = HttpSegmenter(public_service_url(args.segmenter_url), timeout_s=args.segmenter_timeout_s,
+                        expected_model="mobile_sam.pt")
+    if sam.health() != identities["segmenter"]:
+        raise RuntimeError("stair and target MobileSAM configurations differ")
+    rednet = HttpRedNet(public_service_url(args.rednet_url), args.rednet_receipt, args.rednet_timeout_s,
+                        scene=scene, device=args.rednet_device)
+    identity = rednet.probe()
+    return dict(stair_segmenter=rednet, stair_sam=sam,
+                visual_identity=dict(rednet=identity, rednet_url=rednet.url, rednet_timeout_s=rednet.timeout_s,
+                                     stair_threshold=STAIR_SCORE, segmenter=identities["segmenter"],
+                                     detector=identities["detector"], vlm=identities["VLM"]))
 
 
 def check_pigeon_services(identities, detector, settings):
