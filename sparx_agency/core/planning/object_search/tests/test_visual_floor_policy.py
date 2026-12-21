@@ -1,8 +1,12 @@
 """Headless action, evidence and ownership regressions for visual floor control."""
 import math
+import json
 
+import numpy as np
 import pytest
 
+from sparx_agency.core.planning.object_search.frontier_views.tests.rig import Plan
+from sparx_agency.core.planning.object_search.interfaces import Detection
 from sparx_agency.core.planning.object_search.tests.fixtures import FakeDetector, body_actions, frame, make_policy
 from sparx_agency.core.planning.object_search.tests.visual_floor_rig import sample, visual_agent
 from sparx_agency.core.planning.objnav.agent.headless_agent import HeadlessObjNavAgent
@@ -44,3 +48,51 @@ def test_last_slot_has_no_service_or_target_claim_even_on_spawn(limit, monkeypat
     assert p.visual_floors.budget.total == len(p.frame_log.records) == limit
     with pytest.raises(ObjNavInternalError):
         p.plan(sample(ep, limit, 0.))
+
+
+def test_shadow_has_identical_motion_target_masks_model_inputs_and_orders(monkeypatch):
+    class Detector:
+        calls = 0
+
+        def detect(self, rgb):
+            self.calls += 1
+            if self.calls <= 12:
+                return []
+            return [Detection("chair", .9, (50., 50., 51., 51.)), Detection("stairs", .8, (10., 10., 200., 140.))]
+
+    def trace(mode):
+        p, ep, agent = visual_agent(mode, 22, detector=Detector())
+        p.building.storey_confirmed = True
+        w = (Plan().free(-1, -2.5, 5, 2.5).wall(-1.1, -2.6, -1, 2.6).wall(-1, -2.6, 5, -2.5)
+             .wall(-1, 2.5, 5, 2.6).wall(4.9, -2.5, 5, -1.8).wall(4.9, -.8, 5, .8).wall(4.9, 1.8, 5, 2.5)
+             .free(5, -1.8, 5.8, -.8).free(5, .8, 5.8, 1.8).world())
+        update = p.mapping.update
+        questions = []
+        def mapped(obs, **kwargs):
+            update(obs, **kwargs)
+            return w
+        def answer(system, user, *, image_jpeg):
+            questions.append((user, image_jpeg))
+            return {"probability": .6}
+        monkeypatch.setattr(p.mapping, "update", mapped)
+        monkeypatch.setattr(p.vlm_client, "chat_json", answer)
+        actions, masks = [], []
+        for step in range(ep.max_steps):
+            obs = sample(ep, step, .05 * max(0, step-10), yaw=math.radians(30 * min(10, step)), depth=.7)
+            result = agent.act(obs)
+            actions.append(result.action)
+            masks.append([np.packbits(m).tobytes() for m in p.perception.masks.values()])
+            if result.action == A.STOP:
+                break
+        if mode == "shadow":
+            f = p.visual_floors
+            assert f.diagnostics.reviews and all(r["shadow"] for r in f.diagnostics.reviews)
+            assert len({r["step"] for r in f.diagnostics.reviews}) == len(f.diagnostics.reviews)
+            json.dumps(f.diagnostics.reviews, allow_nan=False)
+            assert f.budget.total == len(actions) and len(p.stair_segmenter.calls) == len(actions) - 1
+            assert p.building.departure is None and p.building.switch is None and not p.building.allowed
+        return actions, masks, questions, [r["order"] for r in p._solver_records]
+
+    original = trace("off")
+    assert original[2] and original[3] and any(original[1])
+    assert original == trace("shadow")

@@ -837,7 +837,10 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             observation = replace(observation, depth_m=depth)
         if self.settings.visual_multifloor.mode == "active":
             return self.visual_floors.plan(observation)
-        return super()._plan(observation)
+        command = super()._plan(observation)
+        if self.settings.visual_multifloor.mode == "shadow":
+            self.visual_floors.shadow_frame(observation, self.last_world)
+        return command
 
     def _change_floor(self, observation):
         floor = self.mapping.floor_id
@@ -865,6 +868,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             self.frontiers.blocked_cells.clear()
             self.frontiers.inventory = None
             self.fallback.record_failure(observation, "frontier_observation", exc)
+        if self.settings.visual_multifloor.mode == "shadow":
+            self.visual_floors.shadow_frame(observation, world)
 
     def _search(self, observation, world, confirmed):
         command = rotation_command(self, observation)

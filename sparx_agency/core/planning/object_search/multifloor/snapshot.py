@@ -1,6 +1,7 @@
 """Read the live frontier extraction and cached solve without asking a model or driving a leg."""
 from __future__ import annotations
 
+from dataclasses import replace
 import math
 import numpy as np
 
@@ -103,7 +104,22 @@ def capture(p, obs, world, epoch, *, squeeze=False):
         depot = connected_start(world, xy, distance, p.settings.body_radius_m)
         if depot is None:
             reason = "disconnected_start"
-    bids = tuple(_bids(p, obs, world, inv, squeeze)) if reason is None else ()
+    snap = PlanningSnapshot(
+        obs.step, epoch, p.mapping.map_revision, floor, xy, obs.pose.yaw, frozen_grid(raw), frozen_grid(world),
+        readonly(resolved), readonly(observed, copy=True), readonly(distance), search.inventory_step,
+        valid=reason is None, invalid_reason=reason, raw_count=len(inv.clusters) if inv is not None else 0,
+        cost=readonly(p.navigation_cost(world)), preferred_cost=readonly(p.preferred_cost(world)),
+        measured=_measurements(obs, raw, p.mapping.atlas.elevation_m, p.settings.depth_stride, p.settings.body_height_m),
+        depot_cell=depot, max_depth_m=obs.camera.max_depth_m)
+    return refresh_bids(snap, p, obs, world, squeeze=squeeze)
+
+
+def refresh_bids(snap, p, obs, world, *, squeeze=True):
+    """Attach the actual post-scoring suffix to the already measured snapshot."""
+    search = p.frontiers
+    if not snap.valid or snap.step != obs.step or search.inventory_step != obs.step:
+        return replace(snap, valid=False, invalid_reason=snap.invalid_reason or "stale_inventory")
+    bids = tuple(_bids(p, obs, world, search.inventory, squeeze))
     order = tuple(search.order)
     live = {b.node_id: b.raw_p for b in bids if b.admissible and b.source == "visual" and b.raw_p is not None}
     compatible = (all(i in live and live[i] == search.order_bids.get(i) for i in order)
@@ -111,13 +127,8 @@ def capture(p, obs, world, epoch, *, squeeze=False):
     if not compatible:
         order = ()
     record = search.order_record if order else None
-    return PlanningSnapshot(
-        obs.step, epoch, p.mapping.map_revision, floor, xy, obs.pose.yaw, frozen_grid(raw), frozen_grid(world),
-        readonly(resolved), readonly(observed, copy=True), readonly(distance), search.inventory_step, bids, order,
-        record.capped if record else (), record.source if record else "", record.route_source if record else "",
-        record.status if record else "", record.guarantee if record else "", search.current,
-        sum(b.status == "pending" and b.source == "visual" for b in bids), reason is None, reason,
-        len(inv.clusters) if inv is not None else 0, record, readonly(p.navigation_cost(world)),
-        readonly(p.preferred_cost(world)), _measurements(obs, raw, p.mapping.atlas.elevation_m,
-                                                       p.settings.depth_stride, p.settings.body_height_m),
-        depot, obs.camera.max_depth_m)
+    return replace(snap, bids=bids, ordered_ids=order, capped_ids=record.capped if record else (),
+                   solver_source=record.source if record else "", route_source=record.route_source if record else "",
+                   status=record.status if record else "", guarantee=record.guarantee if record else "",
+                   committed_id=search.current, solver_record=record,
+                   pending_count=sum(b.status == "pending" and b.source == "visual" for b in bids))

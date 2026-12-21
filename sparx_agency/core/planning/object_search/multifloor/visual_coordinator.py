@@ -17,12 +17,13 @@ from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
 from .action_budget import ActionBudget
+from .diagnostics import MultiFloorDiagnostics
 from .floor_history import FloorHistory
 from .floor_potential import FloorExplorationEstimator
 from .floor_progress import FloorProgress
 from .portal_registry import PortalRegistry
 from .records import EpisodeState
-from .snapshot import capture
+from .visual_review import FloorReviews
 from .visual_transaction import VisualTransaction
 
 
@@ -53,12 +54,18 @@ class VisualFloorCoordinator:
         self.perception = self.registry = None
         self.archived, self.searches = {}, {}
         self.motion = VisualTransaction(self)
+        self.diagnostics = MultiFloorDiagnostics(self)
+        self.reviews = FloorReviews(self)
         self.last_frame = self.last_action = self.stop_reason = None
         self.last_blocked = -1
         self.blocks, self.turns = Counter(), Counter()
         if self.active:
             policy.mapping.atlas.floor_eligible = self._eligible_floor
             policy.frontiers.frame_filter = self.history.admissible
+        else:
+            cfg = policy.settings
+            self.shadow_terrain = StairTerrain(cfg.multifloor, cfg.map_resolution_m, cfg.body_radius_m,
+                                               cfg.body_height_m, cfg.depth_stride)
 
     def _eligible_floor(self, floor):
         if self.history.floors:
@@ -87,6 +94,42 @@ class VisualFloorCoordinator:
                     and not {"failed", "skipped"}.intersection(self.policy.perception.detector_evidence))
         self.last_frame = self.history.tag(record, kind, answered)
 
+    def shadow_frame(self, obs, world):
+        """Observe the off policy's single extraction. Nothing is projected back into its control state."""
+        if self.last_frame is not None and self.last_frame.step == obs.step:
+            return
+        p, s = self.policy, self.state
+        self.budget.check(obs.step)
+        records = p.frame_log.records
+        record = records[next(reversed(records))]
+        b = p.building
+        if p.closing.forces_last_stop(obs.step):
+            self._tag(record, "handoff")
+            self.budget_phase, s.phase = s.phase, "LAST_STEP"
+            return
+        frozen = b.traversing or p._spawn_paused or p.mapping.integrated_step != obs.step
+        if not frozen and b.storey_confirmed and s.active_floor != p.mapping.floor_id:
+            self._begin_floor(obs)
+            self.reviews.reset()
+        evidence = self._perceive(obs, b.transition)
+        if frozen or s.active_floor is None:
+            self._tag(record, "flight" if b.traversing else "provisional")
+            s.phase = "SPAWN_RECOVERY" if frozen else "PROVISIONAL"
+            s.pending_vote = self.snapshot = None
+            return
+        self._tag(record, "stable")
+        plane = p.mapping.atlas.elevation_m
+        self.shadow_terrain.update(geometry_observation(obs), p.last_observed_world, plane)
+        self.registry.observe(obs, plane, evidence, self.shadow_terrain)
+        self.reviews.observe(obs, world)
+        s.phase = "TARGET_CLOSING" if p.closing.active else (
+            "INITIALIZE" if p.warmup_actions < p.warmup_turns else "SEARCH")
+        p.frontiers.review = self._shadow_review
+
+    def _shadow_review(self, obs, world, trigger):
+        self.reviews.evaluate(obs, world, trigger)
+        return None
+
     def release(self, obs, reason):
         p = self.policy
         self.state.pending_vote = self.motion.token = None
@@ -103,6 +146,7 @@ class VisualFloorCoordinator:
         p = self.policy
         floor = self.history.bind(p.mapping.floor_id, p.mapping.atlas.elevation_m, obs.step)
         self.progress = FloorProgress(self.state, floor, self.settings.estimator)
+        self.reviews.reset()
         self.state.phase = "INITIALIZE"
         if self.active:
             p.frontiers.first_frame = obs.step
@@ -167,6 +211,7 @@ class VisualFloorCoordinator:
         p.last_world = p.mapping.worlds.get(b.floor_id)
         p.last_observed_world = None
         self.snapshot = self.estimate = None
+        self.reviews.reset()
         s.phase, p._action_owner = "HANDOFF", "handoff"
         return NavigationCommand.hold(final_yaw=obs.pose.yaw + p.episode.action_spec.turn_angle_rad,
                                       info=dict(kind="handoff", source=tx.source_id, destination=tx.destination_id))
@@ -253,9 +298,7 @@ class VisualFloorCoordinator:
         p.telemetry.observe(obs, world, p.mapping.floor_id)
         p._observe_search(obs, world)
         if confirmed:
-            self.snapshot = capture(p, obs, world, s.visit_epoch)
-            self.progress.observe(self.snapshot, self.last_frame.detector_answered, p.sight.last_seen)
-            self.registry.locate(self.snapshot, self.history.permits_new)
+            self.reviews.observe(obs, world)
         if p.closing.active:
             s.pending_vote = self.motion.token = None
             s.phase, p._action_owner = "TARGET_CLOSING", "target_closing"
@@ -313,6 +356,8 @@ class VisualFloorCoordinator:
                 self.turns[tx.commit_step] += 1
             return
         if self.progress is not None and owner != "handoff":
+            if owner == "search":
+                self.reviews.adopted(obs)
             self.progress.charge(obs.step, owner, action)
         if owner == "handoff" and action in (DiscreteAction.TURN_LEFT, DiscreteAction.TURN_RIGHT):
             self.policy.warmup_actions = min(self.policy.warmup_turns, self.policy.warmup_actions + 1)
