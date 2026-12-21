@@ -535,12 +535,7 @@ class ExplorationFallback:
         planner = getattr(p, "squeeze_planner", None)
         if planner is None or planner.params.inflate_floor_m >= p.planner_params.inflate_floor_m:
             return None
-        cost = assemble_cost_grid(p.planner.fields_for(world), planner.params, planner.params.inflate_floor_m)[0]
-        ids, graph = passable_graph(cost)
-        ranked = ranked_frontier_goals(self._frontier_world(world), cost, np.ones(world.grid.shape, bool),
-                                       (obs.pose.x, obs.pose.y), obs.pose.yaw, p.sweep.settings.ranking,
-                                       ids=ids, graph=graph)
-        admissible = p.sweep.admissible(obs, world, self._unblocked(ranked))
+        admissible = self.squeeze_goals(obs, world)
         if exits_only:
             if not self.settings.exits_first:
                 return None
@@ -552,6 +547,18 @@ class ExplorationFallback:
                 self.stats["frontier_squeeze"] += 1
                 return command
         return None
+
+    def squeeze_goals(self, obs, world):
+        """Read-only rung: share the exact body graph and retirement filters with reviews."""
+        p, planner = self.policy, self.policy.squeeze_planner
+        if planner.params.inflate_floor_m >= p.planner_params.inflate_floor_m:
+            return []
+        cost = assemble_cost_grid(p.planner.fields_for(world), planner.params, planner.params.inflate_floor_m)[0]
+        ids, graph = passable_graph(cost)
+        ranked = ranked_frontier_goals(self._frontier_world(world), cost, np.ones(world.grid.shape, bool),
+                                       (obs.pose.x, obs.pose.y), obs.pose.yaw, p.sweep.settings.ranking,
+                                       ids=ids, graph=graph)
+        return p.sweep.admissible(obs, world, self._unblocked(ranked))
 
     def _exit_goals(self, obs, world, goals):
         """The exits among ``goals`` by :func:`split_exits`, utility order kept -- the test of :meth:`_exits` without its ledger."""

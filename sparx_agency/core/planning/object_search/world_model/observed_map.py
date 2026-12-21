@@ -29,6 +29,7 @@ class ObservedMap:
         self.sticky_bump_actions = int(sticky_bump_actions)   # 0: a sticky bar stands for the rest of the episode
         self._anchor = None
         self.floor_revision = 0
+        self.map_revision, self.integrated_step = 0, -1
         self.atlas = FloorAtlas(multifloor or MultiFloorParams())
         self.floor_id = 0
         self.maps, self.worlds = {0: self.grid}, {}
@@ -123,6 +124,8 @@ class ObservedMap:
         world = OccupancyGrid2D(data, OccupancyGrid2DParams(spec.resolution_m, spec.origin_x, spec.origin_y, "world"),
                                 values=OccupancyValues(free=0, occupied=100, unknown=-1))
         self.worlds[self.floor_id] = world
+        self.map_revision += 1
+        self.integrated_step = observation.step
         return world
 
     def notify_blocked(self, observation, forward_step_m):

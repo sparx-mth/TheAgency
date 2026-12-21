@@ -407,6 +407,7 @@ class SightLedger:
         pitch = float(getattr(pose, "camera_pitch", 0.0) or 0.0)
         state.poses.append((int(obs.step), float(pose.x), float(pose.y), float(pose.yaw), pitch))
         state.cache.clear()
+        self.last_seen = None
         if not s.enabled:
             return 0
         self.stats["frames"] += 1
@@ -442,6 +443,7 @@ class SightLedger:
         # Unknown floor inside the camera's blind radius is passed over, as the look-through cast passes it.
         blind = far if floor is None else floor[0] + s.near_margin_m
         seen = cone_observed(world, (pose.x, pose.y), float(pose.yaw), half_fov, near, far, blind_m=blind)
+        self.last_seen = seen
         fresh = int((seen & ~state.observed).sum())
         state.observed |= seen
         self.stats["cells_observed"] = self.stats.get("cells_observed", 0) + fresh

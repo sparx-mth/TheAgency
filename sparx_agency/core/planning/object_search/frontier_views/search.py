@@ -40,6 +40,9 @@ class FrontierSearch:
         self.target = None
         self.order = []
         self.order_bids = {}
+        self.order_record = None
+        self.review = None
+        self.review_step = -1
         self.reviewed = set()        # scored alternatives already compared for this leg
         self.review_after = 0
         self.retry_after = {}       # temporary ID-specific stall backoff, not a discovery
@@ -65,6 +68,7 @@ class FrontierSearch:
         if not keep_order:
             self.order.clear()
             self.order_bids.clear()
+            self.order_record = None
 
     def _remove_from_order(self, i):
         self.order_bids.pop(i, None)
@@ -255,6 +259,10 @@ class FrontierSearch:
                 self.challenge_stats['solves'] += 1
             if order and self.policy.solver.last.source == RPT_STAR and order[0] in better:
                 self.order, self.order_bids = order, bids
+                self.order_record = self.policy.solver.last
+                command = self._review(obs, world, "challenge")
+                if command is not None:
+                    return command
                 command = self._drive(obs, world, candidates[order[0]])
                 if command is not None:
                     self.challenge_stats['switches'] += 1
@@ -285,9 +293,15 @@ class FrontierSearch:
             return None, i
         if self.softened:
             command = self._challenge(obs, world, live)
+            if command is None and self.review is not None:
+                command = self._review(obs, world, "committed")
             if command is None:
                 command = self._drive(obs, world, live)
         else:
+            if self.review is not None:
+                command = self._review(obs, world, "committed")
+                if command is not None:
+                    return command, None
             command = self._drive(obs, world, self.target)
             if command is None and live is not None and live.xy != self.target.xy:
                 command = self._drive(obs, world, live)
@@ -311,18 +325,31 @@ class FrontierSearch:
         bids = {i: self.scores[i] for i in remaining}
         if self.calls != calls_before or bids != self.order_bids:
             self.order = []
+            self.order_record = None
         self.order_bids = bids
         while remaining:
             if not self.order:
                 self.order = self._order(obs, world, remaining)
                 if not self.order:
                     break
+                self.order_record = self.policy.solver.last
+            if self.review is not None:
+                command = self._review(obs, world, "head")
+                if command is not None:
+                    return command
             i = self.order[0]
             command = self._drive(obs, world, remaining.pop(i))
             if command is not None:
                 return command
             self.order.clear()  # Unreachable head: solve again over the reduced set.
             self.order_bids.pop(i, None)
+            self.order_record = None
+        return self._review(obs, world, "empty") if self.review is not None else None
+
+    def _review(self, obs, world, trigger):
+        if self.review is not None and self.review_step != obs.step:
+            self.review_step = obs.step
+            return self.review(obs, world, trigger)
         return None
 
     def _drive(self, obs, world, node):
