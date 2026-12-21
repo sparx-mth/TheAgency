@@ -1,6 +1,7 @@
 """Headless action, evidence and ownership regressions for visual floor control."""
-import math
 import json
+import math
+from dataclasses import replace
 
 import numpy as np
 import pytest
@@ -8,7 +9,8 @@ import pytest
 from sparx_agency.core.planning.object_search.frontier_views.tests.rig import Plan
 from sparx_agency.core.planning.object_search.interfaces import Detection
 from sparx_agency.core.planning.object_search.tests.fixtures import FakeDetector, body_actions, frame, make_policy
-from sparx_agency.core.planning.object_search.tests.visual_floor_rig import sample, visual_agent
+from sparx_agency.core.planning.object_search.tests.visual_floor_rig import floor_scene, sample, visual_agent
+from sparx_agency.core.planning.objnav.action_converter.transition import apply_action
 from sparx_agency.core.planning.objnav.agent.headless_agent import HeadlessObjNavAgent
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 from sparx_agency.core.planning.objnav.labels.datasets.gibson import gibson_label_mapper
@@ -96,3 +98,69 @@ def test_shadow_has_identical_motion_target_masks_model_inputs_and_orders(monkey
     original = trace("off")
     assert original[2] and original[3] and any(original[1])
     assert original == trace("shadow")
+
+
+@pytest.mark.parametrize("sign", [-1, 1])
+def test_actual_headless_search_inspect_enter_land_and_search(monkeypatch, sign):
+    p, ep, agent, capture = floor_scene(monkeypatch, sign)
+    owner, pose = p.visual_floors, AgentPose(-1.5, 0., 0., math.pi / 3)
+    phases, flight_actions = [], []
+    for step in range(130):
+        tx = owner.state.transaction
+        p.detector.target = tx is not None
+        obs = capture(step, pose)
+        result = agent.act(obs)
+        assert result.action != A.STOP and owner.budget.total == step + 1
+        assert p.plan(obs) is p._decision_command
+        phase = owner.state.phase
+        if not phases or phases[-1] != phase:
+            phases.append(phase)
+        if tx is not None:
+            assert not p.closing.active and not owner.last_frame.eligible
+            flight_actions.append(result.action)
+        if phase == "SEARCH" and owner.state.new_switches:
+            break
+        pose = apply_action(pose, result.action, ep.action_spec)
+        if owner.state.transaction is not None:
+            pose = replace(pose, z=sign * .18 * min(15, max(0, math.floor(pose.x / .25 + .5))))
+    assert [state for state in phases if state not in ("PROVISIONAL", "VALIDATE_ENTRY")] == [
+        "INSPECT", "SEARCH", "APPROACH_STAIRS", "TRAVERSE", "EXIT", "HANDOFF", "INITIALIZE", "SEARCH"]
+    assert flight_actions.count(A.MOVE_FORWARD) >= 17 and not p.fallback.failures
+    assert [a["status"] for a in owner.approaches] == ["inspected", "committed"]
+    assert owner.approaches[0]["validation_actions"] <= 12
+    assert len(owner.motion.records) == len(p.building.completed) == owner.state.new_switches == 1
+    assert owner.state.closed == {0} and owner.state.active_floor == 1
+    assert all(f.step > owner.motion.records[0].settled_step for f in owner.history.admissible(p.frame_log.records).values())
+    assert not p.closing.bank.tracks
+    assert not any(owner.history.permits_new(q) for q in owner.registry.on_floor(1) if q.direction == -sign)
+    assert owner.budget.total == sum(owner.budget.owners.values())
+
+
+def test_approach_preempted_without_a_failed_flight_or_lost_pursuit(monkeypatch):
+    p, ep, agent, capture = floor_scene(monkeypatch, 1)
+    owner, pose = p.visual_floors, AgentPose(-1.5, 0., 0., math.pi / 3)
+    for step in range(90):
+        p.detector.target = owner.state.phase == "APPROACH_STAIRS"
+        obs = capture(step, pose)
+        if p.detector.target:
+            obs.depth_m[:] = 1.8
+        result = agent.act(obs)
+        if p.detector.target:
+            break
+        pose = apply_action(pose, result.action, ep.action_spec)
+    assert owner.approaches[-1]["status"] == "local_target" and owner.approach is None
+    assert owner.state.phase == "TARGET_CLOSING" and p.closing.budget.actions == 1
+    assert not p.building.traversing and not owner.state.closed and not owner.motion.records
+    assert all(not q.failures for q in owner.registry.on_floor(0))
+
+
+def test_full_500_action_budget_never_requests_501(monkeypatch):
+    from sparx_agency.core.planning.objnav.types.command import NavigationCommand
+    p, ep, agent = visual_agent(limit=500)
+    monkeypatch.setattr(p.building, "prepare_observation", lambda obs: None)
+    monkeypatch.setattr(p.building, "visual_spawn_pending", lambda obs: True)
+    monkeypatch.setattr(p.building, "visual_spawn_command", lambda obs: NavigationCommand.hold())
+    actions = [agent.act(sample(ep, i, 0., yaw=(i % 12) * .5, depth=np.nan)).action for i in range(500)]
+    assert actions[-1] == A.STOP and A.STOP not in actions[:-1]
+    assert len(p.frame_log.records) == p.visual_floors.budget.total == 500
+    assert p.closing.counts["last_step_stops"] == 1 and not p.closing.counts["stops"]
