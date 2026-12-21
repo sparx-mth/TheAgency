@@ -68,6 +68,7 @@ class PortalApproach:
 
     def _cancel(self, obs, reason, *, defer=True):
         self.finish(obs, reason, defer=defer)
+        self.policy._action_owner = "inspection" if self.inspecting else "approach"
         return NavigationCommand.hold(info=dict(kind="portal_cancelled", reason=reason))
 
     def _look(self, yaw, pitch):
@@ -126,7 +127,8 @@ class PortalApproach:
         if self.blocks >= min(3, p.settings.multifloor.approach_failures):
             return self._cancel(obs, "blocked")
         if not self.inspecting:
-            if not portal.entry or not owner.registry.eligible(portal, obs.step):
+            if (not portal.entry or not owner.registry.eligible(portal, obs.step)
+                    or math.dist(portal.entry[:2], self.stand) > self.cfg.entry_radius_m):
                 return self._cancel(obs, "entry_lost")
             self.stand = portal.entry[:2]
         cell = world.world_to_grid(*self.stand)
@@ -204,7 +206,8 @@ class PortalApproach:
             if owner.registry.eligible(portal, obs.step):
                 self.result = "inspected"
             elif owner.registry.clear_view(portal, obs, owner.perception.points, owner.perception.answered,
-                                           portal.last_geometry_step == obs.step):
+                                           portal.last_geometry_step == obs.step or any(
+                                               c["direction"] == portal.direction for c in self.policy.building.terrain.candidates)):
                 self.result = "rejected"
                 owner.perception.suppressed[portal.floor_id, portal.direction].update(portal.support_cells)
         if not self.inspecting and aligned and (portal.direction > 0 or pose.camera_pitch > 0):
@@ -213,7 +216,6 @@ class PortalApproach:
                 token = owner.motion.authorize(obs, portal, quote, self.decision)
                 if token:
                     self.event.update(status="committed", end_step=obs.step, unspent=asdict(quote))
-                    owner.approach = None
                     self.policy.camera_control.portal_pitch_deg = None
                     return owner.motion.commit(obs, token, self.started)
         if remaining <= restore or self.result:

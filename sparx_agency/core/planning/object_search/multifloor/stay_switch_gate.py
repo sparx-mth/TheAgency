@@ -4,7 +4,6 @@ from __future__ import annotations
 from dataclasses import dataclass, replace
 import math
 
-from .action_budget import ceil
 from .portal_registry import independent
 from .records import GateDecision, PortalState, Vote
 
@@ -99,14 +98,16 @@ class StaySwitchGate:
     def _exhaustion(self, snap, estimate, evaluation, ctx, protected, unsafe):
         self.survey_due = False
         self.exhausted = False
-        useful = any(g.reachable and g.high_gain >= self.settings.estimator.new_area_m2
-                     and (not g.attempts or g.failures < 2 or g.high_gain >= .5) for g in estimate.opportunities)
+        useful = any(g.reachable and (g.high_gain >= self.settings.estimator.new_area_m2
+                     or (not g.attempts and g.unique_m2 >= self.settings.estimator.new_area_m2))
+                     for g in estimate.opportunities)
         checked = (self.first_empty is not None and self.first_empty < ctx.survey_step <= snap.step
                    and ctx.survey_answered)
         actionable = sum(g.high_gain for g in estimate.opportunities)
         if checked and not ctx.no_residual_view:
             actionable += evaluation.unused_gain
         if (unsafe or ctx.route_progress or ctx.opening or ctx.useful_leg or useful or protected
+                or snap.solver_source == "fallback" or snap.route_source == "fallback"
                 or actionable > self.cfg.exhaustion_m2 + 1e-9):
             self.first_empty = None
             return
@@ -205,12 +206,15 @@ class StaySwitchGate:
                 reasons.append("floor_cap")
             if not (self.history.permits_return(p) if back else self.history.permits_new(p)):
                 reasons.append("history_closed")
-            if o.veto:
-                reasons.append(o.veto)
+            if not o.feasible or o.veto:
+                reasons.append(o.veto or "no_usable_entry")
             if not self.registry.eligible(p, snap.step):
                 reasons.append("low_reliability" if self.registry.confirmed(p, snap.step) else "missing_evidence")
             if o.feasible and not self.budget.can_start(o, ctx.reserve, back):
                 reasons.append("retreat_reserve")
+            minimum = cfg.return_search if back else cfg.min_search
+            if o.H is not None and o.H < minimum:
+                reasons.append("budget")
             if ctx.search_actions < cfg.min_dwell:
                 reasons.append("min_dwell")
             if o.k < protect_until or (ctx.useful_leg and not ctx.interrupt and not o.k):
@@ -226,7 +230,7 @@ class StaySwitchGate:
                 if ctx.search_actions < cfg.speculative_dwell:
                     reasons.append("min_dwell")
                 if (estimate.sample_count < 2 or o.gain_destination is None or estimate.coverage is None
-                        or not snap.trusted_order):
+                        or not snap.trusted_order and (snap.bids or snap.committed_id is not None)):
                     reasons.append("missing_evidence")
             if reasons:
                 priced.append(replace(o, feasible=False, veto=reasons[0], vetoes=tuple(dict.fromkeys(reasons))))

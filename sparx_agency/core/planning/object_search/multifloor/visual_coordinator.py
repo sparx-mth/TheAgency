@@ -16,7 +16,7 @@ from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
-from .action_budget import ActionBudget
+from .action_budget import ActionBudget, angle
 from .diagnostics import MultiFloorDiagnostics
 from .floor_history import FloorHistory
 from .floor_potential import FloorExplorationEstimator
@@ -60,7 +60,7 @@ class VisualFloorCoordinator:
         self.approaches, self.approach = [], None
         self.survey, self.surveyed = None, set()
         self.dispatched_step = -1
-        self.last_frame = self.last_action = self.stop_reason = None
+        self.last_frame = self.last_action = self.stop_reason = self.proposed = None
         self.last_blocked = -1
         self.blocks, self.turns = Counter(), Counter()
         if self.active:
@@ -363,16 +363,20 @@ class VisualFloorCoordinator:
                 return None
             self.surveyed.add(key)
             self.dispatched_step = obs.step
-            options = [b for b in self.snapshot.bids if b.source == "squeeze" and b.admissible]
-            chosen = min(options, key=lambda b: (b.d_m, b.key), default=None)
-            self.survey = dict(start=obs.step, answered=0, seen=self.progress.floor.ever_inspected, goal=chosen)
-            if not chosen:
+            opportunities = {k: g.high_gain for g in self.estimate.opportunities for k in g.member_keys}
+            options = [b for b in self.snapshot.bids if b.source == "squeeze" and b.admissible and b.key in opportunities]
+            chosen = min(options, key=lambda b: (-opportunities[b.key], b.d_m, b.key), default=None)
+            view = reviews.residual_view(obs, world) if not chosen else None
+            self.survey = dict(start=obs.step, answered=0, seen=self.progress.floor.ever_inspected,
+                               goal=chosen.xy if chosen else view[0] if view else None, squeeze=bool(chosen),
+                               yaw=view[1] if view else None)
+            if not chosen and not view:
                 p.camera_control.begin_inspection(obs, self.state.active_floor, reason="footing")
         survey = self.survey
         elapsed = obs.step - survey["start"]
         survey["answered"] += int(self.last_frame.detector_answered and self.reviews.services())
         goal = survey["goal"]
-        changed = self.reviews.trigger in ("inventory_change", "area_change", "portal_confirmed")
+        changed = self.reviews.trigger in ("inventory_change", "opportunity_change", "area_change", "portal_confirmed")
         if changed and elapsed:
             self.survey = p.camera_control.inspection = None
             reviews.gate.reset()
@@ -380,12 +384,16 @@ class VisualFloorCoordinator:
         budget = self.settings.scheduler.survey_actions
         if elapsed < budget:
             p._action_owner = "survey"
-            if goal and math.dist(goal.xy, obs.pose.position()[:2]) > p.converter_params.goal_tolerance_m:
-                command = p._navigate(obs, world, goal.xy, "frontier", planner=p.squeeze_planner, retire=False,
-                                      exact_goal=True)
+            if goal and math.dist(goal, obs.pose.position()[:2]) > p.converter_params.goal_tolerance_m:
+                planner = p.squeeze_planner if survey["squeeze"] else p.planner
+                command = p._navigate(obs, world, goal, "survey", planner=planner, retire=False, exact_goal=True)
                 if command is not None:
                     return command
                 survey["goal"] = None
+            if survey["yaw"] is not None:
+                if angle(obs.pose.yaw, survey["yaw"]) > p.episode.action_spec.turn_angle_rad / 2 + 1e-9:
+                    return NavigationCommand.hold(final_yaw=survey["yaw"], info=dict(kind="survey_view"))
+                survey["yaw"] = None
             command = p.camera_control.inspection_command(obs)
             if command is not None:
                 return command
@@ -397,7 +405,7 @@ class VisualFloorCoordinator:
         reviews.revision += 1
         reviews.survey_step = obs.step
         reviews.survey_answered = survey["answered"] >= 2
-        reviews.no_residual_view = not any(b.admissible for b in self.snapshot.bids)
+        reviews.no_residual_view = reviews.residual_view(obs, world) is None
         reviews.trigger = "survey_completed"
         p.building.events.append(dict(action=obs.step, event="survey_completed", actions=elapsed,
                                       answered=survey["answered"], inspected_m2=world.resolution ** 2 *

@@ -9,6 +9,7 @@ import numpy as np
 from scipy.spatial import cKDTree
 
 from sparx_agency.core.planning.object_search.world_model.stair_terrain import stair_profile
+from sparx_agency.core.planning.object_search.world_model.standing_floor import standable_cells
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_cells
 from .action_budget import angle
 from .records import Portal, PortalState as State, StairEvidence
@@ -82,11 +83,9 @@ def local_path(terrain, sign, plane, component, grid, *, excluded=()):
     return None
 
 
-def _stands(portal, snap, grid, radius):
+def _stands(portal, snap, grid, radius, possible):
     """Entry and inspection are separate minimizations on the real (not snapped) floor graph."""
     world, raw = snap.guarded_world, snap.raw_world
-    possible = (np.isfinite(snap.distance_m) & np.isfinite(snap.cost)
-                & (world.grid == world.values.free) & (raw.grid == raw.values.free))
     y, x = np.nonzero(possible)
     if not len(x):
         return None, None
@@ -258,12 +257,16 @@ class PortalRegistry:
                                            path_xyz=path), plane)
 
     def locate(self, snap, allowed):
-        for p in self.on_floor(snap.floor_id):
+        portals = self.on_floor(snap.floor_id)
+        if snap.valid and portals:
+            possible = (np.isfinite(snap.distance_m) & np.isfinite(snap.cost)
+                        & standable_cells(snap.guarded_world, .18) & standable_cells(snap.raw_world, .18))
+        for p in portals:
             self._expire(p, snap.step)
             if not snap.valid:
                 p.entry = p.inspection_xy = None
                 continue
-            p.entry, p.inspection_xy = _stands(p, snap, self.grid, self.cfg.entry_radius_m)
+            p.entry, p.inspection_xy = _stands(p, snap, self.grid, self.cfg.entry_radius_m, possible)
             if p.state == State.CONFIRMED and self.eligible(p, snap.step) and allowed(p):
                 p.state = State.AVAILABLE
 
@@ -301,7 +304,7 @@ class PortalRegistry:
         return guide if self.eligible(p, obs.step) else None
 
     def clear_view(self, p, obs, points, answered, profile):
-        if not answered or profile or p.last_semantic_step == obs.step:
+        if not answered or profile or p.last_semantic_step == obs.step or p.rejected_step is not None:
             return False
         pose = (obs.pose.x, obs.pose.y, obs.pose.z), obs.pose.yaw, obs.pose.camera_pitch
         if not all(independent(pose, previous, self.cfg) for previous in p.clear_views):

@@ -88,3 +88,16 @@ def test_bends_and_reverse_edge_only_charge_measured_flight():
                     path=((0., 0., 0.), (1., 0., 0.), (1., 1., 0.)))
     quote = model.quote(portal, 0., (0., 0.), 0., 200, 500, align=0, validation=0)
     assert quote.flight == 24 and quote.expected_actions == 39
+
+
+def test_source_residual_priced_only_from_real_incident_exit():
+    pricing = TerminalOptions(TransitionCostEstimator(body_actions(True)))
+    snap = snapshot(1)
+    g = Opportunity(1, (("visual", 0),), (1., 0.), 0., 0, frozenset(), frozenset(),
+                    p=.5, quality=1., through=1., low_gain=30., representative=("visual", 0))
+    estimate = FloorEstimate(opportunities=(g,))
+    assert pricing.residual(snap, estimate, [(0., 0., 0.)], 7) == 15.
+    assert pricing.residual(snap, estimate, [(0., 0., 0.)], 3) == pytest.approx(45 / 7)
+    assert pricing.residual(snap, estimate, [(9.1, 0., 0.)], 80) is None
+    attempted = replace(estimate, opportunities=(replace(g, attempts=1),))
+    assert pricing.residual(snap, attempted, [(0., 0., 0.)], 80) is None

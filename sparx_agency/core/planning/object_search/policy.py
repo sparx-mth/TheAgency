@@ -412,6 +412,8 @@ class _ObservedSearchPolicy:
         floors = getattr(self, "visual_floors", None)
         if floors is not None:
             floors.notify_action(observation, action)
+            if floors.active and floors.proposed == DiscreteAction.MOVE_FORWARD and action != floors.proposed:
+                self.kinematic.invalidate("safety_veto")
             if floors.active and (floors.state.transaction is not None or self._action_owner in ("handoff", "safety")):
                 self.telemetry.emitted(observation, action, self.telemetry.phase)
                 return
@@ -921,6 +923,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         # Direct closing/inspection steps do not always have an A* path. The measured
         # stair/drop exclusion applies to them too. A trail retreat returns to the storey.
         if self.settings.visual_multifloor.mode == "active":
+            self.visual_floors.proposed = action
             if self.visual_floors.state.transaction is not None:
                 return self.visual_floors.motion.filter_action(observation, action)
             if action == DiscreteAction.MOVE_FORWARD and self.kinematic.lattice.move_refused(

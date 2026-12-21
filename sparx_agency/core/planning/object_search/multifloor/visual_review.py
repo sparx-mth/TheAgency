@@ -4,6 +4,10 @@ from __future__ import annotations
 from dataclasses import replace
 import math
 
+import numpy as np
+from scipy.ndimage import label
+
+from sparx_agency.core.planning.object_search.world_model.sightlines import cone_observed
 from .action_budget import ceil
 from .floor_priors import AscentPriors, NoPriors
 from .snapshot import capture, refresh_bids
@@ -31,6 +35,7 @@ class FloorReviews:
         self.last_services = False
         self.last_step, self.next_step, self.survey_step = -1, 0, -1
         self.last_windows = {}
+        self.last_groups = set()
         self.inspections = 0
         self.survey_answered = self.no_residual_view = False
         self.trigger, self.evaluation, self.decision = None, None, None
@@ -72,6 +77,7 @@ class FloorReviews:
         elif not service:
             progress.finish_attempt("service_failure")
         self._attribute(obs)
+        preview = owner.estimator.estimate(snap, progress)
         available = {portal.id for portal in portals if registry.eligible(portal, obs.step)}
         keys = {b.key for b in snap.bids if b.admissible}
         area = len(progress.floor.ever_inspected) * world.resolution ** 2
@@ -86,6 +92,9 @@ class FloorReviews:
             self.trigger = "perception_restored"
         elif keys != self.last_keys:
             self.trigger = "inventory_change"
+        elif ({g.group_id for g in preview.opportunities} != self.last_groups
+              or sum(g.unique_unknown_m2 for g in preview.opportunities) - self.last_unique >= .50 - 1e-9):
+            self.trigger = "opportunity_change"
         elif area - self.last_area >= 1. - 1e-9:
             self.trigger = "area_change"
         elif obs.step >= self.next_step:
@@ -150,6 +159,58 @@ class FloorReviews:
         saved = self.owner.history.frozen.get(portal.destination)
         return self.pricing.residual(*saved, portal.path, horizon) if saved else None
 
+    def residual_view(self, obs, world):
+        """Find a bounded, reachable camera pose for an unassigned region, without changing sight."""
+        snap, floor = self.owner.snapshot, self.owner.progress.floor
+        if not snap.valid:
+            return None
+        assigned = frozenset().union(*(g.known_uninspected for g in floor.groups))
+        unseen = floor.mapped - floor.inspected - assigned
+        if len(unseen) * world.resolution ** 2 <= self.settings.scheduler.exhaustion_m2:
+            return None
+        mask = np.zeros(world.grid.shape, bool)
+        mask.flat[list(unseen)] = True
+        regions, count = label(mask)
+        y, x = np.nonzero(mask)
+        ids = regions[y, x]
+        here = obs.pose.position()[:2]
+        candidates = []
+        for i in np.argsort(-np.bincount(ids, minlength=count+1)[1:], kind="stable")[:8] + 1:
+            group = ids == i
+            centre = world.grid_to_world(float(x[group].mean()), float(y[group].mean()))
+            nearest = np.argmin(snap.distance_m[y[group], x[group]])
+            near = world.grid_to_world(x[group][nearest], y[group][nearest])
+            for stand in (here, near):
+                cell = world.world_to_grid(*stand)
+                d = snap.distance_m[cell[1], cell[0]]
+                if not math.isfinite(d) or ceil(d / self.cost.stride) + 3 > self.settings.scheduler.survey_actions:
+                    continue
+                yaw = math.atan2(centre[1] - stand[1], centre[0] - stand[0])
+                seen = cone_observed(world, stand, yaw, math.pi/4, 0., self.settings.estimator.range_m)
+                gain = int((seen & mask).sum())
+                if gain:
+                    candidates.append((-gain, d, stand, yaw))
+        return min(candidates)[2:] if candidates else None
+
+    def freeze(self, obs):
+        """Retain the latest reachable source residual, never the destination's rolling grid."""
+        owner = self.owner
+        if owner.snapshot is None or not owner.snapshot.valid or owner.progress is None:
+            return owner.snapshot, owner.estimate
+        snap = refresh_bids(owner.snapshot, self.policy, obs, self.policy.last_world)
+        if owner.approach is not None:
+            snap = self._revalidated_order(snap, owner.approach.source)
+        return snap, owner.estimator.estimate(snap, owner.progress)
+
+    @staticmethod
+    def _revalidated_order(snap, old):
+        live = {b.node_id: b.raw_p for b in snap.bids if b.admissible and b.source == "visual"}
+        if old.trusted_order and all(live.get(i) is not None for i in old.ordered_ids):
+            return replace(snap, ordered_ids=old.ordered_ids, solver_source=old.solver_source,
+                           route_source=old.route_source, status=old.status, guarantee=old.guarantee,
+                           solver_record=old.solver_record, capped_ids=old.capped_ids)
+        return snap
+
     def evaluate(self, obs, world, trigger, *, unspent=None, recheck=-1):
         owner, p, state = self.owner, self.policy, self.owner.state
         if self.last_step == obs.step:
@@ -159,6 +220,9 @@ class FloorReviews:
         if trigger == "committed" and self.trigger is None and recheck < 0:
             return None
         snap = owner.snapshot = refresh_bids(owner.snapshot, p, obs, world)
+        if recheck >= 0 and owner.approach is not None:
+            # A live order is released at selection. Revalidate the old order for comparison only.
+            snap = owner.snapshot = self._revalidated_order(snap, owner.approach.source)
         progress, floor = owner.progress, owner.progress.floor
         service = self.services()
         state.scores.update(p.frontiers.scores)
@@ -204,6 +268,7 @@ class FloorReviews:
         progress.update_groups(owner.estimate)
         floor.last_review = decision
         self.last_keys, self.last_area, self.last_unique = keys, area, unique
+        self.last_groups = {g.group_id for g in estimate.opportunities if g.representative[0] != "squeeze"}
         self.last_portals = {q.id for q in portals if owner.registry.eligible(q, obs.step)}
         urgent = estimate.stalled or any(o.t_latest is not None and 0 <= o.t_latest - obs.step <= 20 for o in decision.options)
         cfg = self.settings.scheduler

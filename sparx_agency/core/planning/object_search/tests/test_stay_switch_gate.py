@@ -7,7 +7,8 @@ import pytest
 from sparx_agency.core.planning.object_search.multifloor.action_budget import ActionBudget
 from sparx_agency.core.planning.object_search.multifloor.floor_history import FloorHistory
 from sparx_agency.core.planning.object_search.multifloor.portal_registry import PortalRegistry
-from sparx_agency.core.planning.object_search.multifloor.records import EpisodeState, FloorEstimate, Option, Opportunity, Portal
+from sparx_agency.core.planning.object_search.multifloor.records import (
+    EpisodeState, FloorEstimate, FloorState, Option, Opportunity, Portal)
 from sparx_agency.core.planning.object_search.multifloor.settings import VisualMultiFloorSettings
 from sparx_agency.core.planning.object_search.multifloor.stay_switch_gate import (
     ReviewContext, StaySwitchGate, advantage, margin, winner)
@@ -113,3 +114,32 @@ def test_exact_boundary_and_fixed_comparisons():
         assert q.t_latest == 339 and q.t_preferred == 199 and q.feasible == (step <= 339)
     assert review(rig("fixed200"), 110, search=200, gains=(None,)).action == "SWITCH"
     assert review(rig("exhaustion"), 110, search=200).action == "STAY"
+
+
+def test_return_needs_exhaustion_residual_and_two_independent_votes():
+    s = EpisodeState(500)
+    settings = VisualMultiFloorSettings(mode="active", allow_return=True)
+    history = FloorHistory(s, settings)
+    history.floors[1] = FloorState(1, -2.7)
+    history.bind(0, 0., 0)
+    history.previous, s.closed, s.last_new_direction = 1, {1}, 1
+    history.edges = [(1, 0, 1, 42)]
+    registry = PortalRegistry(s, None, settings)
+    portal = registry.portals[0] = Portal(0, 0, -1, 0., (1., 0.), entry=(1., 0., 0.), edge_id=42, destination=1,
+                                          independent_hits=2, last_geometry_step=100, axis_yaw=0., reliability=.95)
+    portal.evidence_keys = [type("DownHit", (), {"pitch": .52})()]
+    gate = StaySwitchGate(ActionBudget(s, settings=settings), history, registry, TransitionCostEstimator(body_actions(True)))
+    def check(step, actions, value):
+        s.charged_through, s.t = step - 1, step
+        opt = Option(0, -1, kind="return", feasible=True, approach_actions=0, entry_cell=(110, 100), eta=.95,
+                     H=180, upper_actions=80, gain_stay=.5, gain_destination=value)
+        snap = replace(snapshot(0), step=step, inventory_step=step)
+        ctx = ReviewContext("empty", actions, (0., 0., 0.), 0., step, 12, survey_step=108, survey_answered=True)
+        return gate.review(snap, ESTIMATE, Evaluation((opt,), (), .5, .5, 0.), ctx)
+    assert not check(100, 60, 50.).vote_count
+    assert not check(108, 59, 50.).vote_count
+    assert not check(110, 60, None).vote_count
+    assert check(112, 60, 50.).vote_count == 1
+    assert check(120, 68, 50.).reasons == ("authorized_return",)
+    s.returns_used = 1
+    assert not check(130, 78, 50.).vote_count

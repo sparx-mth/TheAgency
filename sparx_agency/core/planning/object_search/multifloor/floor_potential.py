@@ -133,7 +133,7 @@ class FloorExplorationEstimator:
             attempts = max((g.attempts for g in parents), default=0)
             probes = [m[4] for m in members if m[4] is not None]
             scored = [b for b in bids if b.raw_p is not None and b.quality is not None and b.through is not None]
-            best = min(scored, key=lambda b: (-b.q, -b.score_step, b.node_id)) if scored else None
+            best = min(scored, key=lambda b: (-b.q, -(b.score_step or 0), b.node_id)) if scored else None
             weight = 1.
             if best and typical is not None and not self.geometric:
                 weight = max(.5, min(1.5, 1 + best.q * (best.raw_p - typical)))

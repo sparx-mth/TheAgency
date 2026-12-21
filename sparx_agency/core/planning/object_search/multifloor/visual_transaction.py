@@ -84,8 +84,9 @@ class VisualTransaction:
                     p.mapping.map_revision, portal.entry) != (token.floor_id, token.epoch, token.portal_id,
                     token.step, token.direction, token.revision, token.entry)):
             raise ObjNavInternalError("stale stair authorization")
+        self.departure = self.owner.reviews.freeze(obs)
+        self.owner.approach = None
         self.owner.release(obs, "stair_commit")
-        self.departure = self.owner.snapshot, self.owner.estimate
         b.active = dict(self.owner.registry.projection(portal), path=token.guide,
                         avoid_floors=sorted(s.closed - {portal.destination}))
         b.transition = StairTraversal(b, obs, first_floor=False)
