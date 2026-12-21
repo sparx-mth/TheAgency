@@ -216,7 +216,7 @@ def llm_need_mib(models: Sequence[str], models_dir: Path, override: Optional[int
 
 def components(llm_mib: int, llm_note: str, yolo_mib: int = YOLO_WORLD_X_MIB, habitat_mib: int = HABITAT_RENDER_MIB,
                habitat_cpu_render: bool = False, pins: Optional[Dict[str, str]] = None,
-               habitat_count: int = 1) -> Tuple[Component, ...]:
+               habitat_count: int = 1, rednet_mib: Optional[int] = None) -> Tuple[Component, ...]:
     """The three processes; ``pins`` maps a component name to ``auto`` / ``gpu`` / ``cpu`` (``GPU_PLAN_<NAME>``).
 
     Pinning Habitat to the CPU is the software-rendering opt-in itself, so it
@@ -231,13 +231,36 @@ def components(llm_mib: int, llm_note: str, yolo_mib: int = YOLO_WORLD_X_MIB, ha
         raise ValueError("HABITAT_RENDERERS must be a positive integer, got %r" % (habitat_count,))
     habitat_pin = pins.get("habitat", "auto")
     renderers = "" if habitat_count == 1 else "%d renderers x %d MiB; " % (habitat_count, habitat_mib)
-    return (Component("llm", 1, llm_mib, cpu_capable=True, partial=True, note=llm_note, pin=pins.get("llm", "auto")),
+    parts = (Component("llm", 1, llm_mib, cpu_capable=True, partial=True, note=llm_note, pin=pins.get("llm", "auto")),
             Component("yolo", 2, yolo_mib, cpu_capable=True, note="YOLO-World X-v2 + CLIP text encoder, 640x480",
                       pin=pins.get("yolo", "auto")),
             Component("habitat", 3, habitat_mib * habitat_count, cpu_capable=habitat_cpu_render or habitat_pin == "cpu",
                       pin=habitat_pin,
                       note=renderers + "habitat-sim headless EGL renderer; CPU only with HABITAT_CPU_RENDER=1 or "
                            "GPU_PLAN_HABITAT=cpu (software EGL on Mesa llvmpipe)"))
+    if rednet_mib is not None:
+        if type(rednet_mib) is not int or rednet_mib < 0:
+            raise ValueError("invalid RedNet reservation")
+        parts += (Component("rednet", 4, rednet_mib, cpu_capable=True, pin="gpu" if rednet_mib else "cpu",
+                            note="shared RedNet service including optional scene model"),)
+    return parts
+
+
+def check_rednet(record, device, consent, reservation=None):
+    placements = [p for p in record.get("placements", ()) if p["component"] == "rednet"]
+    if device is None and not placements:
+        return
+    if device is None or len(placements) != 1:
+        raise ValueError("RedNet treatment does not match GPU plan")
+    part = placements[0]
+    if device == "cpu":
+        if part["device"] != "cpu" or part["granted_mib"] != 0:
+            raise ValueError("RedNet CPU placement differs from recorded plan")
+        return
+    if (not consent or device != "cuda:%s" % record.get("gpu_index") or part["device"] != "gpu"
+            or not 0 < part["need_mib"] <= part["granted_mib"]
+            or reservation is not None and part["need_mib"] != reservation):
+        raise ValueError("RedNet CUDA requires explicit consent, device and a matching full VRAM reservation")
 
 
 def plan(parts: Sequence[Component], gpu_index: int, gpu_name: str, total_mib: int, used_mib: int,
@@ -324,14 +347,18 @@ def plan_from_environment(gpu_index: int = 0, run: Callable[[Sequence[str]], str
         raise ValueError("OBJNAV_VLM_SERVERS must be positive")
     if servers > 1 and not override:
         llm_mib, note = llm_mib * servers, "%d model servers x (%s)" % (servers, note)
+    rednet = env.get("REDNET_DEVICE", "cpu") if env.get("OBJNAV_REDNET") == "1" else None
+    reservation = 0 if rednet == "cpu" else int(env.get("REDNET_VRAM_MIB", 0)) if rednet else None
     parts = components(llm_mib, note, int(env.get("YOLO_VRAM_MIB", YOLO_WORLD_X_MIB)),
                        int(env.get("HABITAT_VRAM_MIB", HABITAT_RENDER_MIB)),
                        env.get("HABITAT_CPU_RENDER", "0") == "1", pins_from_environment(env),
-                       int(env.get("HABITAT_RENDERERS", "1") or 1))
-    return plan(parts, gpu_index, name, total, used, int(env.get("GPU_RESERVE_MIB", DEFAULT_RESERVE_MIB)))
+                       int(env.get("HABITAT_RENDERERS", "1") or 1), rednet_mib=reservation)
+    result = plan(parts, gpu_index, name, total, used, int(env.get("GPU_RESERVE_MIB", DEFAULT_RESERVE_MIB)))
+    check_rednet(asdict(result), rednet, env.get("ALLOW_SHARED_GPU") == "1", reservation)
+    return result
 
 
-def replay_environment(path: Path) -> Dict[str, str]:
+def replay_environment(path: Path, env=None) -> Dict[str, str]:
     """The ``environment`` a recorded plan (``gpu_plan.json``) emitted, so a resume starts its services on the same devices.
 
     Raises:
@@ -344,6 +371,9 @@ def replay_environment(path: Path) -> Dict[str, str]:
         raise RuntimeError("%s is not a recorded GPU plan with an environment: %s" % (path, exc))
     if not isinstance(environment, dict) or set(environment) != set(PLAN_VARIABLES):
         raise RuntimeError("%s does not contain the expected GPU environment variables" % path)
+    env = os.environ if env is None else env
+    device = env.get("REDNET_DEVICE", "cpu") if env.get("OBJNAV_REDNET") == "1" else None
+    check_rednet(record, device, env.get("ALLOW_SHARED_GPU") == "1", int(env.get("REDNET_VRAM_MIB", 0)))
     for key, pattern in PLAN_VARIABLES.items():
         value = environment[key]
         if not isinstance(value, str) or re.fullmatch(pattern, value) is None:

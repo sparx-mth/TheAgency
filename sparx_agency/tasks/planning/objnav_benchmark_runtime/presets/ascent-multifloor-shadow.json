@@ -1,0 +1,8 @@
+{
+  "segmentation": true,
+  "target_closing": {"method": "ascent"},
+  "frontier_lifecycle": {"partition": "cognav_cc", "mode": "anchor", "commitment": "rigid", "route_probability_floor": 0.0, "micro_frontier_pruning": false},
+  "multifloor": {"enabled": true, "stair_source": "observed"},
+  "allow_stair_traversal": false,
+  "visual_multifloor": {"mode": "shadow", "strategy": "terminal", "priors": "none", "allow_return": false}
+}

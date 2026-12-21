@@ -31,6 +31,27 @@
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/benchmark_service_args.sh"
 
+objnav_rednet_up() {
+  if curl -fsS --max-time 5 "$REDNET_URL/health" > /dev/null 2>&1; then
+    say "RedNet already up at $REDNET_URL (left running)" | tee -a "$LOG"
+    return
+  fi
+  [[ "$REDNET_URL" == "http://127.0.0.1:$REDNET_PORT" ]] || die "external RedNet is not responding"
+  [[ -x "$REDNET_PY" ]] || die "RedNet interpreter not found at $REDNET_PY"
+  local args=(--receipt "$REDNET_RECEIPT" --device "$REDNET_DEVICE" --port "$REDNET_PORT" --torch-threads "$REDNET_THREADS")
+  if [[ "$REDNET_PRIORS" == ascent_room || "$REDNET_PRIORS" == ascent_both ]]; then args+=(--places365); fi
+  if [[ "$REDNET_DEVICE" == cpu ]]; then
+    CUDA_VISIBLE_DEVICES="" "$REDNET_PY" -u -m sparx_agency.tasks.mapping.scene_graph.serve.rednet_server \
+      "${args[@]}" > "$SERVICE_DIR/rednet.log" 2>&1 &
+  else
+    "$REDNET_PY" -u -m sparx_agency.tasks.mapping.scene_graph.serve.rednet_server \
+      "${args[@]}" --allow-shared-gpu > "$SERVICE_DIR/rednet.log" 2>&1 &
+  fi
+  REDNET_PID=$!
+  objnav_wait_for_url "$REDNET_URL/health" 300 "RedNet"
+  kill -0 "$REDNET_PID" 2>/dev/null || die "RedNet exited during startup; see $SERVICE_DIR/rednet.log"
+}
+
 objnav_services_up() {
   objnav_model_defaults
   [[ -n "${RUN_MODULE:-}" ]] || die "benchmark_services.sh: the launcher must set RUN_MODULE before objnav_services_up"
@@ -129,7 +150,7 @@ PY
   esac
 
   # -- services ----------------------------------------------------------------------------------
-  STARTED_OLLAMA=0 DETECTOR_PID="" SEGMENTER_PID="" OLLAMA_PID="" RESOURCE_MONITOR_PID=""
+  STARTED_OLLAMA=0 DETECTOR_PID="" SEGMENTER_PID="" OLLAMA_PID="" RESOURCE_MONITOR_PID="" REDNET_PID=""
   trap objnav_services_cleanup EXIT
   trap 'exit 130' INT TERM
   if [[ "${OBJNAV_RESOURCE_MONITOR:-0}" == 1 ]]; then
@@ -232,6 +253,7 @@ PY
     SEGMENTER_FLAGS=(--segmentation --segmenter-url "$SEGMENTER_URL" --segmenter-model "$(basename "$SAM_WEIGHTS")")
     say "segmentation ON: the target's depth is read on its SAM mask (policy setting segmentation=true)" | tee -a "$LOG"
   fi
+  if [[ "$OBJNAV_REDNET" == 1 ]]; then objnav_rednet_up; fi
   fi   # PERCEPTION=service
 
   # -- FFmpeg for --record: PATH, then any imageio-ffmpeg binary an environment on this machine ships ------
@@ -263,6 +285,7 @@ objnav_services_cleanup() {
   fi
   if [[ -n "$DETECTOR_PID" ]]; then kill -TERM "$DETECTOR_PID" 2>/dev/null || true; wait "$DETECTOR_PID" 2>/dev/null || true; fi
   if [[ -n "$SEGMENTER_PID" ]]; then kill -TERM "$SEGMENTER_PID" 2>/dev/null || true; wait "$SEGMENTER_PID" 2>/dev/null || true; fi
+  if [[ -n "${REDNET_PID:-}" ]]; then kill -TERM "$REDNET_PID" 2>/dev/null || true; wait "$REDNET_PID" 2>/dev/null || true; fi
   if [[ "$STARTED_OLLAMA" == 1 ]]; then
     case "$OLLAMA_MODE" in
       docker) docker stop --timeout 15 "$OLLAMA_CONTAINER" > /dev/null 2>&1 || true ;;

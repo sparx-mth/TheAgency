@@ -13,6 +13,7 @@ objnav_services_defaults() {
   GT_MIN_PIXELS="${GT_MIN_PIXELS:-}" GT_ON_OBJECT_M="${GT_ON_OBJECT_M:-}"
   SAM_WEIGHTS="${SAM_WEIGHTS:-$MODELS/mobile_sam.pt}" SEGMENTER_PORT="${SEGMENTER_PORT:-18096}"
   SEGMENTER_DEVICE="${SEGMENTER_DEVICE:-cpu}" SEGMENTER_THREADS="${SEGMENTER_THREADS:-4}"
+  OBJNAV_REDNET=0 REDNET_FLAGS=()
   # docker/native can start a missing server; external only checks an existing one.
   OLLAMA_MODE="${OLLAMA_MODE:-native}" OLLAMA_MODELS_DIR="${OLLAMA_MODELS_DIR:-$MODELS/ollama}"
   OLLAMA_CONTAINER="${OLLAMA_CONTAINER:-ollama-scene-graph}"
@@ -25,6 +26,27 @@ objnav_services_defaults() {
   SEED="${SEED:-17}" GPU_DEVICE="${GPU_DEVICE:-0}" ALLOW_SHARED_GPU="${ALLOW_SHARED_GPU:-0}"
   GPU_PLAN="${GPU_PLAN:-auto}" HABITAT_RENDER="${HABITAT_RENDER:-gpu}"
   CLIP_WEIGHTS="${CLIP_WEIGHTS:-$MODELS/clip/ViT-B-32.pt}" RUNS_ROOT="${RUNS_ROOT:-$REPO/runs}"
+}
+
+objnav_rednet_defaults() {
+  export OBJNAV_REDNET=1 REDNET_DEVICE="${REDNET_DEVICE:-cpu}" ALLOW_SHARED_GPU
+  export REDNET_PY="${REDNET_PY:-${ASCENT_PY:-$MODELS/native-vision/env-ascent/bin/python}}"
+  REDNET_PORT="${REDNET_PORT:-18117}" REDNET_THREADS="${REDNET_THREADS:-4}"
+  REDNET_URL="${REDNET_URL:-http://127.0.0.1:$REDNET_PORT}"
+  [[ "$REDNET_URL" =~ ^https?://[^@?#]+$ ]] || die "RedNet URL must not include credentials, query or fragment"
+  REDNET_RECEIPT="${REDNET_RECEIPT:-$MODELS/native-vision/rednet_semmap_mp3d_40.source.json}"
+  REDNET_TIMEOUT_S="${REDNET_TIMEOUT_S:-30}"
+  [[ -f "$REDNET_RECEIPT" ]] || die "missing approved RedNet receipt: $REDNET_RECEIPT"
+  if [[ "$REDNET_DEVICE" != cpu ]]; then
+    [[ "$GPU_PLAN" == auto && "$ALLOW_SHARED_GPU" == 1 && "$REDNET_DEVICE" == "cuda:$GPU_DEVICE" &&
+       "${REDNET_VRAM_MIB:-}" =~ ^[1-9][0-9]*$ ]] || die "RedNet CUDA needs an explicit placement, consent and REDNET_VRAM_MIB"
+    export REDNET_VRAM_MIB
+  fi
+  REDNET_FLAGS=(--rednet-url "$REDNET_URL" --rednet-receipt "$REDNET_RECEIPT" --rednet-timeout-s "$REDNET_TIMEOUT_S"
+                --rednet-device "$REDNET_DEVICE")
+  if [[ "$REDNET_PRIORS" != none ]]; then
+    REDNET_FLAGS+=(--ascent-priors-dir "${ASCENT_PRIORS_DIR:-$MODELS/native-vision/ascent/statistic_priors}")
+  fi
 }
 
 objnav_model_defaults() {

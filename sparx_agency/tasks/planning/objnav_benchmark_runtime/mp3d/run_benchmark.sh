@@ -27,6 +27,7 @@
 #   mp3d/run_benchmark.sh --agent falcon-yolo --smoke       # the FALCON + YOLO + closing baseline (no LLM)
 #   mp3d/run_benchmark.sh --preset ascent --scene 2azQ1b91cZZ --episode-ids 2azQ1b91cZZ/000077 --allow-shared-gpu
 #                                                           # ASCENT perception and closing; ascent-legacy-closing changes only closing
+#   --preset ascent-multifloor[-shadow]                     # opt-in observed stair control or nonmoving recommendations
 #   mp3d/run_benchmark.sh --preset pigeon --scene 2azQ1b91cZZ --limit 1
 #                                                           # PIGEON's perception, object memory, verification and STOP
 #                                                           # under this method's own exploration: the pigeon detector
@@ -105,7 +106,8 @@ POOL_MODULE=sparx_agency.tasks.planning.objnav_benchmark_runtime.scene_pool   # 
 
 # -- the command line -----------------------------------------------------------------------
 EPISODE_FILE="" VERSION="v1" OUTPUT="" SCENE="" LIMIT="" SMOKE=0 RECORD=0 RECORD_LOG=0 PREFLIGHT=0 STATUS="" LEAN=1 CATEGORY="" AGENT="rpt" JOBS=1 SCENES=() EXTRA=() ACCEPT=() STALL_MINUTES=""
-SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET="" CUSTOM_POLICY=0
+SHARD_EPISODES="" JOBS_FILE="" LLM_SERVERS=1 PRESET="" CUSTOM_POLICY=0 POLICY_PATH="" CLUSTERING=""
+REDNET_REQUESTED=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --preset) PRESET="$2"; shift 2 ;;                          # a named method preset: its policy config and the services it needs (../presets/)
@@ -118,7 +120,20 @@ while [[ $# -gt 0 ]]; do
     --agent) AGENT="$2"; EXTRA+=(--agent "$2"); shift 2 ;;   # rpt (default) or falcon-yolo: the baseline needs no LLM
     --detector-backend) REQUESTED_BACKEND="$2"; shift 2 ;;
     --detector-backend=*) REQUESTED_BACKEND="${1#*=}"; shift ;;
-    --policy-config|--policy-config=*) CUSTOM_POLICY=1; EXTRA+=("$1"); shift ;;
+    --policy-config) CUSTOM_POLICY=1; POLICY_PATH="$2"; shift 2 ;;
+    --policy-config=*) CUSTOM_POLICY=1; POLICY_PATH="${1#*=}"; shift ;;
+    --clustering-block) CLUSTERING="$2"; EXTRA+=("$1" "$2"); shift 2 ;;
+    --clustering-block=*) CLUSTERING="${1#*=}"; EXTRA+=("$1"); shift ;;
+    --rednet-url) REDNET_REQUESTED=1; REDNET_URL="$2"; shift 2 ;;
+    --rednet-url=*) REDNET_REQUESTED=1; REDNET_URL="${1#*=}"; shift ;;
+    --rednet-timeout-s) REDNET_REQUESTED=1; REDNET_TIMEOUT_S="$2"; shift 2 ;;
+    --rednet-timeout-s=*) REDNET_REQUESTED=1; REDNET_TIMEOUT_S="${1#*=}"; shift ;;
+    --rednet-receipt) REDNET_REQUESTED=1; REDNET_RECEIPT="$2"; shift 2 ;;
+    --rednet-receipt=*) REDNET_REQUESTED=1; REDNET_RECEIPT="${1#*=}"; shift ;;
+    --rednet-device) REDNET_REQUESTED=1; REDNET_DEVICE="$2"; shift 2 ;;
+    --rednet-device=*) REDNET_REQUESTED=1; REDNET_DEVICE="${1#*=}"; shift ;;
+    --ascent-priors-dir) REDNET_REQUESTED=1; ASCENT_PRIORS_DIR="$2"; shift 2 ;;
+    --ascent-priors-dir=*) REDNET_REQUESTED=1; ASCENT_PRIORS_DIR="${1#*=}"; shift ;;
     --perception) PERCEPTION="$2"; shift 2 ;;                  # service (default) or ground-truth: benchmark_services.sh PERCEPTION
     --standard-inputs) echo "Use mp3d.run --standard-inputs --detector-backend grounding_dino with a separately served detector (mp3d/README.md)." >&2; exit 2 ;;
     --ground-truth-min-pixels) GT_MIN_PIXELS="$2"; shift 2 ;;  # the oracle's resolution floor (benchmark_services.sh GT_MIN_PIXELS)
@@ -169,17 +184,38 @@ die() { say "ERROR: $*" >&2; exit 1; }
 case "$VERSION" in v1) SCENE_ROOT=mp3d; PUBLISHED_SCENES=11; PUBLISHED_EPISODES=2195 ;; *) die "--version must be v1 (the one published MP3D ObjectNav dataset)" ;; esac
 # -- a named preset: one policy config and the services it runs on (../presets/README.md) --------------------------
 DETECTOR_BACKEND="${REQUESTED_BACKEND:-$DETECTOR_BACKEND}"
+if [[ "$CUSTOM_POLICY" == 1 ]]; then
+  [[ -f "$POLICY_PATH" ]] || die "missing policy config: $POLICY_PATH"
+  POLICY_PATH="$(realpath "$POLICY_PATH")"
+  if [[ -n "$PRESET" && "$POLICY_PATH" != "$(realpath -m "$HERE/../presets/$PRESET.json")" ]]; then
+    die "--preset disagrees with --policy-config"
+  fi
+  for name in ascent-multifloor ascent-multifloor-shadow; do
+    if [[ "$POLICY_PATH" == "$(realpath "$HERE/../presets/$name.json")" ]]; then PRESET="$name"; fi
+  done
+  if [[ -z "$PRESET" ]]; then
+    VISUAL_MODE="$("$HAB_PY" -c 'import json,sys;print(json.load(open(sys.argv[1])).get("visual_multifloor",{}).get("mode","off"))' "$POLICY_PATH")"
+    if [[ "$VISUAL_MODE" != off ]]; then
+      [[ "$REQUESTED_BACKEND" == ascent ]] || die "custom visual_multifloor requires --detector-backend ascent"
+      PRESET=ascent-multifloor
+    else
+      EXTRA+=(--policy-config "$POLICY_PATH")
+    fi
+  fi
+fi
 if [[ -z "$PRESET" && "$CUSTOM_POLICY" == 0 && "$AGENT" == rpt && "$PERCEPTION" == service && "${REQUESTED_BACKEND:-ascent}" == ascent ]]; then
   PRESET=ascent
 fi
 if [[ -n "$PRESET" ]]; then
   PRESET_FILE="$HERE/../presets/$PRESET.json"
+  if [[ "$CUSTOM_POLICY" == 1 ]]; then PRESET_FILE="$POLICY_PATH"; fi
   [[ -f "$PRESET_FILE" ]] || die "--preset $PRESET: no policy config at $PRESET_FILE (see $HERE/../presets/README.md)"
   [[ "$PERCEPTION" == service && "$AGENT" == rpt ]] || die "--preset $PRESET requires --agent rpt --perception service"
   [[ "$LLM_SERVERS" == 1 ]] || die "--preset $PRESET shares one VLM service; use --llm-servers 1"
   OLLAMA_MODE=external
   case "$PRESET" in
-    ascent|ascent-legacy-closing)
+    ascent|ascent-legacy-closing|ascent-multifloor|ascent-multifloor-shadow)
+      [[ -z "$REQUESTED_BACKEND" || "$REQUESTED_BACKEND" == ascent ]] || die "--preset $PRESET requires the ASCENT backend"
       # MP3D fixed698 profile: same VLM for frontier scoring and instance verification.
       export LLM_MODEL="${LLM_MODEL:-qwen3-vl:8b-instruct}"
       export LLM_NUM_CTX="${LLM_NUM_CTX:-${OLLAMA_CONTEXT_LENGTH:-8192}}"
@@ -199,7 +235,21 @@ if [[ -n "$PRESET" ]]; then
     *) die "--preset $PRESET has a policy config but no service rule here; add one beside pigeon" ;;
   esac
   EXTRA+=(--policy-config "$PRESET_FILE")
+  if [[ "$PRESET" == ascent-multifloor* ]]; then
+    REDNET_PRIORS="$("$HAB_PY" - "$PRESET_FILE" "$CLUSTERING" <<'PY'
+import json, sys
+config = json.load(open(sys.argv[1]))
+partition = config.get("frontier_lifecycle", {}).get("partition")
+if not partition or sys.argv[2] not in ("", partition):
+    sys.exit("visual_multifloor requires a matching pinned partition")
+print(config["visual_multifloor"].get("priors", "none"))
+PY
+)" || die "invalid visual_multifloor policy"
+    [[ "$REDNET_PRIORS" != none || -z "${ASCENT_PRIORS_DIR:-}" ]] || die "prior-free runs do not take --ascent-priors-dir"
+    objnav_rednet_defaults
+  fi
 fi
+[[ "$REDNET_REQUESTED" == 0 || "$OBJNAV_REDNET" == 1 ]] || die "RedNet flags require a visual_multifloor preset"
 MP3D_EPISODES_DIR="${MP3D_EPISODES_DIR:-$DATA/objectnav/mp3d/$VERSION/$SPLIT}"
 [[ -z "$SCENE" || -z "$EPISODE_FILE" ]] || die "--scene takes --episode-ids ID ...; --episode-ids-file is for campaigns only"
 [[ -x "$HAB_PY" ]] || die "Habitat interpreter not found at $HAB_PY (set HAB_PY; see mp3d/README.md section 1)"
@@ -261,6 +311,7 @@ fi
 if [[ -z "$OUTPUT" ]]; then
   STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
   TAG="${CATEGORY:+${CATEGORY}_}"
+  [[ "$OBJNAV_REDNET" == 1 ]] && TAG="${PRESET}_${TAG}"
   [[ "$AGENT" != rpt ]] && TAG="${AGENT}_${TAG}"
   if [[ "$PERCEPTION" == ground-truth ]]; then
     # The oracle's directories say what they are at a glance, and the full split by its episode count.
@@ -276,6 +327,18 @@ fi
 # The campaign root holds one directory per scene and the service files beside them (files only: a stray
 # subdirectory would read as a scene without rows); a --scene run owns its directory like hm3d.run does.
 SERVICE_DIR="$OUTPUT"
+if [[ "$OBJNAV_REDNET" == 1 && -d "$OUTPUT" && -n "$(ls -A "$OUTPUT")" ]]; then
+  [[ -f "$OUTPUT/preflight.json" ]] || die "use a fresh visual_multifloor output root"
+  "$HAB_PY" - "$OUTPUT/preflight.json" "$PRESET_FILE" <<'PY' || die "different treatment: use a fresh output root"
+import json, sys
+previous = json.load(open(sys.argv[1]))["configuration"]["method"]["visual_multifloor"]
+requested = json.load(open(sys.argv[2]))["visual_multifloor"]
+for key, default in (("mode", "off"), ("strategy", "terminal"), ("priors", "none"), ("allow_return", False)):
+    if requested.get(key, default) != previous[key]:
+        sys.exit(1)
+PY
+  export OBJNAV_VISUAL_PREFLIGHT="$OUTPUT/preflight.json"
+fi
 mkdir -p "$SERVICE_DIR"
 LOG="$SERVICE_DIR/run.log"
 say "repo $REPO" | tee -a "$LOG"

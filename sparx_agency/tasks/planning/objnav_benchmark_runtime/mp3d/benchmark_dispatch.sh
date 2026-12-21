@@ -9,6 +9,7 @@ else CHILD_ARGS+=(--detector-url "$DETECTOR_URL" --detector-backend "$DETECTOR_B
 [[ "$LEAN" == 1 ]] && CHILD_ARGS+=(--lean)
 [[ "$ALLOW_SHARED_GPU" == 1 ]] && CHILD_ARGS+=(--allow-shared-gpu)
 [[ ${#SEGMENTER_FLAGS[@]} -gt 0 ]] && CHILD_ARGS+=("${SEGMENTER_FLAGS[@]}")
+[[ ${#REDNET_FLAGS[@]} -gt 0 ]] && CHILD_ARGS+=("${REDNET_FLAGS[@]}")
 [[ ${#RENDER_FLAGS[@]} -gt 0 ]] && CHILD_ARGS+=("${RENDER_FLAGS[@]}")
 CHILD_ARGS+=("${EXTRA[@]}")
 VALIDATE_ARGS=()
@@ -22,8 +23,11 @@ if [[ -n "$SCENE" ]]; then
 elif [[ ${#SCENES[@]} -gt 0 ]]; then PREFLIGHT_ARGS+=(--scenes "${SCENES[@]}" --limit 1)
 else PREFLIGHT_ARGS+=(--limit 1); fi
 say "preflight" | tee -a "$LOG"
-"${RENDER_WRAP[@]}" "$HAB_PY" -m "$RUN_MODULE" "${PREFLIGHT_ARGS[@]}" > "$SERVICE_DIR/preflight.json" \
-  || { cat "$SERVICE_DIR/preflight.json"; die "preflight refused the run (see $SERVICE_DIR/preflight.json)"; }
+PREFLIGHT_RESULT="$SERVICE_DIR/preflight.json"
+if [[ "$OBJNAV_REDNET" == 1 ]]; then PREFLIGHT_RESULT="$SERVICE_DIR/preflight.pending.json"; fi
+"${RENDER_WRAP[@]}" "$HAB_PY" -m "$RUN_MODULE" "${PREFLIGHT_ARGS[@]}" > "$PREFLIGHT_RESULT" \
+  || { cat "$PREFLIGHT_RESULT"; die "preflight refused the run (see $PREFLIGHT_RESULT)"; }
+if [[ "$OBJNAV_REDNET" == 1 ]]; then mv "$PREFLIGHT_RESULT" "$SERVICE_DIR/preflight.json"; fi
 "$HAB_PY" - "$SERVICE_DIR/preflight.json" "$SMOKE" "$SCENE" <<'PY'
 import json, sys
 config = json.load(open(sys.argv[1]))["configuration"]
@@ -60,6 +64,7 @@ else:
                                   if segmenter else "off (box depth)"))
 PY
 if [[ "$PREFLIGHT" == 1 ]]; then say "preflight only: done"; exit 0; fi
+if [[ "$OBJNAV_REDNET" == 1 ]]; then export OBJNAV_VISUAL_PREFLIGHT="$SERVICE_DIR/preflight.json"; fi
 date -u +%FT%TZ > "$SERVICE_DIR/started_utc.txt"
 
 if [[ -n "$SCENE" ]]; then

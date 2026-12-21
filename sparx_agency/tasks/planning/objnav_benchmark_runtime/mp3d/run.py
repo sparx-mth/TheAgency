@@ -44,11 +44,53 @@ from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import (
 #: YOLO-World service is pinned to the vocabulary it was started with.
 DEFAULT_DETECTOR_URL = "http://127.0.0.1:18093"
 ASCENT_PRESET = Path(__file__).resolve().parents[1] / "presets" / "ascent.json"
+MULTIFLOOR_PRESETS = ("ascent-multifloor", "ascent-multifloor-shadow")
 
 
 class _MP3DParser(argparse.ArgumentParser):
     def parse_known_args(self, args=None, namespace=None):
         options, extra = super().parse_known_args(args, namespace)
+        if options.preset:
+            selected = ASCENT_PRESET.with_name(options.preset + ".json")
+            if options.policy_config is not None and options.policy_config.resolve() != selected:
+                self.error("--preset disagrees with --policy-config")
+            options.policy_config = selected
+        path = options.policy_config.resolve() if options.policy_config else None
+        named = path in {ASCENT_PRESET.with_name(name + ".json") for name in MULTIFLOOR_PRESETS}
+        if named or options.preset:
+            if (options.agent != "rpt" or options.standard_inputs or options.perception != PERCEPTION_SERVICE
+                    or options.detector_backend not in (None, "ascent")):
+                self.error("ASCENT presets require MP3D visual rpt service inputs with the ASCENT backend")
+            options.detector_backend = "ascent"
+            options.segmenter_url = options.segmenter_url or "http://127.0.0.1:18096"
+        if path and path.is_file():
+            raw = json.loads(path.read_text())
+            visual = raw.get("visual_multifloor", {}) if isinstance(raw, dict) else {}
+            if not isinstance(visual, dict):
+                self.error("visual_multifloor must be a settings object")
+            if visual.get("mode", "off") != "off":
+                if (options.standard_inputs or options.perception != PERCEPTION_SERVICE or options.agent != "rpt"
+                        or options.detector_backend != "ascent" or options.explorer not in (None, "frontier")):
+                    self.error("visual_multifloor requires --detector-backend ascent and visual rpt, not GT or standard inputs")
+                partition = raw.get("frontier_lifecycle", {}).get("partition")
+                if not partition or options.clustering_block not in (None, partition):
+                    self.error("visual multi-floor policy must explicitly pin a matching frontier partition")
+                if options.segmenter_model not in (None, "mobile_sam.pt"):
+                    self.error("visual_multifloor requires MobileSAM")
+                options.clustering_block = partition
+                options.segmenter_model = "mobile_sam.pt"
+                options.segmenter_url = options.segmenter_url or "http://127.0.0.1:18096"
+                native = Path(os.environ.get("MODELS") or Path.home() / "models" / "objnav") / "native-vision"
+                options.rednet_url = options.rednet_url or "http://127.0.0.1:18117"
+                options.rednet_device = options.rednet_device or "cpu"
+                options.rednet_receipt = options.rednet_receipt or native / "rednet_semmap_mp3d_40.source.json"
+                if options.rednet_timeout_s is None:
+                    options.rednet_timeout_s = 30.
+                if visual.get("priors", "none") != "none":
+                    options.ascent_priors_dir = options.ascent_priors_dir or native / "ascent" / "statistic_priors"
+                if options.rednet_device != "cpu":
+                    from sparx_agency.tasks.planning.objnav_benchmark_runtime.gpu_plan import check_rednet
+                    check_rednet(gpu_plan_record(), options.rednet_device, options.allow_shared_gpu)
         if (options.agent == "rpt" and options.perception == PERCEPTION_SERVICE and not options.standard_inputs
                 and options.policy_config is None and options.detector_backend in (None, "ascent")):
             options.detector_backend = "ascent"
@@ -80,6 +122,12 @@ def parser():
     p.add_argument("--preflight", action="store_true")
     p.add_argument("--print-vocabulary", action="store_true")
     p.add_argument("--agent", choices=AGENT_CHOICES, default="rpt", help=AGENT_HELP)
+    p.add_argument("--preset", choices=("ascent", *MULTIFLOOR_PRESETS))
+    p.add_argument("--rednet-url")
+    p.add_argument("--rednet-timeout-s", type=float)
+    p.add_argument("--rednet-receipt", type=Path)
+    p.add_argument("--rednet-device")
+    p.add_argument("--ascent-priors-dir", type=Path)
     p.add_argument("--policy-config", type=Path,
                    help="JSON object of RPTSettings overrides (visual RPT service default: presets/ascent.json)")
     p.add_argument("--clustering-block", choices=PARTITIONS, default=None,
@@ -393,6 +441,16 @@ def prepare(args):
             if env.navmesh_by_scene:
                 config["navmesh_by_scene"] = dict(sorted(env.navmesh_by_scene.items()))
     config["selected_episode_ids"] = list(ids)
+    if "visual_multifloor" in method:
+        config["policy"] = policy.configuration()
+        if method["visual_multifloor"] != config["policy"]["visual_multifloor"]:
+            issues.append("visual_multifloor policy and method identities differ")
+        reference = os.environ.get("OBJNAV_VISUAL_PREFLIGHT")
+        if reference:
+            pinned = json.loads(Path(reference).read_text())["configuration"]
+            for key in ("method", "policy", "protocol", "seed", "renderer"):
+                if pinned[key] != json.loads(json.dumps(config[key], allow_nan=False)):
+                    issues.append("visual_multifloor child differs from preflight: " + key)
     if args.record_frontier_clusters:
         config["recording"]["frontier_clusters"] = True
         if policy is not None and policy.settings.frontier_lifecycle.mode == 'legacy':
