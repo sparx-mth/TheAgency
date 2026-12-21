@@ -376,7 +376,7 @@ class _ObservedSearchPolicy:
             if floors is not None and floors.active:
                 phase = floors.state.phase
                 command = replace(command, info=dict(command.info, owner=self._action_owner))
-                if phase in ("HANDOFF", "SAFE_HALT", "LAST_STEP"):
+                if phase in ("HANDOFF", "SAFE_HALT", "LAST_STEP", "INSPECT", "APPROACH_STAIRS", "VALIDATE_ENTRY"):
                     camera_owner = phase
                     self.camera_control.bottleneck_pitch_deg = None
             command = self.camera_control.apply(observation, command, camera_owner,
@@ -546,6 +546,12 @@ class _ObservedSearchPolicy:
                 self.building.events.append(dict(action=observation.step, event="transaction_error",
                                                  error=type(exc).__name__))
                 return floors.motion.halt("transaction_error")
+            if floors is not None and floors.active:
+                floors.snapshot = floors.estimate = floors.state.pending_vote = None
+                floors.reviews.decision = None
+                floors.dispatched_step = observation.step
+                if floors.approach is not None:
+                    floors.approach.finish(observation, "decision_failure", defer=True)
             if self.uses_room_loop:
                 self.peek.cancel(observation, "decision_failure")
             self._action_owner = "search"
@@ -887,7 +893,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             if inspection is not None:
                 return inspection
         command = self._explore(observation, world)
-        if command.info.get("frontier_id") is not None or self._action_owner == "target_closing":
+        if command.info.get("frontier_id") is not None or self._action_owner in (
+                "target_closing", "approach", "validation", "inspection", "survey", "flight", "retreat", "safety"):
             return command                # a frontier leg, or the closing's last resort: not a walk to glance from
         return self.glances.apply(observation, world, command)
 
@@ -897,6 +904,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             return command
         command = self.fallback.plan(observation, world, reason="no reachable unvisited VLM-scored frontier")
         if command.info.get("kind") == "fallback_hold":
+            if self.settings.visual_multifloor.mode == "active":
+                return self.visual_floors.exhausted(observation, world, command)
             # Nothing is left to explore. A closing that keeps a last resort for this moment takes the action
             # (the PIGEON closing walks to its best unreliable object; the legacy closing has none).
             last_resort = getattr(self.closing, "exploration_exhausted", None)

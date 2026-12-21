@@ -87,6 +87,7 @@ class CameraController:
         self.inspected = set()
         self.last_inspection = -self.settings.inspection_cooldown_actions
         self.terrain_pitch = None
+        self.portal_pitch_deg = None
         #: A downward pitch requested for the approach to a doorway or a narrow channel, degrees, or None
         #: (``object_search/navigation/doorway_look_down.py``, since 2026-10-28). Read under the SEARCH owner
         #: only, after any inspection in force: a sweep, a traversal and the target takeover keep their pitch.
@@ -173,6 +174,9 @@ class CameraController:
             else:
                 self.inspection = None
                 desired = math.degrees(command.camera_pitch if command.camera_pitch is not None else obs.pose.camera_pitch)
+        elif owner in ("INSPECT", "VALIDATE_ENTRY") and self.portal_pitch_deg is not None:
+            self.inspection = self.terrain_pitch = None
+            desired = self.portal_pitch_deg
         elif owner in ("TRAVERSE", "CONFIRM_DESTINATION", "RETREAT", "SAFE_HALT"):
             self.inspection = None
             looking_down = direction < 0 or close_support or owner == "RETREAT"

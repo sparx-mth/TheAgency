@@ -12,6 +12,9 @@ class GeometricFallback(ExplorationFallback):
         return self.policy.sight.gap_overlay(world)
 
     def _floor_exit(self, obs, world, reason):
+        floors = getattr(self.policy, "visual_floors", None)
+        if floors is not None and floors.active:
+            return floors.arbitrate(obs, world, "fallback")
         return None
 
     def _exits(self, world, goals, obs=None):

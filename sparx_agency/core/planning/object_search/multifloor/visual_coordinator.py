@@ -23,6 +23,7 @@ from .floor_potential import FloorExplorationEstimator
 from .floor_progress import FloorProgress
 from .portal_registry import PortalRegistry
 from .records import EpisodeState
+from .visual_approach import PortalApproach
 from .visual_review import FloorReviews
 from .visual_transaction import VisualTransaction
 
@@ -56,6 +57,9 @@ class VisualFloorCoordinator:
         self.motion = VisualTransaction(self)
         self.diagnostics = MultiFloorDiagnostics(self)
         self.reviews = FloorReviews(self)
+        self.approaches, self.approach = [], None
+        self.survey, self.surveyed = None, set()
+        self.dispatched_step = -1
         self.last_frame = self.last_action = self.stop_reason = None
         self.last_blocked = -1
         self.blocks, self.turns = Counter(), Counter()
@@ -139,6 +143,8 @@ class VisualFloorCoordinator:
         p.kinematic.invalidate(reason)
         p.glances.abort(obs, reason)
         p.camera_control.inspection = p.camera_control.bottleneck_pitch_deg = p.camera_control.terrain_pitch = None
+        p.camera_control.portal_pitch_deg = None
+        self.survey = None
         if self.progress:
             self.progress.finish_attempt("interrupted")
 
@@ -151,6 +157,7 @@ class VisualFloorCoordinator:
         if self.active:
             p.frontiers.first_frame = obs.step
             p.frontiers.frame_filter = self.history.admissible
+            p.frontiers.review = self.arbitrate
             p.floor_guard.rebase(obs, floor.floor_id, floor.elevation_m, "first supported storey")
 
     def _project(self):
@@ -178,6 +185,7 @@ class VisualFloorCoordinator:
         else:
             p.frontiers = FrontierSearch(p, first_frame=obs.step + 1, prior_calls=old.calls, first_id=s.next_node_id)
         p.frontiers.frame_filter = self.history.admissible
+        p.frontiers.review = self.arbitrate
         p._change_floor(obs)
         p.warmup_actions, p._warmup_pending = 0, True
         self.progress = FloorProgress(s, self.history.floors[s.active_floor], self.settings.estimator)
@@ -268,7 +276,10 @@ class VisualFloorCoordinator:
     def _stable(self, obs, record, evidence):
         p, b, s = self.policy, self.policy.building, self.state
         confirmed = s.active_floor is not None
-        self._tag(record, "stable" if confirmed else "provisional")
+        kind = "stable" if confirmed else "provisional"
+        if self.approach is not None:
+            kind = "inspection" if self.approach.inspecting else "approach"
+        self._tag(record, kind)
         if confirmed:
             self.registry.observe(obs, p.mapping.atlas.elevation_m, evidence, b.terrain)
             self._project()
@@ -299,6 +310,11 @@ class VisualFloorCoordinator:
         p._observe_search(obs, world)
         if confirmed:
             self.reviews.observe(obs, world)
+        if self.reviews.target():
+            if self.approach is not None:
+                self.approach.finish(obs, "local_target")
+            if self.survey is not None:
+                self.survey = p.camera_control.inspection = None
         if p.closing.active:
             s.pending_vote = self.motion.token = None
             s.phase, p._action_owner = "TARGET_CLOSING", "target_closing"
@@ -310,7 +326,94 @@ class VisualFloorCoordinator:
             p._action_owner = "search"
         s.phase = ("PROVISIONAL" if not confirmed else
                    "INITIALIZE" if p.warmup_actions < p.warmup_turns else "SEARCH")
+        if self.approach is not None:
+            return self.approach.plan(obs, world)
+        if self.survey is not None:
+            command = self._survey(obs, world)
+            if command is not None:
+                return command
         return p._decision_with_fallback(obs, world, False)
+
+    def arbitrate(self, obs, world, trigger):
+        """The frontier, empty inventory and fallback all see the same single decision."""
+        if (not self.active or self.dispatched_step == obs.step or self.state.active_floor is None
+                or self.budget.remaining() <= 1 or self.state.transaction):
+            return None
+        decision = self.reviews.evaluate(obs, world, trigger)
+        if not decision:
+            return None
+        if decision.action in ("INSPECT", "SWITCH"):
+            self.dispatched_step = obs.step
+            self.release(obs, "portal_selected")
+            self.state.selected_portal = decision.portal_id
+            self.approach = PortalApproach(self, obs, decision)
+            return self.approach.plan(obs, world)
+        if (trigger in ("empty", "fallback_hold") and self.reviews.gate.survey_due
+                and self.progress.floor.search_actions >= self.settings.scheduler.min_dwell
+                and not decision.vote_count):
+            return self._survey(obs, world)
+        return None
+
+    def _survey(self, obs, world):
+        p, reviews = self.policy, self.reviews
+        if self.survey is None:
+            key = (self.state.visit_epoch, round(obs.pose.x * 2), round(obs.pose.y * 2),
+                   tuple(sorted(reviews.last_keys)))
+            if key in self.surveyed:
+                return None
+            self.surveyed.add(key)
+            self.dispatched_step = obs.step
+            options = [b for b in self.snapshot.bids if b.source == "squeeze" and b.admissible]
+            chosen = min(options, key=lambda b: (b.d_m, b.key), default=None)
+            self.survey = dict(start=obs.step, answered=0, seen=self.progress.floor.ever_inspected, goal=chosen)
+            if not chosen:
+                p.camera_control.begin_inspection(obs, self.state.active_floor, reason="footing")
+        survey = self.survey
+        elapsed = obs.step - survey["start"]
+        survey["answered"] += int(self.last_frame.detector_answered and self.reviews.services())
+        goal = survey["goal"]
+        changed = self.reviews.trigger in ("inventory_change", "area_change", "portal_confirmed")
+        if changed and elapsed:
+            self.survey = p.camera_control.inspection = None
+            reviews.gate.reset()
+            return None
+        budget = self.settings.scheduler.survey_actions
+        if elapsed < budget:
+            p._action_owner = "survey"
+            if goal and math.dist(goal.xy, obs.pose.position()[:2]) > p.converter_params.goal_tolerance_m:
+                command = p._navigate(obs, world, goal.xy, "frontier", planner=p.squeeze_planner, retire=False,
+                                      exact_goal=True)
+                if command is not None:
+                    return command
+                survey["goal"] = None
+            command = p.camera_control.inspection_command(obs)
+            if command is not None:
+                return command
+            if elapsed < min(budget, p.rotation_turns()):
+                return NavigationCommand.hold(final_yaw=obs.pose.yaw + p.episode.action_spec.turn_angle_rad,
+                                              info=dict(kind="floor_survey"))
+        self.survey = p.camera_control.inspection = None
+        p._action_owner = "search"
+        reviews.revision += 1
+        reviews.survey_step = obs.step
+        reviews.survey_answered = survey["answered"] >= 2
+        reviews.no_residual_view = not any(b.admissible for b in self.snapshot.bids)
+        reviews.trigger = "survey_completed"
+        p.building.events.append(dict(action=obs.step, event="survey_completed", actions=elapsed,
+                                      answered=survey["answered"], inspected_m2=world.resolution ** 2 *
+                                      len(self.progress.floor.ever_inspected - survey["seen"])))
+        return None
+
+    def exhausted(self, obs, world, command):
+        choice = self.arbitrate(obs, world, "fallback_hold")
+        if choice:
+            return choice
+        gate = self.reviews.gate
+        if (gate and gate.exhausted and self.reviews.last_step == obs.step
+                and self.progress.floor.search_actions >= self.settings.scheduler.min_dwell
+                and not self.state.pending_vote and self.reviews.decision.action == "STAY"):
+            return NavigationCommand.stop_here(dict(command.info, kind="exploration_exhausted", target_confirmed=False))
+        return command
 
     def plan(self, obs):
         p, b, s = self.policy, self.policy.building, self.state
@@ -337,6 +440,8 @@ class VisualFloorCoordinator:
             guard, atlas = p.floor_guard, p.mapping.atlas
             if (atlas.in_transition or abs(obs.pose.z - atlas.elevation_m) > b.params.departure_m
                     or abs(obs.pose.z - guard.spawn_z) > guard.bound_m):
+                if self.approach is not None:
+                    self.approach.finish(obs, "unauthorized_departure")
                 self.motion.accidental(obs)
                 return self._frozen(obs, record)
         return self._stable(obs, record, evidence)
@@ -356,6 +461,8 @@ class VisualFloorCoordinator:
                 self.turns[tx.commit_step] += 1
             return
         if self.progress is not None and owner != "handoff":
+            if self.approach is not None:
+                self.approach.charge()
             if owner == "search":
                 self.reviews.adopted(obs)
             self.progress.charge(obs.step, owner, action)
@@ -371,6 +478,8 @@ class VisualFloorCoordinator:
             self.motion.blocked(obs)
             self.blocks[self.state.transaction.commit_step] += 1
             return True
+        if self.approach is not None:
+            self.approach.blocks += 1
         if self.progress and self.state.owner in ("search", "glance", "survey"):
             self.progress.refused()
         return False
