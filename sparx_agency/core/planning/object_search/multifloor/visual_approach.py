@@ -71,6 +71,9 @@ class PortalApproach:
 
     def _cancel(self, obs, reason, *, defer=True):
         self.finish(obs, reason, defer=defer)
+        if self.scanned >= self.scan_limit:
+            self.owner.dispatched_step = obs.step
+            return self.policy._decision_with_fallback(obs, self.policy.last_world, False)
         self.policy._action_owner = "inspection" if self.inspecting else "approach"
         return NavigationCommand.hold(info=dict(kind="portal_cancelled", reason=reason))
 

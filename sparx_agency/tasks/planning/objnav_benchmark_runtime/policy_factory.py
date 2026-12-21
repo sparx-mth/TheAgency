@@ -110,7 +110,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         raise ValueError("%s is set, but only rpt and rpt_room_llm keep a frame log; this run asked for --agent %s; "
                          "unset it for this run" % (FRAME_LOG_DIR_ENV, args.agent))
     if args.agent == "stop":
-        if args.policy_config and "visual_multifloor" in json.loads(args.policy_config.read_text()):
+        if getattr(args, "policy_config", None) and "visual_multifloor" in json.loads(args.policy_config.read_text()):
             raise ValueError("visual_multifloor is only supported by --agent rpt")
         return StopDiagnostic(), {"method": "diagnostic-stop", "publishable": False}
     baseline = args.agent == "falcon-yolo"

@@ -141,6 +141,7 @@ class StairPerception:
                  if d.cls in STAIR_LABELS and d.conf >= max(STAIR_SCORE, self.settings.box_fraction)]
         self.boxes, self.masks = [], {}
         self.red = self._call("rednet", lambda: self.rednet.stairs(obs.step, obs.rgb, self.normalized))
+        self.receipt = getattr(self.rednet, "last_receipt", None) if self.red is not None else None
         self.upper_pixels = int(self.red[:len(self.red)//2].sum()) if self.red is not None else 0
         self.seed = np.zeros_like(self.measured)
         if not boxes:
@@ -242,7 +243,7 @@ class StairPerception:
                           intersection_pixels=int(common.sum()), measured_pixels=measured,
                           measured_cells=frozenset(component & self.layers[floor, sign, source].keys()),
                           overlap=measured / denominator if denominator else None)
-        receipt = getattr(self.rednet, "last_receipt", None)
+        receipt = self.receipt
         return StairEvidence(obs.step, floor, epoch, sign, (pose.x, pose.y, pose.z), pose.yaw, pose.camera_pitch,
                              source, component, tuple(map(float, self.grid.positions(component).mean(axis=0))),
                              red_pixels=self.red_count, frame_status="answered" if self.answered else "unavailable",

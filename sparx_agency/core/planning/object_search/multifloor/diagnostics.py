@@ -77,7 +77,7 @@ class MultiFloorDiagnostics:
         if sense is not None and sense.step == step:
             services = dict(sense.status, red_pixels=sense.red_count, upper_pixels=sense.upper_pixels,
                             measured_pixels=int(sense.measured.sum()), seed_pixels=int(sense.seed.sum()),
-                            boxes=sense.boxes, receipt=getattr(sense.rednet, "last_receipt", None),
+                            boxes=sense.boxes, receipt=sense.receipt,
                             backoffs=dict(sense.until))
             times.update(sense.latencies)
             components = [dict(scalar(e), cells=len(e.component_cells), measured_cells=len(e.measured_cells))

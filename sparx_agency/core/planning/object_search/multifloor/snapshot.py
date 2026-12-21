@@ -96,6 +96,8 @@ def capture(p, obs, world, epoch, *, squeeze=False):
     if inv is None or obs.step != search.inventory_step or p.mapping.integrated_step != obs.step:
         reason = "stale_inventory"
     elif (raw.params != world.params or raw.grid.shape != world.grid.shape or distance.shape != world.grid.shape
+          or search.inventory_floor != floor or search.inventory_shape != world.grid.shape
+          or len(inv.goals) != len(inv.clusters)
           or any(n.floor_id != floor for n in search.nodes.values()) or p.mapping.atlas.in_transition):
         reason = "wrong_grid"
     elif observed is None or resolved is None:

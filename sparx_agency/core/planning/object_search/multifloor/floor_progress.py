@@ -44,6 +44,7 @@ class FloorProgress:
         self._seen_bins, self.events = set(), []
         self._last_yaw = None
         self._counters = Counter()
+        self._credited = None
         self.next_group = max((g.group_id for g in floor.groups), default=-1) + 1
 
     def charge(self, step, owner, action):
@@ -70,8 +71,6 @@ class FloorProgress:
 
     def observe(self, snap: PlanningSnapshot, answered, seen=None):
         f = self.floor
-        if snap.step == self.last_step:
-            return self.gain
         if (snap.step < self.last_step or snap.epoch != f.visit_epoch or snap.floor_id != f.floor_id
                 or snap.inventory_step != snap.step or not snap.valid or snap.observed is None):
             self._fresh_block = False
@@ -79,6 +78,9 @@ class FloorProgress:
             self.gain = 0.
             self.last_answered = False
             return None
+        if snap.step == self.last_step:
+            return self.gain
+        self._credited = None
         raw, world = snap.raw_world, snap.guarded_world
         area = raw.resolution ** 2
         free = (raw.grid == raw.values.free) & (world.grid == world.values.free) & np.isfinite(snap.distance_m)
@@ -103,6 +105,7 @@ class FloorProgress:
             self._counters["revisits"] += key in self._seen_bins
             self._seen_bins.add(key)
             self._counters["unchanged"] += not new
+            self._counters["answered"] += int(answered)
             if self._last_yaw is not None:
                 self._counters["reversals"] += math.cos(snap.yaw - self._last_yaw) < 0
             self._last_yaw = snap.yaw
@@ -113,6 +116,7 @@ class FloorProgress:
                 a = math.atan2(v - snap.origin_xy[1], u - snap.origin_xy[0])
                 self._counters["sector_%d" % int(a % math.tau * 8 / math.tau)] += area
             self.events.append(self._counters)
+            self._credited = self._counters
             self._counters = Counter()
         elif self.pending is not None:
             self._fresh_block = False
@@ -128,7 +132,12 @@ class FloorProgress:
         self.next_group = max(self.next_group, max((g.group_id + 1 for g in f.groups), default=0))
         if estimate.new_groups:
             self.last_group_action = f.search_actions
-            self._counters["new_groups"] += len(estimate.new_groups)
+            if self._credited is not None:
+                self._credited["new_groups"] += len(estimate.new_groups)
+
+    def retirements(self, tracks):
+        if self._credited is not None:
+            self._credited.update(t.reason for t in tracks)
 
     def start_attempt(self, group, remaining_m):
         if self.attempt is not None:
@@ -146,7 +155,8 @@ class FloorProgress:
         if a and remaining_m <= a.best - self.settings.progress_m + 1e-9:
             a.best = remaining_m
             a.progress_at = self.last_progress_action = self.floor.search_actions
-            self._counters["progress"] += 1
+            if self._credited is not None:
+                self._credited["progress"] += 1
 
     @property
     def stalled_attempt(self):
@@ -175,13 +185,15 @@ class FloorProgress:
         f.attempts.append(dict(group_id=g.group_id, step=self.last_step, start=a.start_step, reason=reason,
                                failed=failed, inspected_m2=gained, resolved=resolved, successor_m2=len(new) * area,
                                predicted_m2=g.unique_m2, predicted_eq_m2=g.gain_eq_m2, viewed=viewed))
-        self._counters[reason] += 1
+        if self._credited is not None:
+            self._credited["attempts_" + reason] += 1
         f.groups = tuple(replace(o, failures=o.failures + 1 if failed else 0, attempts=o.attempts + 1,
                                  last_gain_step=o.last_gain_step if failed else self.last_step)
                          if o.group_id == g.group_id or o.birth_faces & g.birth_faces else o for o in f.groups)
 
     def snapshot(self):
         cfg, gains = self.settings, self.floor.gain_history
+
         def rate(n):
             sample = gains[-n:]
             return sum(sample) / len(sample) if sample else None

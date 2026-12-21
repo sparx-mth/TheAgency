@@ -49,7 +49,8 @@ class FloorReviews:
 
     def target(self):
         p = self.policy
-        return p.closing.active or any(p.target.accepts(d.cls) for d in p.perception.detections)
+        return p.closing.active or (self.owner.cross_level_cue != self.owner.state.t
+                                    and any(p.target.accepts(d.cls) for d in p.perception.detections))
 
     def observe(self, obs, world):
         owner, p, progress = self.owner, self.policy, self.owner.progress
@@ -60,9 +61,12 @@ class FloorReviews:
             self.priors.remember(owner.last_frame, obs.rgb, owner.perception.normalized)
         snap = owner.snapshot = capture(p, obs, world, state.visit_epoch)
         progress.observe(snap, owner.last_frame.detector_answered, p.sight.last_seen)
+        if snap.valid:
+            progress.retirements(p.frontiers.registry.retirements)
         state.next_node_id = max(state.next_node_id, p.frontiers.registry.next_id)
         state.scores.update(p.frontiers.scores)
-        registry.locate(snap, lambda portal: owner.history.permits_new(portal) or owner.history.permits_return(portal))
+        registry.locate(snap, lambda portal: owner.history.permits_new(portal) or owner.history.permits_return(portal),
+                        p.building.terrain if owner.active else owner.shadow_terrain)
         portals = registry.on_floor(snap.floor_id)
         progress.floor.portal_ids.update(portal.id for portal in portals)
         self.decision = self.trigger = None
@@ -250,7 +254,7 @@ class FloorReviews:
             unspent=unspent, omit_unused=self.no_residual_view)
         live = trigger == "committed" and snap.committed_id is not None
         progress_recent = floor.search_actions - progress.last_progress_action <= 10
-        stall = progress.stalled_attempt or estimate.stalled and not progress_recent
+        stall = (self.trigger == "attempt_stall" or progress.stalled_attempt or estimate.stalled) and not progress_recent
         first_leg = evaluation.legs[0].actions if evaluation.legs else 0
         expiring = any(o.k == 0 and o.feasible and o.t_latest - obs.step <= first_leg for o in evaluation.options)
         useful = live and any(("visual", snap.committed_id) in g.member_keys and g.high_gain > 0

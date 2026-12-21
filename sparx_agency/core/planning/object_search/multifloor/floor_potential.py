@@ -130,7 +130,8 @@ class FloorExplorationEstimator:
             fresh = (bool(faces - frozenset().union(*(g.birth_faces for g in parents)))
                      and len(u - previous) * snap.raw_world.resolution ** 2 >= cfg.new_area_m2)
             failures = 0 if fresh else max((g.failures for g in parents), default=0)
-            attempts = max((g.attempts for g in parents), default=0)
+            attempts = 0 if fresh and not any(g.birth_faces & faces for g in parents) else max(
+                (g.attempts for g in parents), default=0)
             probes = [m[4] for m in members if m[4] is not None]
             scored = [b for b in bids if b.raw_p is not None and b.quality is not None and b.through is not None]
             best = min(scored, key=lambda b: (-b.q, -(b.score_step or 0), b.node_id)) if scored else None

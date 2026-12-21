@@ -41,7 +41,8 @@ class EstimatorSettings(_Parameters):
     def __post_init__(self):
         super().__post_init__()
         if (self.short_window > self.long_window or not 0 < self.range_m <= 4 or self.continuation_fraction > .5
-                or not 0 < self.group_angle_deg <= 180 or not self.sample_area_m2 or not self.overlap_fraction):
+                or not 0 < self.group_angle_deg <= 180 or not self.sample_area_m2 or not self.overlap_fraction
+                or self.fresh_blocks > 16 or self.conversion_samples > 32 or self.block_actions != 20):
             raise ValueError("invalid estimator windows, range, grouping or area bounds")
 
 
@@ -62,6 +63,11 @@ class CostSettings(_Parameters):
     down_buffer_actions: int = 3
     approach_limit: int = 60
     approach_slack: int = 12
+
+    def __post_init__(self):
+        super().__post_init__()
+        if self.approach_limit > 60 or self.approach_slack > 12 or self.flight_factor < 1 or self.closing_actions < 20:
+            raise ValueError("invalid approach cap, flight multiplier or closing reserve")
 
 
 @dataclass(frozen=True)
@@ -87,6 +93,7 @@ class SchedulerSettings(_Parameters):
         super().__post_init__()
         if (not 60 <= self.min_search <= self.desired_search or self.return_search < max(self.min_search, 80)
                 or not 20 <= self.min_dwell <= self.speculative_dwell or self.urgent_actions > self.review_actions
+                or self.speculative_dwell < 40 or self.reliability_fraction < .65 or self.return_area_m2 < 10
                 or not 8 <= self.vote_min_actions <= self.vote_max_actions <= 24 or self.survey_actions > 16):
             raise ValueError("invalid scheduler thresholds or limits")
 
@@ -113,9 +120,12 @@ class InspectionSettings(_Parameters):
 
     def __post_init__(self):
         super().__post_init__()
-        if (not .6 <= self.box_fraction <= self.class_fraction or self.recent_actions > self.history_actions
-                or self.grid_m != .05 or self.near_m < .5 or not self.independent_m or not self.independent_deg
-                or self.scan_actions > 12 or self.per_portal > 2 or self.per_visit > 3):
+        if (not .6 <= self.box_fraction <= self.class_fraction or self.class_fraction != .80
+                or self.recent_actions > min(6, self.history_actions) or self.history_actions > 100
+                or self.grid_m != .05 or self.near_m < .5 or self.independent_m < .25 or self.independent_deg < 30
+                or self.entry_radius_m > .65 or self.min_component_cells < 10 or self.pixel_threshold < 20
+                or self.scan_actions > 12 or self.per_portal > 2 or self.per_visit > 3
+                or self.detour_actions > 16 or self.cooldown_actions < 24):
             raise ValueError("invalid inspection geometry, confidence or limits")
 
 
@@ -134,7 +144,7 @@ class RecoverySettings(_Parameters):
 
     def __post_init__(self):
         super().__post_init__()
-        if any(getattr(self, f.name) > f.default for f in fields(self)) or not self.guide_m:
+        if any(not 0 < getattr(self, f.name) <= f.default for f in fields(self)):
             raise ValueError("visual recovery cannot exceed the v1 limits")
 
 
@@ -193,4 +203,15 @@ class VisualMultiFloorSettings:
         return self.priors in ("ascent_floor", "ascent_both")
 
     def configuration(self):
-        return dict(asdict(self), version=VERSION)
+        return dict(asdict(self), version=VERSION,
+                    units=dict(duration="emitted actions", angle="rad unless named deg", distance="m",
+                               gain="equivalent searchable m2", area="m2"),
+                    fixed=dict(stop_actions=1, sector_count=8, half_sector_deg=45., probe_rays=5, probe_range_m=2.5,
+                               minimum_fresh_blocks=2, fresh_horizon_actions=[40, 200], extrapolation_factor=.5,
+                               fresh_unknown_m2=1., independent_hits=2, entry_match_m=1.25, centroid_match_m=.75,
+                               axis_match_deg=45., profile_match_m=.5, mask_growth_m=.08, measured_drop_m=.20,
+                               inverted_range_m=2., hole_area_px=100000, rejection_flat_fraction=.8,
+                               rejection_cells=10, reliability_weights=[.35, .20, .25, .20, -.15],
+                               margin_m2=[5., 3., 2., 3., 2., 2., -2.], bend_deg=60., bend_sample_m=.50,
+                               trail_factor=1.5, trail_min_actions=12, trail_bend_actions=2, trail_fixed_actions=10,
+                               return_discount=.5, return_dwell_actions=60, tolerance=1e-9))

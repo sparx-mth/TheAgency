@@ -12,6 +12,8 @@ from sparx_agency.core.planning.object_search.navigation.scrape_guard import Doo
 from sparx_agency.core.planning.object_search.perception.stair_semantics import (
     EvidenceGrid, StairPerception, geometry_observation)
 from sparx_agency.core.planning.object_search.world_model.stair_terrain import StairTerrain
+from sparx_agency.core.planning.object_search.world_model.standing_floor import standing_floor
+from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
@@ -59,6 +61,7 @@ class VisualFloorCoordinator:
         self.approaches, self.approach = [], None
         self.survey, self.surveyed = None, set()
         self.dispatched_step = -1
+        self.cross_level_cue = None
         self.last_frame = self.last_action = self.stop_reason = self.proposed = None
         self.last_blocked = -1
         self.blocks, self.turns = Counter(), Counter()
@@ -130,7 +133,15 @@ class VisualFloorCoordinator:
         p.frontiers.review = self._shadow_review
 
     def _shadow_review(self, obs, world, trigger):
-        self.reviews.evaluate(obs, world, trigger)
+        try:
+            self.reviews.evaluate(obs, world, trigger)
+        except ObjNavInternalError:
+            raise
+        except (ArithmeticError, ValueError, RuntimeError) as exc:
+            # A counterfactual failure must never select the real policy's geometric fallback.
+            self.diagnostics.errors[type(exc).__name__] += 1
+            self.diagnostics.events.append(dict(step=obs.step, event="invalid_snapshot", error=type(exc).__name__))
+            self.reviews.gate.reset()
         return None
 
     def release(self, obs, reason):
@@ -257,9 +268,11 @@ class VisualFloorCoordinator:
             return True
         point = c.track.cloud.terminal_xyz
         z = point[2] - p.mapping.atlas.elevation_m
-        if not -.12 <= z <= p.settings.multifloor.min_floor_separation_m + obs.camera.height_m:
+        if (not -.12 <= z <= p.settings.multifloor.min_floor_separation_m + obs.camera.height_m
+                or c.track.seen < self.progress.floor.entry_step):
             return False
         start = world.world_to_grid(obs.pose.x, obs.pose.y)
+        support = None
         for xy in (point[:2], c.goal_xy):
             cell = world.world_to_grid(*xy)
             if not world.in_bounds(*cell) or mask is not None and not line_of_sight_clear(mask, *start, *cell):
@@ -268,8 +281,17 @@ class VisualFloorCoordinator:
             x, y = terrain.world.world_to_grid(*xy)
             if terrain.world.in_bounds(x, y):
                 level = terrain.measured_heights[y, x]
-                if math.isfinite(level) and abs(level - p.mapping.atlas.elevation_m) > p.settings.floor_plane_bound_m:
+                separated = math.isfinite(level) and abs(level - p.mapping.atlas.elevation_m) > p.settings.floor_plane_bound_m
+                if separated and abs(level - p.mapping.atlas.elevation_m) >= p.settings.multifloor.min_floor_separation_m:
                     return False
+                if separated or c.terminal or z >= p.settings.multifloor.min_floor_separation_m:
+                    support = support or standing_floor(world, obs.pose.position()[:2], p.settings.body_radius_m)
+                    stand = support.nearest(xy, c.near_m)
+                    if stand is None:
+                        return False
+                    end = world.world_to_grid(*stand)
+                    if mask is not None and not line_of_sight_clear(mask, *end, *cell):
+                        return False
         return True
 
     def _stable(self, obs, record, evidence):
@@ -302,6 +324,10 @@ class VisualFloorCoordinator:
         if confirmed:
             self.progress.floor.elevation_m = p.mapping.atlas.elevation_m
         if not self._safe_target(obs, world):
+            point = p.closing.track.cloud.terminal_xyz
+            self.cross_level_cue = obs.step
+            self.diagnostics.events.append(dict(step=obs.step, event="target_across_flight",
+                                                heading=math.atan2(point[1] - obs.pose.y, point[0] - obs.pose.x)))
             p.closing.track.suspend()
             p.closing._release("protected_flight")
         p.sight.observe(obs, world)
@@ -435,7 +461,19 @@ class VisualFloorCoordinator:
         b.semantic_stair_hint = b.stair_hint_pending = False
         p.perception.observe(obs)
         evidence = self._perceive(obs, s.transaction)
-        b.prepare_observation(geometry_observation(obs))
+        try:
+            b.prepare_observation(geometry_observation(obs))
+        except ObjNavInternalError:
+            raise
+        except (ArithmeticError, ValueError, RuntimeError) as exc:
+            if s.transaction is None:
+                raise
+            # No new support graph: there is no safe physical instruction, even for retreat.
+            self._tag(record, "retreat" if s.transaction.retreat_step is not None else "flight")
+            p.closing.record_skipped(obs, "support_failure")
+            p.mapping.update(obs, integrate=False, arrival_allowed=False)
+            b.events.append(dict(action=obs.step, event="support_failure", error=type(exc).__name__))
+            return self.motion.halt("support_failure")
         if s.transaction is not None:
             return self._frozen(obs, record)
         if s.active_floor is None:

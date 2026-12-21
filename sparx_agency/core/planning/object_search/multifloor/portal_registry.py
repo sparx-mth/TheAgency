@@ -205,7 +205,8 @@ class PortalRegistry:
         if e.source == "semantic" or not p.evidence_keys and e.source != "terrain":
             p.centroid_xy, p.support_cells = e.centre_xy, p.support_cells | e.component_cells
         if (e.source == "semantic" and e.frame_status == "answered" and e.measured_pixels and e.measured_cells
-                and e.confidence is not None and e.confidence >= self.cfg.box_fraction and e.overlap is not None
+                and e.confidence is not None and self.cfg.box_fraction <= e.confidence <= 1.
+                and e.overlap is not None and 0 < e.overlap <= 1.
                 and e.red_pixels is not None and e.red_pixels > self.cfg.pixel_threshold
                 and (e.pitch > 0) == (e.direction < 0)):
             p.last_semantic_step = e.step
@@ -256,11 +257,23 @@ class PortalRegistry:
                                            pose.yaw, pose.camera_pitch, "terrain", frozenset(), centre,
                                            path_xyz=path), plane)
 
-    def locate(self, snap, allowed):
+    def locate(self, snap, allowed, terrain=None):
         portals = self.on_floor(snap.floor_id)
         if snap.valid and portals:
             possible = (np.isfinite(snap.distance_m) & np.isfinite(snap.cost)
                         & standable_cells(snap.guarded_world, .18) & standable_cells(snap.raw_world, .18))
+            if terrain is not None and terrain.world is not None:
+                world = snap.guarded_world
+                plane = self.state.active_floor
+                reference = terrain._floor_height
+                if reference is not None and plane == snap.floor_id:
+                    rows, cols = np.nonzero(terrain.measured & (abs(terrain.measured_heights - reference)
+                                                               > terrain.params.stable_height_m))
+                    x, y = terrain.world.grid_to_world(cols, rows)
+                    gx = np.floor((x - world.origin_x) / world.resolution).astype(int)
+                    gy = np.floor((y - world.origin_y) / world.resolution).astype(int)
+                    inside = (gx >= 0) & (gx < world.width) & (gy >= 0) & (gy < world.height)
+                    possible[gy[inside], gx[inside]] = False
         for p in portals:
             self._expire(p, snap.step)
             if not snap.valid:

@@ -371,8 +371,11 @@ class FrontierSearch:
 
     def _review(self, obs, world, trigger):
         if self.review is not None and self.review_step != obs.step:
-            self.review_step = obs.step
-            return self.review(obs, world, trigger)
+            command = self.review(obs, world, trigger)
+            # A periodic check that was not due must not consume the boundary if this head now fails.
+            if command is not None or trigger != "committed":
+                self.review_step = obs.step
+            return command
         return None
 
     def _drive(self, obs, world, node):

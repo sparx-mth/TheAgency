@@ -372,6 +372,17 @@ class RPTSettings:
                     or self.frontier_lifecycle.mode == "legacy" or not self.multifloor.enabled
                     or self.multifloor.stair_source != "observed"):
                 raise ValueError("visual_multifloor requires anchored frontiers, observed atlas, segmentation and ASCENT")
+            physical = self.multifloor
+            if (self.body_radius_m != .18 or self.body_height_m != .88 or self.map_resolution_m != .10
+                    or self.min_clearance_m < .25 or self.preferred_clearance_m < .30
+                    or self.floor_plane_bound_m > .5 or self.step_down_m > .30 or self.max_rooms > 12
+                    or physical.departure_m > .45 or physical.floor_match_m > .30 or physical.stable_height_m > .12
+                    or physical.min_floor_separation_m < 1.5 or physical.stable_samples < 3
+                    or physical.stable_distance_m < .35 or physical.min_floor_area_m2 < 3 or physical.confirm_area_m2 < 5
+                    or physical.stair_min_rise_m < .40 or physical.stair_min_risers < 3 or physical.max_step_m > .24
+                    or physical.stair_riser_min_m < .10 or physical.stair_min_tread_m < .20
+                    or physical.stair_max_tread_m > .55 or physical.exit_distance_m < .75):
+                raise ValueError("visual_multifloor/v1 requires the MP3D body, grid and measured support limits")
         elif self.allow_stair_traversal:
             raise ValueError("--agent rpt avoids stairs; allow_stair_traversal requires a different agent")
 
