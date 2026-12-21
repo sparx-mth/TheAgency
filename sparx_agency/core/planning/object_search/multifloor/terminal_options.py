@@ -139,7 +139,7 @@ class TerminalOptions:
         return tuple(legs), metric, bids
 
     def evaluate(self, snap, estimate, portals, budget, *, returning=(), residual=None, floor_factor=None,
-                 unspent=None, omit_unused=False):
+                 unspent=None, omit_unused=False, eligible_ids=None):
         if not snap.valid or not estimate.valid or snap.inventory_step != snap.step:
             return Evaluation((), (), 0., 0., 0., False, "invalid_snapshot")
         entries, leaves, cells = {}, {}, {}
@@ -176,9 +176,9 @@ class TerminalOptions:
                                         from_id=start[1] if k else None, entry_cell=cells.get(key), minimum=minimum,
                                         **((unspent or {}).get(portal.id, {}) if not k else {}))
                 value = None
-                if quote.feasible:
+                if quote.feasible and (eligible_ids is None or portal.id in eligible_ids):
                     if back:
-                        if residual is not None:
+                        if not k and residual is not None:
                             value = residual(portal, quote.H)
                     else:
                         value = fresh_gain(estimate.fresh_low, estimate.sample_count, quote.H)

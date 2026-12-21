@@ -54,13 +54,15 @@ class VisualTransaction:
         history = self.owner.history
         permitted = history.permits_return(portal) if returning else history.permits_new(portal)
         if (not self.owner.active or not b.storey_confirmed or b.transition or p.mapping.atlas.in_transition
-                or p.closing.active or not self.owner.perception.answered or s.selected_portal != portal.id
+                or self.owner.reviews.target() or not self.owner.reviews.services() or s.selected_portal != portal.id
                 or s.transaction is not None or not permitted or not portal.entry or s.t != obs.step
                 or (decision.action, decision.k, decision.portal_id, decision.floor_id, decision.epoch)
                 != ("SWITCH", 0, portal.id, s.active_floor, s.visit_epoch)
                 or quote.portal_id != portal.id or quote.direction != portal.direction
                 or quote.k or quote.align or quote.validation or quote.approach_actions
-                or quote.entry_xy != portal.entry[:2] or not quote.feasible
+                or quote.entry_xy != portal.entry[:2] or not quote.feasible or decision.step > obs.step
+                or p.mapping.integrated_step != obs.step or self.owner.snapshot is None or not self.owner.snapshot.valid
+                or self.owner.snapshot.map_revision != p.mapping.map_revision
                 or math.dist(obs.pose.position()[:2], portal.entry[:2]) > p.converter_params.goal_tolerance_m + 1e-9
                 or abs(obs.pose.z - p.mapping.atlas.elevation_m) > b.params.stable_height_m
                 or not self.budget.can_start(quote, self.reserve(obs), returning)):
@@ -79,7 +81,8 @@ class VisualTransaction:
         if token is None or issued is not token:
             raise ObjNavInternalError("missing or consumed stair authorization")
         portal = self.owner.registry.portals[token.portal_id]
-        if (p.closing.active or b.transition or p.mapping.atlas.in_transition or not self.owner.active
+        if (self.owner.reviews.target() or b.transition or p.mapping.atlas.in_transition or not self.owner.active
+                or not self.owner.registry.eligible(portal, obs.step) or s.t != token.step
                 or (s.active_floor, s.visit_epoch, s.selected_portal, obs.step, portal.direction,
                     p.mapping.map_revision, portal.entry) != (token.floor_id, token.epoch, token.portal_id,
                     token.step, token.direction, token.revision, token.entry)):

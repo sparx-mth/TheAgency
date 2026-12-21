@@ -111,6 +111,18 @@ def test_wrong_sign_and_unrecoverable_planning_fault_halt(monkeypatch):
     assert p._decision_command.info["kind"] == "SAFE_HALT" and not p._decision_command.info["target_confirmed"]
 
 
+def test_support_raster_error_freezes_source_and_halts(monkeypatch):
+    p, ep, agent = enter(monkeypatch, 1)
+    before = p.mapping.map_revision
+    def lost(*args):
+        raise ValueError("unusable support")
+    monkeypatch.setattr(p.building.terrain, "update", lost)
+    monkeypatch.setattr(p, "_explore", lambda *args: pytest.fail("planar navigation on a missing raster"))
+    assert agent.act(sample(ep, 7, .25, .18)).action == A.STOP
+    assert p.visual_floors.stop_reason == "SAFE_HALT" and p.mapping.map_revision == before
+    assert p.visual_floors.state.transaction.reason == "support_failure"
+
+
 def test_unplanned_departure_freezes_without_claiming_or_rebasing(monkeypatch):
     p, ep, agent = visual_agent()
     surface_stream(monkeypatch, p, 1)

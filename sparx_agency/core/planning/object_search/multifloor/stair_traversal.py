@@ -45,7 +45,9 @@ class StairTraversal:
         self.trace = source_trace(coordinator, current)
         self.visual = getattr(coordinator, "visual_control", False)
         self.failed_sweeps = 0
+        self.stable_height = self.params.stable_height_m
         if self.visual:
+            self.stable_height = min(self.stable_height, self.policy.settings.visual_multifloor.recovery.plateau_m)
             self.terrain.strict_support = True
             if not self.terrain.traversing:
                 self.terrain.traversing = True
@@ -85,7 +87,7 @@ class StairTraversal:
         self.previous = xyz
         self.best_rise_m = max(self.best_rise_m, self.direction * (xyz[2] - self.source_height))
         flat = (len(self.samples) == self.params.stable_samples
-                and max(p[2] for p in self.samples) - min(p[2] for p in self.samples) <= self.params.stable_height_m
+                and max(p[2] for p in self.samples) - min(p[2] for p in self.samples) <= self.stable_height
                 and math.dist(self.samples[0][:2], self.samples[-1][:2]) >= self.params.stable_distance_m)
         area = self.terrain.plateau_area(obs.pose)
         supported = flat and area >= self.params.min_floor_area_m2
@@ -97,7 +99,7 @@ class StairTraversal:
         if self.phase == "SAFE_HALT":
             return
         if self.retreat_path is not None:
-            source = abs(xyz[2] - self.source_height) <= self.params.stable_height_m
+            source = abs(xyz[2] - self.source_height) <= self.stable_height
             near_entry = math.dist(xyz[:2], self.source_xyz[:2]) <= 0.45
             # Returning merely inside departure_m (or floor_match_m) is unsafe.
             self.arrival_allowed = supported and source and near_entry and exited

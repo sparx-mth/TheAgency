@@ -15,6 +15,7 @@ from sparx_agency.core.planning.object_search.multifloor.stay_switch_gate import
 from sparx_agency.core.planning.object_search.multifloor.terminal_options import Evaluation, Leg
 from sparx_agency.core.planning.object_search.multifloor.transition_cost import TransitionCostEstimator
 from sparx_agency.core.planning.object_search.tests.fixtures import body_actions
+from sparx_agency.core.planning.object_search.tests.test_portal_registry import evidence
 from sparx_agency.core.planning.object_search.tests.test_terminal_options import snapshot
 
 
@@ -38,7 +39,8 @@ def rig(strategy="terminal"):
     history.bind(0, 0., 0)
     registry = PortalRegistry(s, None, settings)
     registry.portals[0] = Portal(0, 0, 1, 0., (2., 0.), entry=(2., 0., 0.), axis_yaw=0.,
-                                 independent_hits=2, last_geometry_step=100, reliability=.85)
+                                 independent_hits=2, last_geometry_step=100, reliability=.85, risers=4, rise_m=.72,
+                                 evidence_keys=[replace(evidence(), step=99), replace(evidence(), step=100, yaw=.6)])
     return StaySwitchGate(ActionBudget(s, settings=settings), history, registry,
                           TransitionCostEstimator(body_actions(True), settings=settings))
 
@@ -125,9 +127,10 @@ def test_return_needs_exhaustion_residual_and_two_independent_votes():
     history.previous, s.closed, s.last_new_direction = 1, {1}, 1
     history.edges = [(1, 0, 1, 42)]
     registry = PortalRegistry(s, None, settings)
-    portal = registry.portals[0] = Portal(0, 0, -1, 0., (1., 0.), entry=(1., 0., 0.), edge_id=42, destination=1,
-                                          independent_hits=2, last_geometry_step=100, axis_yaw=0., reliability=.95)
-    portal.evidence_keys = [type("DownHit", (), {"pitch": .52})()]
+    registry.portals[0] = Portal(0, 0, -1, 0., (1., 0.), entry=(1., 0., 0.), edge_id=42, destination=1,
+                                 independent_hits=2, last_geometry_step=100, axis_yaw=0., reliability=.95,
+                                 rise_m=.72, risers=4, evidence_keys=[replace(evidence(-1), step=99),
+                                                                    replace(evidence(-1), step=100, yaw=.6)])
     gate = StaySwitchGate(ActionBudget(s, settings=settings), history, registry, TransitionCostEstimator(body_actions(True)))
     def check(step, actions, value):
         s.charged_through, s.t = step - 1, step

@@ -10,6 +10,7 @@ from scipy.ndimage import label
 from sparx_agency.core.planning.object_search.world_model.sightlines import cone_observed
 from .action_budget import ceil
 from .floor_priors import AscentPriors, NoPriors
+from .records import FloorStatus
 from .snapshot import capture, refresh_bids
 from .stay_switch_gate import ReviewContext, StaySwitchGate
 from .terminal_options import TerminalOptions
@@ -251,6 +252,7 @@ class FloorReviews:
         evaluation = self.evaluation = self.pricing.evaluate(
             snap, estimate, portals, owner.budget, returning={q.id for q in portals if owner.history.permits_return(q)},
             residual=self._return_value, floor_factor=lambda q: factors.get(q.id, 1.),
+            eligible_ids={q.id for q in portals if owner.registry.eligible(q, obs.step)},
             unspent=unspent, omit_unused=self.no_residual_view)
         live = trigger == "committed" and snap.committed_id is not None
         progress_recent = floor.search_actions - progress.last_progress_action <= 10
@@ -271,6 +273,7 @@ class FloorReviews:
         owner.estimate = replace(estimate, exhausted=self.gate.exhausted, stay_gain_eq_m2=evaluation.stay)
         progress.update_groups(owner.estimate)
         floor.last_review = decision
+        floor.status = FloorStatus.EXHAUSTED if self.gate.exhausted else FloorStatus.ACTIVE
         self.last_keys, self.last_area, self.last_unique = keys, area, unique
         self.last_groups = {g.group_id for g in estimate.opportunities if g.representative[0] != "squeeze"}
         self.last_portals = {q.id for q in portals if owner.registry.eligible(q, obs.step)}

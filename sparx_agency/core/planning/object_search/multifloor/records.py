@@ -238,6 +238,7 @@ class Portal:
     first_step: int = 0
     last_semantic_step: int = -1
     last_geometry_step: int = -1
+    contradiction_step: int = -1
     observations: int = 0
     independent_hits: int = 0
     attempts: int = 0

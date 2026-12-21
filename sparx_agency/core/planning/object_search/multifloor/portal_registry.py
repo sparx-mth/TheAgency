@@ -184,9 +184,11 @@ class PortalRegistry:
             p.state = State.CONFIRMED
 
     def confirmed(self, p, step):
-        return (p.independent_hits >= 2 and p.last_geometry_step >= 0 and p.axis_yaw is not None
-                and step - p.last_geometry_step < self.cfg.history_actions
-                and (p.direction > 0 or any(hit.pitch > 0 for hit in p.evidence_keys)))
+        hits = [e for e in p.evidence_keys if 0 <= step - e.step < self.cfg.history_actions]
+        return (len(hits) >= 2 and p.risers >= 3 and p.rise_m >= .4 and p.axis_yaw is not None
+                and p.last_geometry_step > p.contradiction_step
+                and 0 <= step - p.last_geometry_step < self.cfg.history_actions
+                and (p.direction > 0 or any(hit.pitch > 0 for hit in hits)))
 
     def _record(self, e, plane, proof=None):
         geometry = flight_geometry(e.path_xyz, e.direction, plane)
@@ -242,7 +244,14 @@ class PortalRegistry:
                     path, risers, rise = matched
                     e = replace(e, path_xyz=path, risers=risers, rise_m=rise)
                     proof = risers, rise
+                elif local_path(trial, -e.direction, plane, e.measured_cells, self.grid):
+                    e = replace(e, frame_status="contradictory_sign")
             p = self._record(e, plane, proof)
+            if e.frame_status == "contradictory_sign":
+                p.contradiction_step = obs.step
+                self._expire(p, obs.step)
+                self.events.append(dict(step=obs.step, portal_id=p.id, event="contradictory_sign",
+                                        direction=e.direction, pitch=e.pitch))
             if proof:
                 used[e.direction].append((p.measured_entry, p.axis_yaw))
                 if p.edge_id is not None and p.axis_yaw is None:
@@ -253,9 +262,17 @@ class PortalRegistry:
             if geometry:
                 centre = geometry[2][0][:2]
                 pose = obs.pose
-                self._record(StairEvidence(obs.step, floor, epoch, item["direction"], (pose.x, pose.y, pose.z),
-                                           pose.yaw, pose.camera_pitch, "terrain", frozenset(), centre,
-                                           path_xyz=path), plane)
+                e = StairEvidence(obs.step, floor, epoch, item["direction"], (pose.x, pose.y, pose.z),
+                                  pose.yaw, pose.camera_pitch, "terrain", frozenset(), centre, path_xyz=path)
+                p = self._record(e, plane)
+                # A later clear footing view may corroborate a previously fused, still-live component.
+                if p.evidence_keys and p.last_geometry_step != obs.step:
+                    cells = frozenset().union(*(hit.measured_cells for hit in p.evidence_keys))
+                    close = cKDTree(self.grid.positions(cells)).query(np.asarray(geometry[2])[:, :2])[0].min()
+                    profile = measured_profile(terrain, path, p.direction)
+                    if close <= .50 + 1e-9 and profile:
+                        p.last_geometry_step, p.risers, p.rise_m = obs.step, profile[0], profile[1]
+                        self._expire(p, obs.step)
 
     def locate(self, snap, allowed, terrain=None):
         portals = self.on_floor(snap.floor_id)
@@ -264,9 +281,8 @@ class PortalRegistry:
                         & standable_cells(snap.guarded_world, .18) & standable_cells(snap.raw_world, .18))
             if terrain is not None and terrain.world is not None:
                 world = snap.guarded_world
-                plane = self.state.active_floor
                 reference = terrain._floor_height
-                if reference is not None and plane == snap.floor_id:
+                if reference is not None and self.state.active_floor == snap.floor_id:
                     rows, cols = np.nonzero(terrain.measured & (abs(terrain.measured_heights - reference)
                                                                > terrain.params.stable_height_m))
                     x, y = terrain.world.grid_to_world(cols, rows)
