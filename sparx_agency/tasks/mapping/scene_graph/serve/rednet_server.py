@@ -13,7 +13,7 @@ import time
 
 from . import rednet_contract as wire
 from .backends import _configure_runtime
-from .provision_rednet import FILENAME, STAIR_CLASS, read_receipt, verify_checkout, verify_weights
+from .provision_rednet import FILENAME, PLACES, STAIR_CLASS, TAXONOMY, read_places, read_receipt, verify_checkout, verify_weights
 
 
 def _loader(repo):
@@ -58,6 +58,31 @@ def build_rednet(args):
     meta.update(torch=torch.__version__, torchvision=torchvision.__version__, threads=torch.get_num_threads(),
                 allow_shared_gpu=args.allow_shared_gpu)
     return infer, meta
+
+
+def build_places(root, device):
+    approved = read_places(root)
+    weights = root / PLACES
+    verify_weights(weights, approved)
+    labels = [line.split() for line in (root / TAXONOMY).read_text().splitlines()]
+    if len(labels) != 365 or any(int(row[1]) != i or not row[0].startswith("/") for i, row in enumerate(labels)):
+        raise ValueError("invalid Places365 label order")
+    import torch
+    from torchvision import models, transforms
+    model = models.resnet50(weights=None, num_classes=365)
+    state = torch.load(weights, map_location="cpu")["state_dict"]
+    model.load_state_dict({k.removeprefix("module."): v for k, v in state.items()}, strict=True)
+    model = model.to(device).float().eval()
+    prepare = transforms.Compose([transforms.ToPILImage(), transforms.Resize((256, 256)),
+                                  transforms.CenterCrop(224), transforms.ToTensor(),
+                                  transforms.Normalize((.485, .456, .406), (.229, .224, .225))])
+
+    def classify(rgb):
+        with torch.inference_mode():
+            indices = model(prepare(rgb)[None].to(device))[0].topk(5).indices.tolist()
+            return [labels[i][0][3:] for i in indices]
+
+    return classify, approved
 
 
 class RedNetContext:
@@ -136,9 +161,13 @@ def main(argv=None):
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--torch-threads", type=int, default=4)
     parser.add_argument("--allow-shared-gpu", action="store_true")
+    parser.add_argument("--places365", action="store_true")
     args = parser.parse_args(argv)
     infer, meta = build_rednet(args)
-    with _make_server(RedNetContext(infer, args.device, meta), args.host, args.port) as server:
+    scene = None
+    if args.places365:
+        scene, meta["scene"] = build_places(args.receipt.expanduser().parent, args.device)
+    with _make_server(RedNetContext(infer, args.device, meta, scene), args.host, args.port) as server:
         server.serve_forever()
 
 

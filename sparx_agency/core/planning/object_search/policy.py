@@ -763,7 +763,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     episode_prompts = staticmethod(target_stair_prompts)
 
     def __init__(self, detector, vlm_client, settings=None, segmenter=None, frame_log=None, *,
-                 stair_segmenter=None, stair_sam=None, visual_identity=None):
+                 stair_segmenter=None, stair_sam=None, visual_identity=None, prior_tables=None):
         settings = settings or RPTSettings()
         settings.validate_frontier_method()
         settings = replace(settings, target_closing=replace(settings.target_closing, support_surface_resilience=False),
@@ -778,6 +778,10 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
                 raise ValueError("visual_multifloor requires verified RedNet and independent real stair SAM")
             self.stair_segmenter, self.stair_sam = stair_segmenter, stair_sam
             self.visual_identity = visual_identity
+            self.prior_tables = prior_tables or {}
+            if (settings.visual_multifloor.floor_prior != ("floor" in self.prior_tables)
+                    or settings.visual_multifloor.room_prior != ("room" in self.prior_tables)):
+                raise ValueError("prior tables do not match the selected treatment")
 
     @property
     def model_client(self):

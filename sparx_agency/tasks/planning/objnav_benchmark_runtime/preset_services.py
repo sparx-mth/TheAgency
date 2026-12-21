@@ -51,19 +51,22 @@ def check_selection(settings, args, mapper, oracle):
     return pigeon_arm
 
 
-def visual_services(args, settings, identities, *, scene=None):
+def visual_services(args, settings, identities):
     """Independent MobileSAM receipt state; pin and exercise RedNet before an episode starts."""
     from sparx_agency.core.mapping.detection.ascent_vocabulary import STAIR_SCORE
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_rednet import HttpRedNet
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_segmenter import HttpSegmenter
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import public_service_url
+    from sparx_agency.tasks.mapping.scene_graph.serve.provision_rednet import read_places
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.ascent_priors import load
 
     _require_mobile_sam(identities)
     prep = identities["detector"]["metadata"]["preprocessing"]
     if prep.get("stair_threshold") != STAIR_SCORE:
         raise RuntimeError("ASCENT service must preserve the original stair threshold")
-    if settings.visual_multifloor.room_prior != (scene is not None):
-        raise ValueError("Places365 identity must match room-prior selection")
+    visual = settings.visual_multifloor
+    scene = read_places(Path(args.rednet_receipt).expanduser().parent) if visual.room_prior else None
+    tables, assets = load(getattr(args, "ascent_priors_dir", None), visual)
     sam = HttpSegmenter(public_service_url(args.segmenter_url), timeout_s=args.segmenter_timeout_s,
                         expected_model="mobile_sam.pt")
     if sam.health() != identities["segmenter"]:
@@ -71,9 +74,9 @@ def visual_services(args, settings, identities, *, scene=None):
     rednet = HttpRedNet(public_service_url(args.rednet_url), args.rednet_receipt, args.rednet_timeout_s,
                         scene=scene, device=args.rednet_device)
     identity = rednet.probe()
-    return dict(stair_segmenter=rednet, stair_sam=sam,
+    return dict(stair_segmenter=rednet, stair_sam=sam, prior_tables=tables,
                 visual_identity=dict(rednet=identity, rednet_url=rednet.url, rednet_timeout_s=rednet.timeout_s,
-                                     stair_threshold=STAIR_SCORE, segmenter=identities["segmenter"],
+                                     stair_threshold=STAIR_SCORE, prior_assets=assets, segmenter=identities["segmenter"],
                                      detector=identities["detector"], vlm=identities["VLM"]))
 
 

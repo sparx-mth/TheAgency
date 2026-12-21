@@ -19,6 +19,9 @@ REPOSITORY = "https://github.com/Zeying-Gong/ascent.git"
 LOADER = "RedNet.RedNet_model"
 PREPROCESSING = "rednet-rgbd-v1"
 STAIR_CLASS = 17
+PLACES = "resnet50_places365.pth.tar"
+PLACES_COMMIT = "8a953ed56438726dc98bdef3796d042e7f1f171e"
+TAXONOMY = "categories_places365.txt"
 
 
 def receipt(size, digest):
@@ -56,7 +59,62 @@ def verify_weights(path, approved):
         raise ValueError("RedNet filename, size or SHA-256 conflict: %s" % path)
 
 
-def provision(weights, checkout, expected_sha256, root):
+def _categories(repo):
+    submodule = repo / "third_party" / "places365"
+    git = ["git", "-C", str(submodule)]
+    if subprocess.check_output(git + ["rev-parse", "HEAD"], text=True).strip() != PLACES_COMMIT:
+        raise ValueError("initialize the pinned ASCENT Places365 submodule")
+    data = subprocess.check_output(git + ["show", "HEAD:" + TAXONOMY])
+    if (submodule / TAXONOMY).read_bytes() != data:
+        raise ValueError("Places365 taxonomy drift")
+    return data
+
+
+def _places_receipt(size, digest, taxonomy_digest):
+    receipt(size, digest)
+    return dict(filename=PLACES, bytes=size, sha256=digest, repository="https://github.com/CSAILVision/places365.git",
+                url="http://places2.csail.mit.edu/models_places365/" + PLACES, commit=PLACES_COMMIT,
+                taxonomy=TAXONOMY, taxonomy_sha256=taxonomy_digest, preprocessing_version="places365-rgb-v1")
+
+
+def read_places(root):
+    data = json.loads((root / "resnet50_places365.source.json").read_text())
+    if data != _places_receipt(data["bytes"], data["sha256"], sha256_of(root / TAXONOMY)):
+        raise ValueError("untrusted Places365 receipt")
+    return data
+
+
+def provision_places(weights, digest, source, native):
+    weights = Path(weights).expanduser()
+    dest, categories = native / PLACES, native / TAXONOMY
+    record = native / "resnet50_places365.source.json"
+    with locked(dest), TemporaryDirectory(dir=native) as scratch:
+        names = Path(scratch) / TAXONOMY
+        names.write_bytes(_categories(source))
+        approved = _places_receipt(weights.stat().st_size, digest, sha256_of(names))
+        verify_weights(weights, approved)
+        if record.exists() and read_places(native) != approved:
+            raise ValueError("conflicting Places365 approval")
+        if categories.exists() and categories.read_bytes() != names.read_bytes():
+            raise ValueError("conflicting Places365 taxonomy")
+        if dest.exists():
+            verify_weights(dest, approved)
+        else:
+            tmp = Path(scratch) / PLACES
+            shutil.copyfile(weights, tmp)
+            verify_weights(tmp, approved)
+            tmp.rename(dest)
+        if not categories.exists():
+            names.rename(categories)
+        if not record.exists():
+            tmp = Path(scratch) / record.name
+            tmp.write_text(json.dumps(approved, sort_keys=True, indent=2) + "\n")
+            tmp.rename(record)
+
+
+def provision(weights, checkout, expected_sha256, root, places_weights=None, places_expected_sha256=None):
+    if (places_weights is None) != (places_expected_sha256 is None):
+        raise ValueError("Places365 requires weights and an approved digest together")
     weights = Path(weights).expanduser()
     approved = receipt(weights.stat().st_size, expected_sha256)
     verify_weights(weights, approved)
@@ -85,6 +143,8 @@ def provision(weights, checkout, expected_sha256, root):
             tmp = Path(scratch) / record.name
             tmp.write_text(json.dumps(approved, sort_keys=True, indent=2) + "\n")
             tmp.rename(record)
+    if places_weights:
+        provision_places(places_weights, places_expected_sha256, source, native)
     return record
 
 
@@ -93,6 +153,8 @@ def main(argv=None):
     parser.add_argument("--weights", type=Path, required=True)
     parser.add_argument("--checkout", type=Path, required=True)
     parser.add_argument("--expected-sha256", required=True)
+    parser.add_argument("--places-weights", type=Path)
+    parser.add_argument("--places-expected-sha256")
     parser.add_argument("--root", type=Path, required=True, help="MODELS directory")
     print(provision(**vars(parser.parse_args(argv))))
 
