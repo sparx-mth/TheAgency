@@ -43,6 +43,8 @@ class FrontierSearch:
         self.order_record = None
         self.review = None
         self.review_step = -1
+        self.frame_filter = None
+        self.inventory_floor = self.inventory_shape = None
         self.reviewed = set()        # scored alternatives already compared for this leg
         self.review_after = 0
         self.retry_after = {}       # temporary ID-specific stall backoff, not a discovery
@@ -78,6 +80,8 @@ class FrontierSearch:
     def refresh(self, obs, world, *, on_floor):
         """One extraction from observed occupancy. No room labels or room membership."""
         self.inventory, self.inventory_step = None, int(obs.step)
+        self.inventory_floor = self.policy.mapping.floor_id
+        self.inventory_shape = world.grid.shape
         self.gaps = {}
         if not on_floor and self.anchored:
             self.release('floor_transition')
@@ -143,6 +147,8 @@ class FrontierSearch:
             return
         settled = p.sight.resolved(world)
         records = p.frame_log.records
+        if self.frame_filter is not None:
+            records = self.frame_filter(records)
         pending = [self.evidence_node(i) for i in self.ledger.pending() if eligible is None or i in eligible]
         if pending:
             views = initial_views(world, pending, (r for r in records.values() if r.step >= self.first_frame), obs.camera,
@@ -158,6 +164,8 @@ class FrontierSearch:
             if obs.step <= since:
                 continue
             retained = self.partial_views[i] if self.ledger.accumulating else ()
+            if self.frame_filter is not None and any(v.name not in records for v in retained):
+                continue
             update = challenger(world, self.evidence_node(i), records, record.history, since, obs.camera,
                                 self.view_settings, settled, obs.pose.z, retained=retained)
             if update and self.ledger.improved(i, *update):

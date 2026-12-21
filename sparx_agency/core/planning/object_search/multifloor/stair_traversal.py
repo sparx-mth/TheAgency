@@ -12,6 +12,19 @@ from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 STALL_ACTIONS = 30
 
 
+def source_trace(coordinator, current):
+    """The same stable approach tail is reserved and subsequently available for retreat."""
+    approach = []
+    for point in reversed(coordinator.source_trail):
+        approach.append(point)
+        if math.dist(point[:2], current[:2]) >= coordinator.params.exit_distance_m + .5:
+            break
+    trace = list(reversed(approach))
+    if not trace or trace[-1] != current:
+        trace.append(current)
+    return trace
+
+
 class StairTraversal:
     """Keep connector/direction/trace until destination exit or a verified retreat.
 
@@ -29,14 +42,14 @@ class StairTraversal:
         self.source_floor = coordinator.floor_id
         self.source_height = self.policy.mapping.atlas.elevation_m
         current = (obs.pose.x, obs.pose.y, obs.pose.z)
-        approach = []
-        for point in reversed(coordinator.source_trail):
-            approach.append(point)
-            if math.dist(point[:2], current[:2]) >= self.params.exit_distance_m + 0.5:
-                break
-        self.trace = list(reversed(approach))
-        if not self.trace or self.trace[-1] != current:
-            self.trace.append(current)
+        self.trace = source_trace(coordinator, current)
+        self.visual = getattr(coordinator, "visual_control", False)
+        self.failed_sweeps = 0
+        if self.visual:
+            self.terrain.strict_support = True
+            if not self.terrain.traversing:
+                self.terrain.traversing = True
+                self.terrain._rasterize(obs.pose)
         self.source_xyz = self.trace[0]
         self.started_step = self.last_progress_step = obs.step
         self.phase = "TRAVERSE"
@@ -76,6 +89,8 @@ class StairTraversal:
                 and math.dist(self.samples[0][:2], self.samples[-1][:2]) >= self.params.stable_distance_m)
         area = self.terrain.plateau_area(obs.pose)
         supported = flat and area >= self.params.min_floor_area_m2
+        if self.visual:
+            supported = supported and self.terrain.measured_plateau(obs.pose)
         exited = (math.dist(xyz[:2], self.last_height_change[:2]) >= self.params.exit_distance_m
                   and self.terrain.stair_distance(obs.pose) >= self.params.exit_distance_m / 2)
         self.arrival_allowed = False
@@ -98,10 +113,18 @@ class StairTraversal:
             destination = abs(xyz[2] - atlas.floors[expected].elevation_m) <= self.params.floor_match_m
         else:
             destination = self.direction * (xyz[2] - self.source_height) >= self.params.min_floor_separation_m
+            if self.visual and destination:
+                mean = sum(p[2] for p in self.samples) / len(self.samples) if flat else xyz[2]
+                destination = all(min(abs(f.elevation_m - xyz[2]), abs(f.elevation_m - mean))
+                                  >= self.params.min_floor_separation_m for f in atlas._eligible())
         avoid = self.portal.get("avoid_floors") or ()
         if destination and any(abs(xyz[2] - atlas.floors[f].elevation_m) <= self.params.floor_match_m
                                for f in avoid if f in atlas.floors):
             destination = False             # a floor this traversal must not end on (the spawn switch's: all it left)
+        if (self.visual and supported and destination and any(c["direction"] == self.direction
+                for c in self.terrain.candidates) and not self.terrain.exit_path(obs.pose) and not exited):
+            self.exit_height = None
+            destination = False
         if supported and destination:
             self.phase = "CONFIRM_DESTINATION"
             self.destination_height_m = xyz[2]
@@ -112,6 +135,21 @@ class StairTraversal:
         else:
             self.phase = "TRAVERSE"
             self.destination_height_m = None
+
+    def begin_retreat(self, obs, reason):
+        if self.retreat_path is not None:
+            return
+        self.retreat_path = list(reversed(self.trace))
+        self.retreat_step = obs.step
+        self.surface_goal = None
+        self.phase = "RETREAT"
+        if self.visual:
+            self.heading.reset()
+            self.terrain.return_trail = self.retreat_path
+            self.samples.clear()
+            self.scans = 0
+        self.coordinator.events.append({"action": obs.step, "event": "retreat_started",
+                                        "portal_id": self.portal["id"], "reason": reason})
 
     def plan(self, obs):
         elapsed = obs.step - self.started_step
@@ -124,12 +162,7 @@ class StairTraversal:
                                                      "target_confirmed": False})
         if self.retreat_path is None and (self.failures >= self.params.max_failures
                                           or elapsed >= self.params.transition_actions or stalled):
-            self.retreat_path = list(reversed(self.trace))
-            self.retreat_step = obs.step
-            self.surface_goal = None
-            self.phase = "RETREAT"
-            self.coordinator.events.append({"action": obs.step, "event": "retreat_started", "portal_id": self.portal["id"],
-                                             "reason": "timeout" if elapsed >= self.params.transition_actions else "blocked_or_stalled"})
+            self.begin_retreat(obs, "timeout" if elapsed >= self.params.transition_actions else "blocked_or_stalled")
         if self.retreat_path is not None:
             if obs.step - self.retreat_step >= self.params.retreat_actions:
                 self.phase = "SAFE_HALT"
@@ -157,6 +190,7 @@ class StairTraversal:
             self.policy._route, self.policy._goal = path, tuple(path[-1][:2])
             self.policy.last_world = self.terrain.world
             self.scans = 0
+            self.failed_sweeps = 0
             return NavigationCommand.follow(path, info={"kind": self.phase, "portal": self.portal["id"]})
         self.scans += 1
         if self.scans >= 6:
@@ -164,6 +198,7 @@ class StairTraversal:
             self.close_support = True
         if self.scans >= 12:
             self.failures += 1
+            self.failed_sweeps += 1
             self.scans = 0
             self.heading.reset()                # a full round seen: the headings ruled out here get one more look
         return NavigationCommand.hold(final_yaw=obs.pose.yaw + self.policy.episode.action_spec.turn_angle_rad,
@@ -173,7 +208,7 @@ class StairTraversal:
     def _surface_route(self, obs):
         self.pursuing = False
         goal = self.surface_goal
-        if goal is not None:
+        if goal is not None and not self.visual:
             arrived = math.dist((obs.pose.x, obs.pose.y), goal[:2]) <= 0.35 and abs(obs.pose.z - goal[2]) <= 0.35
             x, y = self.terrain.world.world_to_grid(*goal[:2])
             if not arrived and self.terrain.world.in_bounds(x, y) and abs(self.terrain.heights[y, x] - goal[2]) <= self.params.max_step_m:
@@ -188,8 +223,11 @@ class StairTraversal:
                 self.guide_index = nearest
             # The safe route to the flight contains the lateral alignment that
             # a nearest-waypoint chord loses at a narrow tread entrance.
-            for point in reversed(guide[self.guide_index + 1:]):
-                if math.dist(xyz, point) < 0.5:
+            ahead_points = guide[self.guide_index + 1:]
+            if self.visual:
+                ahead_points = self._guide_window(guide, self.guide_index)
+            for point in reversed(ahead_points):
+                if math.dist(xyz, point) < (.15 if self.visual else .5):
                     continue
                 cell = self.terrain.world.world_to_grid(*point[:2])
                 if not self.terrain.world.in_bounds(*cell):
@@ -201,7 +239,7 @@ class StairTraversal:
                         self.surface_goal = path[-1]
                         return path
             ahead = next((point for point in guide[self.guide_index + 1:] if math.dist(xyz, point) >= 0.5), None)
-            if ahead is not None:
+            if ahead is not None and not self.visual:
                 # No guide point is on the support graph this action -- the tread edges between come and go with
                 # the view -- but the guide is support measured (or walked) before: follow it a safe step at a
                 # time. The continuation's best-looking cell instead walked 00802/000003 (2026-11-02) round a
@@ -214,6 +252,19 @@ class StairTraversal:
         self.surface_goal = path[-1] if path else None
         return path
 
+    def _guide_window(self, guide, start):
+        window, arc = [], 0.
+        limit = self.policy.settings.visual_multifloor.recovery.guide_m
+        for previous, point in zip(guide[start:], guide[start + 1:]):
+            length = math.dist(previous, point)
+            if length <= 1e-9:
+                continue
+            arc += length
+            if arc > limit + 1e-9 and window:
+                break
+            window.append(point)
+        return window
+
     def _retreat_route(self, obs):
         xyz = (obs.pose.x, obs.pose.y, obs.pose.z)
         # A failed attempt can revisit the same coordinate many times. Pick
@@ -224,14 +275,16 @@ class StairTraversal:
         if close:
             self.retreat_index = max(close)
         index = self.retreat_index
+        if self.visual:
+            self.terrain.return_trail = self.retreat_path[index:]
         # Route through current connected depth support, not a chord across a bend.
         for point in self.retreat_path[index + 1:]:
-            if math.dist(xyz, point) < 0.4:
+            if math.dist(xyz, point) < (0.2 if self.visual else 0.4):
                 continue
             cell = self.terrain.world.world_to_grid(*point[:2])
             if self.terrain.world.in_bounds(*cell):
                 path = self.terrain.path(cell)
-                if path:
+                if path and (not self.visual or abs(path[-1][2] - point[2]) <= self.params.stable_height_m):
                     return path
             break
         return []

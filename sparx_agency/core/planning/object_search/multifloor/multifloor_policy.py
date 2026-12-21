@@ -103,7 +103,8 @@ class MultiFloorSearch:
         s = policy.settings
         #: ``RPTSettings.allow_stair_traversal``: False confines the search to the spawn
         #: storey -- stairs are still SEEN and placed (the guard masks them), never taken.
-        self.allowed = s.allow_stair_traversal
+        self.visual_control = confinement_only and getattr(getattr(s, "visual_multifloor", None), "mode", None) == "active"
+        self.allowed = s.allow_stair_traversal and not self.visual_control
         self.terrain = StairTerrain(self.params, s.map_resolution_m, s.body_radius_m, s.body_height_m, s.depth_stride)
         # A storey is confirmed by depth-measured flat support of floor size: nobody tells the atlas the storey heights.
         policy.mapping.atlas.plateau_observer = self.terrain.plateau_area
@@ -178,6 +179,8 @@ class MultiFloorSearch:
         atlas = self.policy.mapping.atlas
         height = atlas.elevation_m if atlas.floors else obs.pose.z
         floor_world = self.policy.mapping.worlds.get(self.floor_id)
+        if self.visual_control:
+            floor_world = getattr(self.policy, "last_observed_world", None)
         self.terrain.traversing = self.transition is not None
         self.terrain.update(obs, floor_world, height)
         if not self.storey_confirmed and self.terrain.candidates:
@@ -189,9 +192,11 @@ class MultiFloorSearch:
             if not self.source_trail or math.dist(xyz[:2], self.source_trail[-1][:2]) > 0.04:
                 self.source_trail.append(xyz)
                 self.source_trail = self.source_trail[-24:]
-            if not self.storey_confirmed and math.dist(xyz[:2], self.source_trail[0][:2]) >= self.params.stable_distance_m:
+            if (not self.storey_confirmed and math.dist(xyz[:2], self.source_trail[0][:2]) >= self.params.stable_distance_m
+                    and (not self.visual_control or self._translated_level(obs))):
                 self._confirm_storey(obs)
-        if self.transition is None and atlas.floors and abs(obs.pose.z - height) > self.params.stable_height_m:
+        if (not self.visual_control and self.transition is None and atlas.floors
+                and abs(obs.pose.z - height) > self.params.stable_height_m):
             if not self.allowed:
                 if self.storey_confirmed:
                     self._forbid_departure(obs, height)
@@ -203,6 +208,13 @@ class MultiFloorSearch:
                 self._start(obs)
         if self.transition is not None:
             self.transition.observe(obs)
+
+    def _translated_level(self, obs):
+        samples = self.source_trail[-self.params.stable_samples:]
+        return (len(samples) == self.params.stable_samples
+                and math.dist(samples[0][:2], samples[-1][:2]) >= self.params.stable_distance_m
+                and max(pt[2] for pt in samples) - min(pt[2] for pt in samples) <= self.params.stable_height_m
+                and self.terrain.measured_plateau(obs.pose))
 
     def _spawn_departure_due(self, obs):
         """Stair traversal forbidden: the agent still stands on the provisional spawn storey, a landing or a tread.
@@ -405,6 +417,9 @@ class MultiFloorSearch:
 
     def observe(self, obs):
         atlas = self.policy.mapping.atlas
+        if self.visual_control and self.storey_confirmed:
+            # The visual owner accounts for settlement and projects all measured components.
+            return
         if self.switch is not None:
             self.switch.accept_arrival(obs)
         # A floor one riser from the start matches the atlas's original id.
@@ -678,6 +693,8 @@ class MultiFloorSearch:
 
     def _start(self, obs, force=False):
         """Begin the active portal's traversal; ``force`` skips the room-coverage gate (a stair spawn's landing)."""
+        if self.visual_control and (self.storey_confirmed or not force or self.active.get("selected_by") != "spawn_departure"):
+            raise RuntimeError("only genuine provisional recovery may use the visual spawn entry")
         if self.transition is not None:
             return True
         allowed = self.can_leave_floor(obs)
@@ -771,5 +788,6 @@ class MultiFloorSearch:
                 "active_portal": self.active["id"] if self.active else None,
                 "selected_by": self.active.get("selected_by") if self.active else None,
                 "entered_step": self.entered_step, "arrived_by": self.arrived_by, "arrived_step": self.arrived_step,
-                "decides_floor_changes": "provisional stair spawn only; confined after settlement" if self.confinement_only else
+                "decides_floor_changes": "visual-multifloor/v1" if self.visual_control else
+                                      "provisional stair spawn only; confined after settlement" if self.confinement_only else
                                       "allowance (%d actions) + RPT* over portals" % self.params.floor_search_actions}

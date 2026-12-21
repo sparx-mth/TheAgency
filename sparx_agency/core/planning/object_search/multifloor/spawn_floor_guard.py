@@ -200,7 +200,8 @@ class SpawnFloorGuard:
     def __init__(self, policy):
         self.policy = policy
         settings = policy.settings
-        self.enabled: bool = not settings.allow_stair_traversal
+        self.visual = getattr(getattr(settings, "visual_multifloor", None), "mode", None) == "active"
+        self.enabled: bool = not settings.allow_stair_traversal or self.visual
         self.bound_m: float = settings.floor_plane_bound_m
         # Below the plane by more than ``RPTSettings.step_down_m`` (0.30 m, the atlas's same-floor tolerance) is a
         # drop. Not lower: the plane is the pose height, and the floor the camera sees lies up to 0.3 m under it
@@ -256,7 +257,8 @@ class SpawnFloorGuard:
             # The atlas arrived on a storey of its own from a spawn storey never walked level: THIS is the spawn storey.
             self.rebase(obs, int(self.policy.mapping.floor_id), float(self.policy.mapping.atlas.elevation_m),
                         "the atlas settled on a storey from the provisional spawn storey")
-        self._adopt_half_level(obs)
+        if not self.visual:
+            self._adopt_half_level(obs)
         self._follow_step_plane(obs)
         self._track_plane(obs)
         floor_id = self.policy.mapping.floor_id
@@ -283,7 +285,7 @@ class SpawnFloorGuard:
         self.stair_margins_m = margins
         if stairs is not None:
             self.stats["step_stair_exempt"] = int((stairs & walkable).sum())
-            mask |= stairs & ~walkable
+            mask |= stairs if self.visual and not self.provisional else stairs & ~walkable
         exempt = 0
         walked = None
         if mask.any():
@@ -292,6 +294,14 @@ class SpawnFloorGuard:
             walked = walked_exemption(self.policy, world, obs.pose)
             exempt = int((mask & walked).sum())
             mask &= ~walked
+        if self.visual and not self.provisional:
+            # An exemption on the approach may overlap a tread. Only exempt the current start.
+            mask |= drops
+            if stairs is not None:
+                mask |= stairs
+            x, y = world.world_to_grid(obs.pose.x, obs.pose.y)
+            if world.in_bounds(x, y):
+                mask[y, x] = False
         # Walking a surface proves it was passable, not that it belongs to this
         # storey. Only exclude measured departure cells *after* the trail return.
         if floor_id in self._departures and not self.policy.mapping.atlas.in_transition:
@@ -367,6 +377,11 @@ class SpawnFloorGuard:
         """Make ``height`` -- the storey the agent settled on from a provisional spawn storey -- the spawn plane."""
         offset = float(height) - float(self.spawn_z) if self.spawn_z is not None else 0.0
         self.spawn_z, self.spawn_floor, self.off_plane = float(height), int(floor), False
+        if self.visual:
+            self.mask = self.freed = None
+            self.layers = {}
+            self._level_samples.clear()
+            self._transition_heights.clear()
         self.half_levels.discard(int(floor))           # the plane itself, not a half-level of a storey never stood on
         # The mapping takes the atlas's elevation on its next frame; the drop plane and the offset need it now.
         self.policy.mapping._anchor = float(height)

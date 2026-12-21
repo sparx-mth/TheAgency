@@ -280,6 +280,7 @@ class PortalRegistry:
                 or angle(obs.pose.yaw, p.axis_yaw) > spec.turn_angle_rad / 2 + 1e-9):
             return None
         trial = terrain.traversal_grid(obs.pose)
+        trial.strict_support = True
         cells = frozenset().union(*(e.measured_cells for e in p.evidence_keys))
         match = local_path(trial, p.direction, p.anchor_z, cells, self.grid)
         if not match:

@@ -199,6 +199,7 @@ class FloorAtlas:
     def __init__(self, params=None):
         self.params = params or MultiFloorParams()
         self.plateau_observer = None
+        self.floor_eligible = None
         self.floors: Dict[int, ObservedFloor] = {}
         self.connections: List[FloorConnection] = []
         self.active_id = 0
@@ -217,6 +218,10 @@ class FloorAtlas:
     @property
     def elevation_m(self):
         return self.floors[self.active_id].elevation_m
+
+    def _eligible(self):
+        return [floor for floor in self.floors.values()
+                if self.floor_eligible is None or self.floor_eligible(floor.id)]
 
     def begin_transition(self, pose):
         """Commit before the first tread, independently of departure hysteresis."""
@@ -255,14 +260,15 @@ class FloorAtlas:
             if self._settled():
                 height = sum(p[2] for p in self._samples) / len(self._samples)
                 self.destination_height_m = height
-                matches = [f for f in self.floors.values()
+                eligible = self._eligible()
+                matches = [f for f in eligible
                            if abs(f.elevation_m - height) <= self.params.floor_match_m]
                 supported = plateau_area_m2 is None or plateau_area_m2 >= self.params.min_floor_area_m2
                 if not arrival_allowed or not supported:
                     destination = None
                 elif matches:
                     destination = min(matches, key=lambda f: abs(f.elevation_m - height)).id
-                elif min(abs(f.elevation_m - height) for f in self.floors.values()) >= self.params.min_floor_separation_m:
+                elif all(abs(f.elevation_m - height) >= self.params.min_floor_separation_m for f in eligible):
                     destination = len(self.floors)
                     self.floors[destination] = ObservedFloor(destination, height, visits=0)
                 else:
@@ -315,11 +321,12 @@ class FloorAtlas:
             self._trail = list(self._approach) or [xyz]
         if not self._trail or self._trail[-1] != xyz:
             self._trail.append(xyz)
-        matches = [f for f in self.floors.values()
+        eligible = self._eligible()
+        matches = [f for f in eligible
                    if abs(f.elevation_m - float(height)) <= self.params.floor_match_m]
         if matches:
             destination = min(matches, key=lambda f: abs(f.elevation_m - float(height))).id
-        elif min(abs(f.elevation_m - float(height)) for f in self.floors.values()) >= self.params.min_floor_separation_m:
+        elif all(abs(f.elevation_m - float(height)) >= self.params.min_floor_separation_m for f in eligible):
             destination = len(self.floors)
             self.floors[destination] = ObservedFloor(destination, float(height), visits=0)
         else:
@@ -389,7 +396,7 @@ class FloorAtlas:
         """
         if not self.floors or self.in_transition:
             return False
-        for floor in self.floors.values():
+        for floor in self._eligible():
             if floor.id != self.active_id and abs(floor.elevation_m - float(height)) <= self.params.floor_match_m:
                 return False
         self.floors[self.active_id].elevation_m = float(height)

@@ -98,6 +98,8 @@ class StairTerrain:
         self.world = self.routes = None
         #: A traversal steers on this grid: see ``stair_grid.build_support_grid``. Set by the building coordinator.
         self.traversing = False
+        self.strict_support = False
+        self.return_trail = None
         self.candidates = []
         self._floor_world = None
         self._floor_height = None
@@ -198,6 +200,30 @@ class StairTerrain:
         components, _ = label(flat)
         current = components[y, x]
         return float(np.count_nonzero(components == current)) * self.resolution ** 2 if current else 0.0
+
+    def measured_plateau(self, pose):
+        """A filled footprint or borrowed source floor alone cannot confirm an exit."""
+        if self.world is None:
+            return False
+        x, y = self.world.world_to_grid(pose.x, pose.y)
+        if not self.world.in_bounds(x, y):
+            return False
+        level = self.safe & (np.abs(self.heights - pose.z) <= self.params.stable_height_m)
+        regions, _ = label(level)
+        own = regions[y, x]
+        genuine = self.measured & (np.abs(self.measured_heights - pose.z) <= self.params.stable_height_m)
+        return bool(own and np.count_nonzero(genuine & (regions == own)) >= self.params.stable_samples)
+
+    def measured_endpoint(self, x, y):
+        """One-cell tolerance in the local raster; a retreat may also use an executed trail point."""
+        z = self.heights[y, x]
+        near = np.s_[max(0, y - 1):y + 2, max(0, x - 1):x + 2]
+        measured = self.measured_heights[near]
+        if np.any(np.isfinite(measured) & (abs(measured - z) <= self.params.stable_height_m)):
+            return True
+        xy = self.world.grid_to_world(x, y)
+        return any(math.dist(point[:2], xy) <= self.resolution and abs(point[2] - z) <= self.params.stable_height_m
+                   for point in self.return_trail or ())
 
     def step_surfaces(self, plane_m, band_m, min_offset_m=0.10):
         """The measured support the agent can walk to from where it stands, off the plane ``plane_m`` but within ``band_m`` of it.
@@ -369,6 +395,8 @@ class StairTerrain:
                                                or abs(self.heights[py, cx] - self.heights[py, px]) > self.params.max_step_m):
                     return False
             previous = (cx, cy)
+        if self.strict_support and not self.measured_endpoint(*previous):
+            return False
         return True
 
     def blocked(self, pose, step_m):

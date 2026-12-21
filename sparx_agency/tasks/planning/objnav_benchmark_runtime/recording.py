@@ -213,14 +213,16 @@ class EpisodeRecorder:
 		"""A stair-spawn survey retains its previous inventory, not the latest map's indices."""
 		search = self.policy.frontiers
 		inventory_step = search.inventory_step
-		if getattr(self.policy, '_spawn_paused', False) and search.nodes and inventory_step < step:
+		paused = getattr(self.policy, '_spawn_paused', False)
+		visual = getattr(self.policy, 'visual_floors', None)
+		if (paused or visual is not None) and search.nodes and inventory_step < step:
 			if self._inventory_frame is None:
 				raise ValueError('No recorded frame for held frontier inventory')
 			owner, captured, nodes, geometry = self._inventory_frame
 			if (owner is not search or captured != inventory_step or nodes.keys() != search.nodes.keys()
 					or any(search.nodes[i] is not node for i, node in nodes.items())):
 				raise ValueError('Held inventory identity changed without a refresh')
-			return dict(geometry, held_from_step=captured, held_reason='spawn_recovery')
+			return dict(geometry, held_from_step=captured, held_reason='spawn_recovery' if paused else visual.state.phase)
 		geometry = frontier_cluster_geometry(self.policy)
 		self._inventory_frame = (search, inventory_step, dict(search.nodes), geometry)
 		return geometry
