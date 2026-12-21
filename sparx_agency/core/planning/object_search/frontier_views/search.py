@@ -164,7 +164,8 @@ class FrontierSearch:
             if obs.step <= since:
                 continue
             retained = self.partial_views[i] if self.ledger.accumulating else ()
-            if self.frame_filter is not None and any(v.name not in records for v in retained):
+            if self.frame_filter is not None and (any(v.name not in records for v in retained)
+                                                  or any(name not in records for name in record.frames)):
                 continue
             update = challenger(world, self.evidence_node(i), records, record.history, since, obs.camera,
                                 self.view_settings, settled, obs.pose.z, retained=retained)
@@ -176,6 +177,20 @@ class FrontierSearch:
 
     def evidence_node(self, i):
         return self.registry.by_id[i].birth if self.anchored else self.nodes[i]
+
+    def resume_visit(self, step, prior_calls, first_id):
+        """Retain dead faces and IDs, but invalidate live scores and all previous-visit views."""
+        self.first_frame, self.calls = step, prior_calls
+        self.registry.next_id = max(self.registry.next_id, first_id)
+        self.checked_step.clear()
+        self.partial_views.clear()
+        self.nodes.clear()
+        self.scores.clear()
+        self.ledger = ScoreLedger(lifecycle=self.policy.settings.frontier_lifecycle)
+        self.inventory, self.inventory_step = None, -1
+        self.blocked_cells.clear()
+        self.gaps.clear()
+        self.release("fresh_visit")
 
     def _ask(self, obs, i, chosen, records, upgrade=False):
         p = self.policy

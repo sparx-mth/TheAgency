@@ -274,6 +274,9 @@ class _ObservedSearchPolicy:
         return camera_rotation_turns(k.width, k.fx, self.episode.action_spec.turn_angle_rad)
 
     def notify_blocked(self, observation):
+        floors = getattr(self, "visual_floors", None)
+        if floors is not None and floors.active and floors.blocked(observation):
+            return
         # The refused step is a pose the lattice may not step forward from again, whatever else it is; and
         # inside a doorway, nearly aligned with it, it is a scrape the map is not told about (``scrape_guard``).
         self.kinematic.note_refused(observation)
@@ -368,9 +371,17 @@ class _ObservedSearchPolicy:
             elif self.building and self.building.phase != "SEARCH":
                 phase = self.building.phase
             transition = self.building.transition if self.building else None
-            command = self.camera_control.apply(
-                observation, command, "TARGET_CLOSING" if self.closing.active else self.building.phase if self.building else "SEARCH",
-                transition.direction if transition else 0, transition.close_support if transition else False)
+            camera_owner = "TARGET_CLOSING" if self.closing.active else self.building.phase if self.building else "SEARCH"
+            floors = getattr(self, "visual_floors", None)
+            if floors is not None and floors.active:
+                phase = floors.state.phase
+                command = replace(command, info=dict(command.info, owner=self._action_owner))
+                if phase in ("HANDOFF", "SAFE_HALT", "LAST_STEP"):
+                    camera_owner = phase
+                    self.camera_control.bottleneck_pitch_deg = None
+            command = self.camera_control.apply(observation, command, camera_owner,
+                                                transition.direction if transition else 0,
+                                                transition.close_support if transition else False)
             self.telemetry.phase = phase
             self._decision_step = observation.step
             self._decision_command = replace(command, info=dict(command.info, explorer=self.settings.local_exploration,
@@ -398,6 +409,12 @@ class _ObservedSearchPolicy:
         if observation.step < self._notified_step:
             raise ValueError("Action ledger regressed")
         self._notified_step = observation.step
+        floors = getattr(self, "visual_floors", None)
+        if floors is not None:
+            floors.notify_action(observation, action)
+            if floors.active and (floors.state.transaction is not None or self._action_owner in ("handoff", "safety")):
+                self.telemetry.emitted(observation, action, self.telemetry.phase)
+                return
         self.kinematic.note_action(observation, action)
         if self.closing.active:
             self.closing.note_action(action)
@@ -524,6 +541,11 @@ class _ObservedSearchPolicy:
         except ObjNavInternalError:
             raise
         except Exception as exc:  # A*, RPT* or a bug in the decision: keep exploring, loudly
+            floors = getattr(self, "visual_floors", None)
+            if floors is not None and floors.active and self.building.traversing:
+                self.building.events.append(dict(action=observation.step, event="transaction_error",
+                                                 error=type(exc).__name__))
+                return floors.motion.halt("transaction_error")
             if self.uses_room_loop:
                 self.peek.cancel(observation, "decision_failure")
             self._action_owner = "search"
@@ -761,6 +783,12 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     def model_client(self):
         return self.vlm_client
 
+    def reset(self, episode, target):
+        super().reset(episode, target)
+        if self.settings.visual_multifloor.enabled:
+            from sparx_agency.core.planning.object_search.multifloor.visual_coordinator import VisualFloorCoordinator
+            self.visual_floors = VisualFloorCoordinator(self)
+
     def _begin_search(self):
         configure = getattr(self.detector, "set_episode_prompts", None)
         if configure is not None:
@@ -803,6 +831,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             depth = observation.depth_m.copy()
             depth[far] = np.inf
             observation = replace(observation, depth_m=depth)
+        if self.settings.visual_multifloor.mode == "active":
+            return self.visual_floors.plan(observation)
         return super()._plan(observation)
 
     def _change_floor(self, observation):
@@ -842,7 +872,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
             command = self.glances.continue_look(observation, world)
             if command is not None:
                 return command
-        if self.building is not None and not self.building.committed:
+        if (self.building is not None and not self.building.committed
+                and self.settings.visual_multifloor.mode != "active"):
             inspection = self.building.plan(observation, world)
             if inspection is not None:
                 return inspection
@@ -871,6 +902,12 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     def filter_action(self, observation, action):
         # Direct closing/inspection steps do not always have an A* path. The measured
         # stair/drop exclusion applies to them too. A trail retreat returns to the storey.
+        if self.settings.visual_multifloor.mode == "active":
+            if self.visual_floors.state.transaction is not None:
+                return self.visual_floors.motion.filter_action(observation, action)
+            if action == DiscreteAction.MOVE_FORWARD and self.kinematic.lattice.move_refused(
+                    observation.pose.x, observation.pose.y, observation.pose.yaw):
+                return DiscreteAction.TURN_LEFT
         if self._action_owner == "spawn_recovery" and self.building.transition is not None:
             return self.building.filter_action(observation, action)  # measured tread support, not the frozen floor grid
         retreat = self.building and self.building.retreating and not self.closing.active

@@ -304,6 +304,19 @@ class AscentClosing:
     def interrupt_for_spawn(self, obs):
         self._release("stair spawn recovery")
 
+    def floor_handoff(self, floor, step):
+        """Keep rejection memory and the pursuit clock, not positive evidence or a steering plan."""
+        self._release("floor transition")
+        self.floor, self.min_view_step = floor, step + 1
+        self.walk.reset()
+        self.motion = ApproachMotion()
+        if floor in self.banks:
+            self.bank.expire(step)
+            for track in self.bank.tracks.values():
+                track.invalidate()
+                if track.retired_from is None and not track.dormant:
+                    track.suspend()
+
     def record_skipped(self, obs, reason):
         self.trace = {"step": obs.step, "takeover": reason, "verification": "not_called", "stop": "not_eligible"}
         self.counts[reason] += 1

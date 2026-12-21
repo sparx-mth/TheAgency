@@ -366,6 +366,14 @@ class ExplorationFallback:
         self.last_stage = None
 
     # -- failures ------------------------------------------------------------
+    def release_floor(self):
+        """Forget only spatial commitments. Service backoffs and action totals are episode-wide."""
+        self.goal = self.goal_stage = self.last_stage = self._last_relocation = None
+        self._relocation_step = self._invocation_step = None
+        self.goal_step = -1
+        self.last_demoted.clear()
+        self._vantage_points.clear()
+
     def record_failure(self, obs, kind, exc):
         """Count a pipeline failure and keep enough of it to debug from the recording."""
         frames = traceback.extract_tb(exc.__traceback__)
