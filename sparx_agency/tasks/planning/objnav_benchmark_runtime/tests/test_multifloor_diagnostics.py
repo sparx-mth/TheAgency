@@ -80,11 +80,11 @@ def test_tagged_replay_excludes_provisional_transit_and_prior_visits(tmp_path):
     recording, frames = write_run(tmp_path)
     path = recording / "steps.jsonl"
     rows = [json.loads(line) for line in path.read_text().splitlines()]
-    for row in rows:
-        step = row["step"]
+    for item in rows:
+        step = item["step"]
         kind = {0: "provisional", 3: "flight", 4: "retreat", 5: "handoff"}.get(step, "stable")
         epoch = 1 + int(step >= 6)
-        row["method"]["visual_multifloor"] = dict(
+        item["method"]["visual_multifloor"] = dict(
             epoch=epoch, inventory_step=step, inventory_floor=0,
             frame=dict(kind=kind, eligible=kind == "stable", floor_id=0, epoch=epoch, step=step))
     path.write_text("".join(json.dumps(row) + "\n" for row in rows))

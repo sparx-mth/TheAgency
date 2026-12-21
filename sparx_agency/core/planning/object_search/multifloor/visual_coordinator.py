@@ -12,7 +12,6 @@ from sparx_agency.core.planning.object_search.navigation.scrape_guard import Doo
 from sparx_agency.core.planning.object_search.perception.stair_semantics import (
     EvidenceGrid, StairPerception, geometry_observation)
 from sparx_agency.core.planning.object_search.world_model.stair_terrain import StairTerrain
-from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear

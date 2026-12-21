@@ -5,10 +5,7 @@ from dataclasses import asdict, dataclass, replace
 import math
 from typing import Optional, Tuple
 
-import numpy as np
-
 from sparx_agency.core.planning.exploration.room_costs import build_instance
-from .action_budget import ceil
 from .floor_potential import fresh_gain
 from .records import Key, Option
 

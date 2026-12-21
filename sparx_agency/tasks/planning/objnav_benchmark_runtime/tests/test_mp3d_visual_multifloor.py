@@ -130,7 +130,11 @@ def test_shards_forward_rednet_without_starting_services(tmp_path, monkeypatch):
 @pytest.mark.parametrize("existing", [0, 1])
 def test_shell_owns_only_the_rednet_it_launched(tmp_path, existing):
     helper = tmp_path / "fake"
-    helper.write_text("#!/bin/sh\nexec sleep 10\n")
+    helper.write_text("""#!/bin/sh
+trap 'echo terminated > "$HOME/terminated"; exit 0' TERM
+echo ready > "$HOME/ready"
+for i in $(seq 1 150); do sleep .02; done
+""")
     helper.chmod(0o700)
     receipt = tmp_path / "pin.json"
     receipt.write_text("{}")
@@ -143,7 +147,14 @@ REDNET_PRIORS=none; RESOURCE_MONITOR_PID=""; SEGMENTER_PID=""; DETECTOR_PID=""; 
 say() { printf '%s\n' "$*"; }
 die() { exit 9; }
 curl() { [[ "$existing" == 1 ]]; }
-objnav_wait_for_url() { [[ "$1" == http://127.0.0.1:18117/health && "$2" == 300 ]]; }
+objnav_wait_for_url() {
+  [[ "$1" == http://127.0.0.1:18117/health && "$2" == 300 ]]
+  for i in {1..100}; do
+    if [[ -f "$HOME/ready" ]]; then return 0; fi
+    sleep .02
+  done
+  return 1
+}
 objnav_rednet_defaults
 trap objnav_services_cleanup EXIT
 objnav_rednet_up
@@ -156,9 +167,9 @@ printf '%s\n' "${REDNET_FLAGS[@]}" > "$2/flags"
     assert "--rednet-receipt" in (tmp_path / "flags").read_text()
     pid = (tmp_path / "pid").read_text().strip()
     if existing:
-        assert not pid
+        assert not pid and not (tmp_path / "ready").exists()
     else:
-        assert pid and not Path("/proc", pid).exists()
+        assert pid and not Path("/proc", pid).exists() and (tmp_path / "terminated").is_file()
 
 
 def test_shell_presets_reject_unbudgeted_or_contradictory_settings(tmp_path):

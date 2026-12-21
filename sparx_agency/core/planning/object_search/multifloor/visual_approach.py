@@ -8,7 +8,7 @@ from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
 from .action_budget import angle, ceil
-from .records import Option, PortalState
+from .records import PortalState
 
 
 class PortalApproach:
