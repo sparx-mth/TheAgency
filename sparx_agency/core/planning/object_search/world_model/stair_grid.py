@@ -15,6 +15,8 @@ def build_support_grid(terrain, pose):
     t.offset = (int(math.floor(pose.x / r)) - half, int(math.floor(pose.y / r)) - half)
     heights = _visible_support(t, pose, 2 * half + 1)
     measured = np.isfinite(heights)             # horizontal support of the cell's own, before anything is borrowed
+    t.measured = measured
+    t.measured_heights = heights.copy()
     planar = _borrow_floor(t, pose, heights)
     _close_holes(heights, t.params.max_step_m)
     _footprint(t, pose, heights, half)

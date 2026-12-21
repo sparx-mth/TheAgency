@@ -156,6 +156,14 @@ class StairTerrain:
         build_support_grid(self, pose)
         self._candidate_paths(pose)
 
+    def traversal_grid(self, pose):
+        """Try the observed support without a borrowed stair wall or a second sensor update."""
+        from copy import copy
+        trial = copy(self)
+        trial.traversing = True
+        build_support_grid(trial, pose)
+        return trial
+
     def _candidate_paths(self, pose):
         self.candidates = []
         distances, _ = self.distances
