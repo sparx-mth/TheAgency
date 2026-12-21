@@ -94,6 +94,8 @@ class _ObservedSearchPolicy:
         self.frame_log = frame_log
         self.settings = settings or RPTSettings()
         s = self.settings
+        if s.visual_multifloor.enabled and self.uses_room_loop:
+            raise ValueError("visual_multifloor is only available to visual rpt")
         if s.segmentation and segmenter is None:
             raise ValueError("RPTSettings.segmentation is on but no segmenter was given; no silent box fallback")
         if s.local_exploration == "falcon":

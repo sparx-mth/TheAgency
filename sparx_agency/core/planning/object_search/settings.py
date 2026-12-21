@@ -1,13 +1,14 @@
 """Configuration shared by the preserved frontier baseline and FALCON adaptation."""
 from __future__ import annotations
 
-from dataclasses import dataclass, field
+from dataclasses import InitVar, dataclass, field
 import math
 
 from sparx_agency.core.planning.exploration.falcon.params import FalconParams
 from sparx_agency.core.localization.floor_atlas import MultiFloorParams
 from sparx_agency.core.planning.object_search.exploration.doorway_candidates import PeekSettings
 from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings
+from sparx_agency.core.planning.object_search.multifloor.settings import VisualMultiFloorSettings
 from sparx_agency.core.planning.object_search.closing.target_closing import TargetClosingSettings
 from sparx_agency.core.planning.object_search.navigation.settings import (KinematicSettings, LookDownSettings,
                                                                            ScrapeSettings)
@@ -69,7 +70,7 @@ class RPTSettings:
             staircase and every observed drop below the storey plane is
             impassable for frontiers, openings, peeks and routes, and no goal
             off the spawn plane is accepted (``core/planning/object_search/multifloor/spawn_floor_guard.py``).
-            ``True`` enables multi-storey search in the room policy only.
+            Visual traversal additionally requires the explicit active treatment.
         floor_plane_bound_m: With stair traversal forbidden, how far the
             storey the agent stands on may lie from the spawn height before
             every goal on it is refused -- the ``Z_spawn +/- 0.5 m`` plane.
@@ -261,8 +262,15 @@ class RPTSettings:
     multifloor: MultiFloorParams = field(default_factory=MultiFloorParams)
     room_search: dict = field(default_factory=dict)
     room_labels: dict = field(default_factory=dict)
+    # Preserve legacy asdict locks. Enabled treatments are serialized separately.
+    visual_multifloor: InitVar[VisualMultiFloorSettings] = VisualMultiFloorSettings()
 
-    def __post_init__(self):
+    def __post_init__(self, visual_multifloor):
+        if isinstance(visual_multifloor, dict):
+            visual_multifloor = VisualMultiFloorSettings(**visual_multifloor)
+        if not isinstance(visual_multifloor, VisualMultiFloorSettings):
+            raise ValueError("visual_multifloor must be a settings object")
+        object.__setattr__(self, "visual_multifloor", visual_multifloor)
         for key in ("map_size_m", "map_resolution_m", "action_time_s", "stop_distance_m", "body_height_m", "body_radius_m",
                     "preferred_clearance_m", "min_clearance_m", "landmark_dedupe_radius_m", "floor_plane_bound_m",
                     "step_down_m", "stair_margin_m", "step_surface_band_m"):
@@ -347,6 +355,8 @@ class RPTSettings:
             value = getattr(self, name)
             if not isinstance(value, dict) or not all(isinstance(key, str) for key in value):
                 raise ValueError("%s must be a JSON object of setting overrides" % name)
+        if visual_multifloor.enabled:
+            self.validate_frontier_method()
 
     def validate_frontier_method(self):
         """Reject settings for a different experiment rather than quietly ignoring them on a visual run."""
@@ -354,7 +364,15 @@ class RPTSettings:
             raise ValueError("rpt uses VLM-scored frontiers; choose rpt_room_llm or falcon-yolo for FALCON")
         if self.room_labels or self.room_search or self.doorway_peek.enabled or self.doorway_peek.gate_floor_departure:
             raise ValueError("room options and doorway peeks require --agent rpt_room_llm")
-        if self.allow_stair_traversal:
+        visual = self.visual_multifloor
+        if visual.enabled:
+            if self.allow_stair_traversal != (visual.mode == "active"):
+                raise ValueError("allow_stair_traversal must match visual_multifloor active mode")
+            if (not self.segmentation or self.target_closing.method != "ascent"
+                    or self.frontier_lifecycle.mode == "legacy" or not self.multifloor.enabled
+                    or self.multifloor.stair_source != "observed"):
+                raise ValueError("visual_multifloor requires anchored frontiers, observed atlas, segmentation and ASCENT")
+        elif self.allow_stair_traversal:
             raise ValueError("--agent rpt avoids stairs; allow_stair_traversal requires a different agent")
 
     def planner_params(self) -> WeightedAStarParams:
