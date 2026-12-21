@@ -66,12 +66,17 @@ def storey_facts(ids: Sequence[str], episodes_dir: Path, levels_csv: Optional[Pa
             goals_cache[scene] = load_goals(Path(episodes_dir), scene)
         published = published_episode(goals_cache[scene], int(index))
         start_z = published["start"][2]
-        dz = min((abs(v[2] - start_z) for v in published["view_points"]), default=float("nan"))
+        offsets = [v[2] - start_z for v in published["view_points"] if math.isfinite(v[2] - start_z)]
+        dz = min(map(abs, offsets), default=None)
+        same = None if dz is None else dz <= storey_m
+        direction = ("unknown" if same is None else "same" if same else "up" if min(offsets) > storey_m
+                     else "down" if max(offsets) < -storey_m else "either")
         record = survey.get(episode_id) or {}
         levels = [float(v) for v in record.get("level_heights_m", "").split()] if record else []
         goal_levels = sorted({_nearest_level(v[2], levels) for v in published["view_points"]} - {None}) if levels else []
-        out[episode_id] = {"start_z_m": round(start_z, 3), "nearest_view_point_dz_m": round(dz, 3),
-                           "same_storey": dz <= storey_m,
+        out[episode_id] = {"start_z_m": round(start_z, 3), "nearest_view_point_dz_m": round(dz, 3) if dz is not None else None,
+                           "same_storey": same, "direction": direction, "start_kind": record.get("start_kind"),
+                           "target_category": published["category"],
                            "survey_same_level": (record.get("start_level") == record.get("goal_level")) if record else None,
                            "levels_m": levels, "start_level": _nearest_level(start_z, levels) if levels else None,
                            "goal_levels": goal_levels}
@@ -102,10 +107,12 @@ def method_transitions(row: dict) -> Optional[dict]:
     # A traversal that arrived carries its completion reason and the storey it reached (``observe``); one the
     # policy abandoned (``_abandon``) is appended with its diagnostics as they stood: no reason, mid-TRAVERSE or
     # RETREAT. Both are attempts.
+    visual = policy.get("visual_multifloor") or {}
+    transactions = visual.get("transitions") if not visual.get("shadow") else None
     return {"floor_arrivals": len(arrivals),
             "completed_stair_transitions": sum(1 for c in completed if isinstance(c, dict) and c.get("completion_reason")
                                                and c.get("destination") is not None),
-            "stair_transition_attempts": len(completed),
+            "stair_transition_attempts": len(transactions) if transactions is not None else len(completed),
             "floor_revisions": int(policy.get("floor_revisions") or 0)}
 
 
@@ -177,7 +184,7 @@ def transition_summary(rows: Dict[str, dict], ids: Sequence[str], facts: Dict[st
     out = {"method_rows": sum(1 for v in method.values() if v is not None),
            "trajectory_rows": sum(1 for v in trajectory.values() if v is not None), "groups": {}}
     for name, member in (("all", lambda k: True), ("same_storey", lambda k: facts[k]["same_storey"]),
-                         ("cross_storey", lambda k: not facts[k]["same_storey"])):
+                         ("cross_storey", lambda k: facts[k]["same_storey"] is False)):
         group = [k for k in ids if member(k)]
         m = [method[k] for k in group if method[k] is not None]
         t = [trajectory[k] for k in group if trajectory[k] is not None]
@@ -240,7 +247,7 @@ def report(arms: Sequence[tuple], *, episodes_dir: Path = DEFAULT_EPISODES_DIR, 
     facts = storey_facts(ids, episodes_dir, levels_csv, storey_m)
     groups = OrderedDict((("all", ids),
                           ("same_storey", [k for k in ids if facts[k]["same_storey"]]),
-                          ("cross_storey", [k for k in ids if not facts[k]["same_storey"]])))
+                          ("cross_storey", [k for k in ids if facts[k]["same_storey"] is False])))
     survey_groups = OrderedDict((("survey_same_level", [k for k in ids if facts[k]["survey_same_level"] is True]),
                                  ("survey_other_level", [k for k in ids if facts[k]["survey_same_level"] is False])))
     base_name, base = loaded[0]

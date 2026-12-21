@@ -412,10 +412,12 @@ class _ObservedSearchPolicy:
         floors = getattr(self, "visual_floors", None)
         if floors is not None:
             floors.notify_action(observation, action)
+            floors.diagnostics.emitted(observation, action)
             if floors.active and floors.proposed == DiscreteAction.MOVE_FORWARD and action != floors.proposed:
                 self.kinematic.invalidate("safety_veto")
-            if floors.active and (floors.state.transaction is not None or self._action_owner in ("handoff", "safety")):
-                self.telemetry.emitted(observation, action, self.telemetry.phase)
+            if floors.active and (floors.state.transaction is not None or self._action_owner in (
+                    "handoff", "safety", "last_step", "spawn_recovery")):
+                self.telemetry.emitted(observation, action, self.telemetry.phase, stamp_curve=False)
                 return
         self.kinematic.note_action(observation, action)
         if self.closing.active:
@@ -838,6 +840,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     def _plan(self, observation):
         # The Habitat adapter uses +inf for a clipped far pixel. Don't let another
         # adapter turn saturation into an occupied wall or a measured target.
+        if self.settings.visual_multifloor.enabled:
+            self.visual_floors.diagnostics.begin(observation)
         far = np.isfinite(observation.depth_m) & (observation.depth_m >= observation.camera.max_depth_m)
         if np.any(far):
             depth = observation.depth_m.copy()
@@ -922,8 +926,9 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     def filter_action(self, observation, action):
         # Direct closing/inspection steps do not always have an A* path. The measured
         # stair/drop exclusion applies to them too. A trail retreat returns to the storey.
-        if self.settings.visual_multifloor.mode == "active":
+        if self.settings.visual_multifloor.enabled:
             self.visual_floors.proposed = action
+        if self.settings.visual_multifloor.mode == "active":
             if self.visual_floors.state.transaction is not None:
                 return self.visual_floors.motion.filter_action(observation, action)
             if action == DiscreteAction.MOVE_FORWARD and self.kinematic.lattice.move_refused(
@@ -975,6 +980,8 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
 
     def episode_info(self):
         return {"method": self.name, "pipeline_variant": self.variant, "frontier_search": self.frontiers.diagnostics(),
+                **({"visual_multifloor": self.visual_floors.diagnostics.episode()}
+                   if self.settings.visual_multifloor.enabled else {}),
                 **({"frontier_gaps": dict(self.frontier_gaps.stats)} if self.frontier_gaps is not None else {}),
                 "detector_prompts": list(getattr(self.closing, "detector_prompts", None) or self.episode_prompts(self.target)),
                 "solver_records": self._solver_records, "plan_calls": self._plan_calls, **self._llm_answer_counts(),

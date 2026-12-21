@@ -5,6 +5,7 @@ from dataclasses import asdict, replace
 import math
 
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
+from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
 from .action_budget import angle, ceil
 from .records import Option, PortalState
@@ -42,11 +43,13 @@ class PortalApproach:
             owner.reviews.last_inspection = obs.step
             self.portal.inspections += 1
 
-    def charge(self):
+    def charge(self, action):
         if self.aim is None:
             self.spent += 1
         else:
             self.scanned += 1
+            if action in (DiscreteAction.TURN_LEFT, DiscreteAction.TURN_RIGHT):
+                self.event["align"] = self.event.get("align", 0) + 1
         self.event.update(actions=self.spent, validation_actions=self.scanned)
 
     def finish(self, obs, reason, *, defer=False):

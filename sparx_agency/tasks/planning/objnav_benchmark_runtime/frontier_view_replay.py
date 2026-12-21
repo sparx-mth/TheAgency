@@ -160,6 +160,7 @@ class EpisodeReplay:
     last_nodes: Dict[int, Tuple[int, int, FrontierNode, AgentPose]] = field(default_factory=dict)
     checked: Dict[tuple, int] = field(default_factory=dict)
     first_frame: int = 0
+    capture_visits: Optional[Dict[int, tuple]] = None
 
     def world(self, step: int, floor_id: int):
         """``(world, settled)`` -- the occupancy grid and the settled unknown as they stood after action ``step``."""
@@ -168,7 +169,14 @@ class EpisodeReplay:
 
     def offered(self, variant: Variant, step: int) -> List[FrameRecord]:
         """The frames ``variant`` may choose from at action ``step``."""
-        return self.frames.until(step) if variant.frames == ALL_FRAMES else self.frames.at(step)
+        offered = self.frames.until(step) if variant.frames == ALL_FRAMES else self.frames.at(step)
+        return self.fenced(offered, step)
+
+    def fenced(self, records, step):
+        if self.capture_visits is None:
+            return records
+        visit = self.capture_visits.get(step)
+        return [r for r in records if visit is not None and self.capture_visits.get(r.step) == visit]
 
 
 def grid_world(grid, maps: MapAtStep) -> OccupancyGrid2D:
@@ -296,9 +304,31 @@ def replay(directory, frames_root=None, camera=None, view_settings: Optional[Vie
     anchored = lifecycle.mode != 'legacy'
     registry = AnchoredRegistry(lifecycle, settings=node_settings) if anchored else node_settings.registry()
     paused = False
+    visit = None
+    if any("visual_multifloor" in (row.get("method") or {}) for row in rows):
+        replayed.capture_visits = {}
     for row in rows:
         step, pose = int(row["step"]), pose_of(row)
         floor_id = int((row.get("method") or {}).get("floor_id", 0) or 0)
+        if replayed.capture_visits is not None:
+            method = row.get("method") or {}
+            visual = method.get("visual_multifloor") or {}
+            tag = visual.get("frame") or {}
+            if (not tag.get("eligible") or tag.get("step") != step or tag.get("floor_id") != floor_id
+                    or tag.get("epoch") != visual.get("epoch") or tag.get("kind") not in ("stable", "approach", "inspection")
+                    or visual.get("inventory_step") != step or visual.get("inventory_floor") != floor_id):
+                replayed.steps.append(dict(step=step, floor=floor_id, clusters=0, nodes=[], cells=[], as_recorded=None))
+                continue
+            current = (floor_id, tag["epoch"])
+            replayed.capture_visits[step] = current
+            if current != visit:
+                replayed.first_frame = step
+                if visit is not None:
+                    # Registry retains dead faces per floor. A returning ID must still earn new scores.
+                    for ledger in replayed.ledgers.values():
+                        ledger.nodes.clear()
+                    replayed.checked.clear()
+                visit = current
         world, settled, inventory = inventory_at(maps, planner, step, floor_id, pose, partition=lifecycle.partition)
         if anchored:
             method = row.get('method') or {}
@@ -358,7 +388,7 @@ def _score(replayed: EpisodeReplay, variant: Variant, world, settled, nodes: Seq
                    reference_z=pose.z, fill=ledger.accumulating)
     replayed.last_views[variant.name].update(views)
     scored = []
-    records = {r.name: r for r in replayed.frames.until(step)}
+    records = {r.name: r for r in replayed.fenced(replayed.frames.until(step), step) if r.step >= replayed.first_frame}
 
     def accept(i, chosen, upgrade=False):
         ledger.mark_scored(i, step, chosen.names, upgrade=upgrade, evidence=dict(quality=chosen.score, through=chosen.through_fraction,
@@ -370,11 +400,15 @@ def _score(replayed: EpisodeReplay, variant: Variant, world, settled, nodes: Seq
         accept(i, views[i])
     for i in ledger.upgradable():
         rec = ledger.nodes[i]
+        if any(n not in records for n in rec.frames):
+            continue
         since = max(rec.history[-1]['step'], replayed.checked.get((variant.name, i), -1))
         if since >= step:
             continue
         candidates = records if variant.frames == ALL_FRAMES else {r.name: r for r in offered + [records[n] for n in rec.frames]}
         retained = replayed.last_views[variant.name][i].views if ledger.accumulating else ()
+        if any(v.name not in records for v in retained):
+            continue
         update = challenger(world, by_id[i], candidates, rec.history, since, replayed.frames.camera,
                             variant.settings, settled, pose.z, retained=retained)
         if update and variant.frames == CURRENT_FRAME:

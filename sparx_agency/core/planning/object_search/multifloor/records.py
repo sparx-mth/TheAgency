@@ -414,3 +414,6 @@ class FloorState:
     portal_ids: Set[int] = field(default_factory=set)
     last_review: Optional[GateDecision] = None
     departure_snapshot: Optional[PlanningSnapshot] = None
+    orientation_actions: int = 0
+    first_target_step: Optional[int] = None
+    coverage: Optional[float] = None

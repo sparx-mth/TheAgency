@@ -261,7 +261,11 @@ def method_snapshot(policy):
     closing = getattr(policy, "closing", None)
     if closing is not None and closing.active:
         state = "TARGET_" + closing.phase
+    visual = getattr(policy, "visual_floors", None)
+    if visual is not None and visual.active:
+        state = visual.state.phase
     return {"state": state, "pipeline_variant": getattr(policy, "variant", getattr(policy, "name", None)),
+            **({"visual_multifloor": visual.diagnostics.last} if visual is not None else {}),
             "floor_id": getattr(getattr(policy, "mapping", None), "floor_id", 0),
             "target_closing": closing.diagnostics() if closing is not None else {},
             "control_counters": {"room_llm": getattr(graph, "queries", 0),

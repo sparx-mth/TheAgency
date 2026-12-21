@@ -470,7 +470,11 @@ class VisualFloorCoordinator:
             return
         if self.progress is not None and owner != "handoff":
             if self.approach is not None:
-                self.approach.charge()
+                self.approach.charge(action)
+            if owner == "warmup":
+                self.progress.floor.orientation_actions += 1
+            if owner == "target_closing" and self.policy.closing.track and self.progress.floor.first_target_step is None:
+                self.progress.floor.first_target_step = obs.step
             if owner == "search":
                 self.reviews.adopted(obs)
             self.progress.charge(obs.step, owner, action)

@@ -173,7 +173,8 @@ class FloorProgress:
             del self.episode.conversions[:-cfg.conversion_samples]
             del self.episode.continuations[:-cfg.conversion_samples]
         f.attempts.append(dict(group_id=g.group_id, step=self.last_step, start=a.start_step, reason=reason,
-                               failed=failed, inspected_m2=gained, resolved=resolved, successor_m2=len(new) * area))
+                               failed=failed, inspected_m2=gained, resolved=resolved, successor_m2=len(new) * area,
+                               predicted_m2=g.unique_m2, predicted_eq_m2=g.gain_eq_m2, viewed=viewed))
         self._counters[reason] += 1
         f.groups = tuple(replace(o, failures=o.failures + 1 if failed else 0, attempts=o.attempts + 1,
                                  last_gain_step=o.last_gain_step if failed else self.last_step)

@@ -215,6 +215,11 @@ class EpisodeRecorder:
 		inventory_step = search.inventory_step
 		paused = getattr(self.policy, '_spawn_paused', False)
 		visual = getattr(self.policy, 'visual_floors', None)
+		if visual is not None and not search.nodes and inventory_step < step:
+			return dict(schema='live-frontier-cells/1', floor_id=self.policy.mapping.floor_id,
+			            shape=list(self.panels.shape), origin=list(self.panels.origin),
+			            resolution_m=self.panels.resolution, nodes=[], held_from_step=inventory_step,
+			            held_reason=visual.state.phase)
 		if (paused or visual is not None) and search.nodes and inventory_step < step:
 			if self._inventory_frame is None:
 				raise ValueError('No recorded frame for held frontier inventory')

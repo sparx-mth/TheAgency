@@ -339,6 +339,9 @@ def lean_episode_info(info: Dict[str, Any]) -> Dict[str, Any]:
     if not isinstance(policy, dict):
         return out
     lean = {}  # type: Dict[str, Any]
+    if "visual_multifloor" in policy:
+        visual = policy["visual_multifloor"]
+        lean["visual_multifloor"] = {key: visual[key] for key in ("schema", "shadow", "summary")}
     for key in LEAN_POLICY_KEYS:
         if key in policy:
             lean[key] = _prune(policy[key])

@@ -56,7 +56,7 @@ class ExplorationMetrics:
                            "new_m2": round(gain, 4), "phase": self.phase})
         return gain
 
-    def emitted(self, observation, action, phase):
+    def emitted(self, observation, action, phase, *, stamp_curve=True):
         name = action.name
         self.actions[name] += 1
         self.allocation[phase] += 1
@@ -65,7 +65,7 @@ class ExplorationMetrics:
         self.repeated_turns += int(turn and previous_turn and name == self.last_action)
         self.turn_reversals += int(turn and previous_turn and name != self.last_action)
         self.last_action = name
-        if self.curve:
+        if stamp_curve and self.curve:
             self.curve[-1].update(emitted_action=name, phase=phase)
 
     def report(self):
