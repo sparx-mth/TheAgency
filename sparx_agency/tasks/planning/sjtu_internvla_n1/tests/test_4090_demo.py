@@ -89,17 +89,34 @@ def test_warmup_alone_is_not_a_presentation(tmp_path):
         presentation.render(tmp_path, 90)
 
 
+def test_repeated_camera_stamps_fail_before_encoding(tmp_path):
+    stats = dict(s1_trt=True, s2=True, frames=60, elapsed=1, camera_frames=60,
+                 timeline=[[n/60, min(n, 10)] for n in range(60)])
+    (tmp_path / 'flight.mkv.json').write_text(json.dumps(stats))
+    with pytest.raises(RuntimeError, match='frozen sensor'):
+        presentation.render(tmp_path, 1)
+
+
 @pytest.mark.skipif(not (shutil.which('ffmpeg') and shutil.which('ffprobe')), reason='needs FFmpeg')
-def test_full_media_edit(tmp_path):
+@pytest.mark.parametrize('fps,height', [(15, 788), (60, 980)])
+def test_full_media_edit(tmp_path, monkeypatch, fps, height):
+    monkeypatch.delenv('N1_PRESENTATION_WAV', raising=False)
     presentation.check()
     (tmp_path / 'voice.json').write_text(json.dumps(dict(hebrew='\u05d3\u05dc\u05ea', english='Door',
                                                          decode_ms=49, translation_ms=3)))
-    (tmp_path / 'flight.mkv.json').write_text(json.dumps(dict(s1_trt=True, s2=True, frames=15,
-                                                             elapsed=1, camera_frames=12)))
+    stats = dict(s1_trt=True, s2=True, frames=fps, elapsed=1, camera_frames=fps)
+    if fps == 60:
+        stats['timeline'] = [[n/fps, n] for n in range(fps)]
+        monkeypatch.setenv('N1_PRESENTATION_WAV', str(tmp_path / 'command.wav'))
+    (tmp_path / 'flight.mkv.json').write_text(json.dumps(stats))
     subprocess.run(['ffmpeg', '-v', 'error', '-f', 'lavfi', '-i', 'sine=duration=0.6:sample_rate=16000',
-                    '-f', 'lavfi', '-i', 'testsrc2=size=1920x788:rate=15:duration=1',
+                    '-f', 'lavfi', '-i', f'testsrc2=size=1920x{height}:rate={fps}:duration=1',
                     '-map', '0:a', str(tmp_path / 'command.wav'), '-map', '1:v', '-c:v', 'ffv1',
                     str(tmp_path / 'flight.mkv')], check=True, timeout=30)
     presentation.render(tmp_path, 1)
+    pcm = subprocess.check_output(['ffmpeg', '-v', 'error', '-i', str(tmp_path / 'presentation.mkv'),
+                                   '-vn', '-f', 's16le', '-'])
+    with wave.open(str(tmp_path / 'command.wav')) as wav:
+        assert pcm.startswith(wav.readframes(wav.getnframes()))
     subprocess.run(['ffmpeg', '-xerror', '-v', 'error', '-i', str(tmp_path / 'presentation.mp4'),
                     '-f', 'null', '-'], check=True, timeout=30)
