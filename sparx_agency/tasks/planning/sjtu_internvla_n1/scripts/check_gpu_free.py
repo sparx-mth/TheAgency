@@ -74,21 +74,24 @@ def _voice_budget(stage, server_pid=None):
     # These profiles are only used by the dedicated, allocator-capped NF4/TRT
     # server and device-isolated Intel renderer. A real full-history S2 + S1
     # warmup here left 1410 MiB free, with ~19 GiB available on the host.
-    laptop = {"laptop-cold": (7400, 18 * 1024), "laptop-scene": (1024, 12 * 1024),
-              "laptop-live": (512, 4 * 1024)}
-    if stage in laptop:
-        gpu_floor, ram_floor = laptop[stage]
+    guarded = {"laptop-cold": (7400, 18 * 1024), "laptop-scene": (1024, 12 * 1024),
+               "laptop-live": (512, 4 * 1024), "4090-cold": (21 * 1024, 26 * 1024),
+               "4090-scene": (2048, 12 * 1024), "4090-live": (1024, 4 * 1024)}
+    if stage in guarded:
+        gpu_floor, ram_floor = guarded[stage]
     try:
+        if stage == '4090-cold' and _smi('--query-gpu=name', ['--id=0']) != [['NVIDIA GeForce RTX 4090']]:
+            raise ValueError('GPU 0 must be a desktop RTX 4090')
         row, = _smi("--query-gpu=memory.free", ["--id=0"])
         gpu_free = int(row[0])  # memory.total minus memory.used includes reserved memory!
         lines = Path("/proc/meminfo").read_text().splitlines()
         ram_free = int(next(s for s in lines if s.startswith("MemAvailable:")).split()[1]) // 1024
-        if stage in laptop:
+        if stage in guarded:
             rows = _smi("--query-compute-apps=pid", ["--id=0"])
             actual = {int(r[0]) for r in rows}
-            if stage != "laptop-cold" and not server_pid:
-                raise ValueError("a laptop scene requires the PID of the prewarmed server")
-            expected = set() if stage == "laptop-cold" else {server_pid}
+            if not stage.endswith('-cold') and not server_pid:
+                raise ValueError("a demo scene requires the PID of the prewarmed server")
+            expected = set() if stage.endswith('-cold') else {server_pid}
             if actual != expected:
                 raise ValueError(f"GPU compute PIDs {sorted(actual)}; expected {sorted(expected)}. "
                                  "Stop other inference jobs first; do not kill your compositor.")
@@ -105,7 +108,8 @@ def _voice_budget(stage, server_pid=None):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--voice-budget", nargs="?", choices=("cold", "scene", "laptop-cold", "laptop-scene", "laptop-live"),
+    parser.add_argument("--voice-budget", nargs="?", choices=("cold", "scene", "laptop-cold", "laptop-scene", "laptop-live",
+                                                             "4090-cold", "4090-scene", "4090-live"),
                         const="cold", help="select the memory budget of the actual serving/rendering profile")
     parser.add_argument("--server-pid", type=int, help="only this compute PID is permitted after laptop prewarm")
     parser.add_argument("--require-empty", action="store_true",

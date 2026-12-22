@@ -8,6 +8,7 @@ import select
 import subprocess
 import sys
 import time
+import wave
 from contextlib import closing
 from pathlib import Path
 from threading import Event
@@ -56,7 +57,10 @@ def main(argv=None):
     parser.add_argument("--one-instruction", action="store_true",
                         help="print only the first final English instruction and exit; fail if unavailable")
     parser.add_argument("--caption-file", type=Path, help="write the two final texts as UTF-8 JSON (one-shot mode)")
+    parser.add_argument("--command-audio", type=Path, help="save the accepted command as WAV with caption timings")
     args = parser.parse_args(argv)
+    if args.command_audio and not args.caption_file:
+        parser.error("--command-audio needs --caption-file")
     if args.caption_file and not args.one_instruction:
         parser.error("--caption-file needs --one-instruction")
     model, vad = load_recognizer(args.device)
@@ -67,7 +71,9 @@ def main(argv=None):
     with closing(wav_blocks(args.wav, started) if args.wav else microphone_blocks()) as source:
         for pcm in utterances(source, vad):
             if args.one_instruction:
+                before = time.monotonic()
                 hebrew = transcribe(model, pcm)
+                decode_ms = (time.monotonic() - before) * 1000
                 if not hebrew.strip():
                     parser.exit(1, "[voice] No instruction: empty final.\n")
                 print(f"[HEBREW ASR]: {hebrew}", file=sys.stderr, flush=True)
@@ -79,8 +85,13 @@ def main(argv=None):
                     parser.exit(1, "[voice] No instruction: translation contains Hebrew or no English words.\n")
                 print(f"[ENGLISH TRANSLATION]: {english}", file=sys.stderr, flush=True)
                 if args.caption_file:
-                    args.caption_file.write_text(json.dumps({"hebrew": hebrew, "english": english},
-                                                            ensure_ascii=False), encoding="utf-8")
+                    captions = {"hebrew": hebrew, "english": english}
+                    if args.command_audio:
+                        with wave.open(str(args.command_audio), 'wb') as audio:
+                            audio.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
+                            audio.writeframes(pcm)
+                        captions.update(decode_ms=decode_ms, translation_ms=mt.translation_ms)
+                    args.caption_file.write_text(json.dumps(captions, ensure_ascii=False), encoding="utf-8")
                 print(english, flush=True)
                 return
             transcript = transcribe_command(model, pcm)

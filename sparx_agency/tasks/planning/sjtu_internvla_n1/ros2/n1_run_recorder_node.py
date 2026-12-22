@@ -165,10 +165,16 @@ class N1RunRecorderNode(Node):
 
         self._panel_w = int(rec.get("panel_width", 640))
         self._panel_h = int(rec.get("panel_height", 480))
+        self._presentation = os.environ.get('SJTU_PRESENTATION') == '4090'
+        if self._presentation:
+            self._panel_w, self._panel_h = 960, 720
+            self._first_frame = None
+            self._live_s1 = self._live_s2 = False
+            self._camera_frames = 0
         caption_file = self.declare_parameter("caption_file", "").value
         self._caption = caption_strip(caption_file, 2 * self._panel_w) if caption_file else None
         video_height = self._panel_h + (len(self._caption) if self._caption is not None else 0)
-        self._record_fps = float(rec.get("fps", 10.0))
+        self._record_fps = 15.0 if self._presentation else float(rec.get("fps", 10.0))
         output = self.get_parameter("output").value or rec.get(
             "output", "/tmp/sjtu_n1/run.mp4")
         os.makedirs(os.path.dirname(output) or ".", exist_ok=True)
@@ -201,7 +207,7 @@ class N1RunRecorderNode(Node):
         self._last_coverage_log_s = 0.0
         self._coverage_checked = False
 
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
+        fourcc = cv2.VideoWriter_fourcc(*('FFV1' if self._presentation else 'mp4v'))
         self._writer = cv2.VideoWriter(output, fourcc, self._record_fps,
                                        (self._panel_w * 2, video_height), True)
         if not self._writer.isOpened():
@@ -267,7 +273,7 @@ class N1RunRecorderNode(Node):
         # numbers for one question, and the one on screen the wrong one. Read
         # only: the supervisor owns the file, this just starts where it is.
         state_file = self._cfg.get("supervisor", {}).get("state_file", "")
-        if state_file and not self._preview:
+        if state_file and not self._preview and not self._presentation:
             if not os.path.isabs(state_file):
                 state_file = os.path.join(_REPO_ROOT, state_file)
             try:
@@ -322,6 +328,8 @@ class N1RunRecorderNode(Node):
                 frame = _imgmsg_to_bgr(msg)
             with self._lock:
                 self._frame = frame
+                if self._presentation:
+                    self._camera_frames += 1
         except Exception as exc:  # noqa: BLE001
             self.get_logger().error("rgb decode failed: %s" % (exc,))
 
@@ -358,6 +366,8 @@ class N1RunRecorderNode(Node):
         gw = d.get("goal_world")
         with self._lock:
             self._goal_world = tuple(float(c) for c in gw) if gw else None
+            if self._presentation:
+                self._trt_curve = d.get('s1_backend') == 'tensorrt' and bool(d.get('from_curve'))
             self._info = OverlayInfo(
                 instruction=d.get("instruction", ""),
                 action=d.get("action") or "",
@@ -395,6 +405,7 @@ class N1RunRecorderNode(Node):
             full = None if self._full is None else self._full.copy()
             info = self._info
             goal_world = self._goal_world
+            trt_curve = getattr(self, '_trt_curve', False)
         if frame is None:
             return
         # AFTER the frame test, deliberately, though be clear about what that
@@ -433,6 +444,10 @@ class N1RunRecorderNode(Node):
         panel = compose(left, right)
         if self._caption is not None:
             panel = np.vstack((panel, self._caption))
+        if self._presentation:
+            self._first_frame = self._first_frame or time.monotonic()
+            self._live_s1 |= trt_curve and (info.s1_ms or 0) > 0
+            self._live_s2 |= (info.s2_ms or 0) > 0
         self._writer.write(panel)
         if self._preview:
             cv2.imshow("Hospital | drone camera and N1 trajectory", panel)
@@ -483,6 +498,11 @@ class N1RunRecorderNode(Node):
             return
         self._writer = None
         writer.release()
+        if self._presentation and self._first_frame is not None:
+            with open(self._output + '.json', 'w', encoding='utf-8') as handle:
+                json.dump(dict(s1_trt=self._live_s1, s2=self._live_s2, frames=self._frames_written,
+                               camera_frames=self._camera_frames,
+                               elapsed=time.monotonic() - self._first_frame), handle)
         if self._preview and self._frames_written:
             cv2.destroyAllWindows()
         self.get_logger().info(
