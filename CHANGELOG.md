@@ -6,6 +6,10 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Changed (2026-12-22, InternVLA-N1 Hospital presentation)
+- The updated InternNav agent uses notifications instead of half-second polling. The opt-in RTX 4090 path keeps all three verified TensorRT stages and Euler updates on GPU, with a paired parity benchmark.
+- The Hospital recorder preserves camera aspect ratio, measures sensor timestamps and closes FFV1 at frame boundaries. Offline editing produces a bilingual RGB/PCM master and fully decoded 1080p30 MP4 at real flight speed.
+
 ### Fixed (MP3D loss-cohort reporting)
 - Live ASCENT progress tolerates the empty journal that precedes `run.json`, but never counts a score without validated metadata. The isolated 698-run workflow compares the corrected arm to both the original losses and the exact matched weights-only snapshot.
 

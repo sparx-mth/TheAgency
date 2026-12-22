@@ -649,6 +649,7 @@ From the repository root, use absolute paths for overrides and the command WAV:
 
 ```bash
 demo=sparx_agency/tasks/planning/sjtu_internvla_n1/scripts
+export N1_ENGINE_DIR="$HOME/trt/internnav/4090/sm89"
 # For a missing, incompatible or unverified selection, build on this machine:
 bash "$demo/prepare_4090.sh"
 # Rehearse with one mono 16 kHz PCM16 command (omit the path for microphone):
@@ -673,9 +674,39 @@ error ≤2 cm, mean relative trajectory error ≤2%, lower median and no worse p
 A failed ten-step gate aborts. These are synthetic tests, not flight validation.
 Repeat the same WAV and spawn; keep ten if the route or full-pipeline rate suffers.
 
-**Review:** `command.wav`, `voice.json`, `flight.mkv` (lossless 15 Hz target),
-`flight.mkv.json`, bag and logs remain beside `presentation.mp4` (1080p H.264,
-30 fps delivery with repeated frames, AAC). The edit requires a committed curve,
+**Rear-door workstation profile.** The office spawn faces its door. For an order
+referring to a room *behind* the aircraft, the measured `mid_gallery_east` start
+faces west. Portal 5 is at (6.53, -9.07); check odometry for the actual initial
+heading, crossing and sustained occupancy of region 5. No such coordinates go
+to the policy. Keep the same start for the baseline and candidate.
+
+```bash
+export SJTU_DRONE_SPAWN='5.30,-9.10,0.20,3.14159'
+export PYTHONNOUSERSITE=1  # if user NumPy shadows the system ROS ABI
+# Before opting in: compare both schedules to the original selected-plan runner.
+python3 "$demo/check_gpu_free.py" --voice-budget 4090-cold && \
+  CUDA_VISIBLE_DEVICES=0 "$N1_PYTHON" -m sparx_agency.tasks.planning.vlas.internvla_n1.trt.benchmark.resident \
+  --engine-dir "$N1_ENGINE_DIR"
+# Use a short, approved single-command WAV. Omit N1_PRESENTATION_WAV to play only the accepted segment.
+export N1_PRESENTATION_WAV="$HOME/Downloads/hospital_command.wav"
+N1_RESIDENT_S1=1 N1_CAPTURE_HZ=60 RECORD_SECONDS=70 N1_STEPS=auto \
+  bash "$demo/run_sjtu_n1.sh" --demo-4090 "$N1_PRESENTATION_WAV"
+```
+
+Redeploy the updated upstream agent for the event-driven worker. With TRT 11.0.0.114
+and this InternNav 0.3.0 checkout, `diffusers==0.33.1` with the documented FFN
+multiplier and training-only gradient checkpointing disabled matches the weights.
+Use `onnxconverter-common==1.14.0` in the conversion environment if 1.16 emits
+invalid Cast types; still require full ONNX validation, the race and precision checks.
+The optional same-request visual-prefill cache requires an external `generate_latents`
+accepting `visual_features`; prewarm checks exact latent equality when present.
+
+**Review:** `command.wav`, `voice.json`, `flight.mkv` (FFV1; 30 Hz target or opt-in 60),
+`flight.mkv.json`, bag and logs remain beside `presentation.mkv` (lossless RGB/PCM)
+and `presentation.mp4` (1080p H.264, 30 fps, AAC). The source file uses nominal
+FPS; the edit follows the monotonic timeline, not the nominal clock. Inspect
+distinct camera stamps separately from timer ticks. Head Hz on screen is the
+reciprocal of smoothed call time, **not** calls per flight second. The edit requires a committed curve,
 live TRT and S2 telemetry, sufficient duration, ≥13.5 recorded frames/s and ≥5
 camera messages/s on average. This does not prove motion or task success. Inspect
 the video for frozen frames, timing and goal alignment; check odometry, not planned
