@@ -91,6 +91,8 @@ def main(argv=None):
                             audio.setparams((1, 2, RATE, 0, 'NONE', 'not compressed'))
                             audio.writeframes(pcm)
                         captions.update(decode_ms=decode_ms, translation_ms=mt.translation_ms)
+                        if getattr(mt, 'model', None):
+                            captions['translation_model'] = mt.model
                     args.caption_file.write_text(json.dumps(captions, ensure_ascii=False), encoding="utf-8")
                 print(english, flush=True)
                 return

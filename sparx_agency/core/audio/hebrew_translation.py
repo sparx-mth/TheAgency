@@ -33,6 +33,7 @@ class Translation:
     english: Optional[str]
     translation_ms: float
     error: Optional[str] = None
+    model: Optional[str] = None
 
 
 def _require(directory, *names):
@@ -92,11 +93,36 @@ def _load_qwen(directory):
     return translate
 
 
+def _load_gemma(directory):
+    model = import_module('llama_cpp').Llama(model_path=str(directory / 'model.gguf'),
+                                            n_ctx=1024, n_threads=6, n_gpu_layers=0, verbose=False)
+    if model.metadata.get('general.architecture') != 'gemma3' or model.metadata.get('gemma3.embedding_length') != '1152':
+        raise TranslationUnavailable('Expected a Gemma 3 1B IT GGUF.')
+    lock = Lock()
+
+    def translate(text):
+        prompt = ('Translate this Hebrew navigation command into English. Preserve all spatial directions. '
+                  'Return only the English imperative sentence.\n' + text)
+        with lock:
+            if '<' in text or len(model.tokenize(prompt.encode('utf-8'))) > 512:
+                raise TranslationUnavailable('Invalid or oversized Gemma input.')
+            choice = model.create_chat_completion(messages=[dict(role='user', content=prompt)],
+                                                  temperature=0, max_tokens=128)['choices'][0]
+        if choice['finish_reason'] != 'stop':
+            raise TranslationUnavailable('Gemma translation did not finish.')
+        return choice['message']['content']
+
+    return translate
+
+
 def _model_directory():
     override = os.environ.get("HEBREW_MT_MODEL_DIR")
     if override:
         return Path(override).expanduser().resolve()
     cache = Path(os.environ.get("XDG_CACHE_HOME") or Path.home() / ".cache")
+    gemma = cache / 'theagency' / 'gemma'
+    if (gemma / 'model.gguf').is_file():
+        return gemma
     return cache / "theagency" / "hebrew-mt" / "model"
 
 
@@ -105,6 +131,8 @@ def _load_model(directory: Path):
     if not directory.is_dir():
         raise TranslationUnavailable(f"There is no local MT model at {directory}. Set HEBREW_MT_MODEL_DIR "
                                      "to a staged model directory.")
+    if (directory / 'model.gguf').is_file():
+        return _load_gemma(directory)
     _require(directory, "model.bin", "config.json")
     config = json.loads((directory / "config.json").read_text(encoding="utf-8"))
     if not isinstance(config, dict):
@@ -144,4 +172,11 @@ def translate_timed(text: str, *, draft: bool = False) -> Translation:
         error = None
     except TranslationUnavailable as exc:
         english, error = None, str(exc)
-    return Translation(english, (perf_counter_ns() - start) / 1e6, error)
+    elapsed = (perf_counter_ns() - start) / 1e6
+    source = None
+    if english and not draft:
+        if command_english(text) is not None:
+            source = 'Command rules'
+        elif (_model_directory() / 'model.gguf').is_file():
+            source = 'Gemma 3 1B IT'
+    return Translation(english, elapsed, error, source)

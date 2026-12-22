@@ -54,6 +54,9 @@ def card(directory, stage, voice):
             raise ValueError('Command too long for readable titles')
         for n, line in enumerate(lines):
             draw.text((960, y + 60 + n*(size+12)), line, anchor='ma', direction=direction, font=face)
+    if voice.get('translation_model'):
+        draw.text((120, 1012), 'Speech to text   /   ivrit.ai Whisper Large v3 Turbo', font=font(30), fill='#62e0ce')
+        draw.text((1020, 1012), 'Hebrew to English   /   ' + voice['translation_model'], font=font(30), fill='#62e0ce')
     image.save(directory / f'stage{stage}.png')
 
 
