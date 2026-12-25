@@ -40,7 +40,7 @@ from sparx_agency.core.planning.exploration.frontier_partitions import PARTITION
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.object_search.perception.target_prompts import target_mask_floor, target_stair_prompts
 from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import (
-    PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR)
+    FRONTIER_SCORER_BLIP2, FRONTIER_SCORER_VLM, PERCEPTION_GROUND_TRUTH, PERCEPTION_SERVICE, STANDARD_DETECTOR)
 from sparx_agency.tasks.planning.objnav_benchmark_runtime import preset_services
 
 #: The ``--agent`` choices every adapter CLI offers, and what each is.
@@ -119,6 +119,12 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         raise ValueError("a ground-truth source was given but --perception is %r" % (args.perception,))
     if oracle and getattr(args, "segmenter_url", None):
         raise ValueError("--perception ground-truth reads its masks from the simulator; --segmenter-url contradicts it")
+    blip_frontiers = getattr(args, "frontier_scorer", FRONTIER_SCORER_VLM) == FRONTIER_SCORER_BLIP2
+    if blip_frontiers and not (oracle and visual):
+        raise ValueError("--frontier-scorer blip2 is for --agent rpt --perception ground-truth "
+                         "(service runs take BLIP-2 from the ASCENT preset)")
+    if blip_frontiers != bool(getattr(args, "frontier_blip_url", None)):
+        raise ValueError("--frontier-scorer blip2 and --frontier-blip-url go together")
     from sparx_agency.core.planning.object_search.settings import RPTSettings
     from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import public_service_url
     overrides = json.loads(args.policy_config.read_text()) if args.policy_config else {}
@@ -179,7 +185,11 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     services = []
     if visual:
         settings.validate_frontier_method()
-    if not baseline and (oracle or args.detector_backend != 'ascent'):
+    if blip_frontiers:
+        from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.blip2_frontier import Blip2FrontierClient
+        client = Blip2FrontierClient(args.frontier_blip_url, timeout_s=getattr(args, "detector_timeout_s", 30.0))
+        services.append(("VLM", client))
+    elif not baseline and (oracle or args.detector_backend != 'ascent'):
         from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
         from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
@@ -286,6 +296,14 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     info["pipeline_variant"] = args.agent
     if frame_log is not None:
         info["frame_log"] = frame_log.describe()
+    if blip_frontiers:
+        from sparx_agency.tasks.planning.objnav_benchmark_runtime.services import blip2_frontier as blip
+        info['frontier_search'].update(model=blip.FRONTIER_MODEL, caption=blip.FRONTIER_PROMPT,
+                                       prompt=blip.FRONTIER_PROMPT_VERSION, valuation='boxed sheet ITC clipped to [0,1]')
+        info.update(llm=dict(backend='blip2', model=blip.FRONTIER_MODEL, base_url=client.url),
+                    llm_identity=identities['VLM'], frontier_scorer=FRONTIER_SCORER_BLIP2,
+                    episode_detector_prompts={c: policy.episode_prompts(label_mapper.target_labels(c))
+                                              for c in label_mapper.categories()})
     if config is not None:
         llm_config = asdict(config)
         llm_config.pop("api_key", None)
