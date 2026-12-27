@@ -8,7 +8,8 @@
 # directory. The extra camera costs render time, so recorded runs are not comparable.
 #
 # Needs: SJTU_PROJECT_DIR (see robots/SJTU/setup/env.sh), an X display, and the
-# fleet venv ($FLEET_PYTHON, default ~/venvs/falcon_fleet/bin/python; see README).
+# fleet venv ($FLEET_PYTHON, default ~/venvs/falcon_fleet/bin/python; see README). $HOST_PYTHON (default
+# $FLEET_PYTHON) runs the config query and metrics; set it on a host without the venv's Python 3.10.
 # Without ROS 2 Humble on the host, the ROS nodes run in a container of $SJTU_IMAGE.
 # Runs land in $FLEET_RUN_ROOT (default ~/falcon_fleet_runs), outside the repo.
 
@@ -39,7 +40,8 @@ case "${SHARING}" in on) SHARING_PARAM=true ;; off) SHARING_PARAM=false ;;
   *) echo "[fleet] --sharing must be on or off" >&2; exit 2 ;; esac
 
 FLEET_PYTHON="${FLEET_PYTHON:-${HOME}/venvs/falcon_fleet/bin/python}"
-[[ -x "${FLEET_PYTHON}" ]] || { echo "[fleet] no python at ${FLEET_PYTHON}; see README (venv)" >&2; exit 1; }
+HOST_PYTHON="${HOST_PYTHON:-${FLEET_PYTHON}}"
+[[ -x "${HOST_PYTHON}" ]] || { echo "[fleet] no python at ${HOST_PYTHON}; see README (venv)" >&2; exit 1; }
 # This machine has only the base SJTU image; bringup then runs Fast DDS, so the host does too.
 : "${SJTU_IMAGE:=sjtu_drone_clean:humble_ros2}"
 export SJTU_IMAGE
@@ -51,7 +53,7 @@ export FASTRTPS_DEFAULT_PROFILES_FILE="${SJTU_SETUP}/fastdds_udp_only.xml"
 export FASTDDS_DEFAULT_PROFILES_FILE="${FASTRTPS_DEFAULT_PROFILES_FILE}"
 export PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}"
 
-config_query() { "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.config "${CONFIG}" "$1"; }
+config_query() { "${HOST_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.config "${CONFIG}" "$1"; }
 WORLD="$(config_query --world)"
 DRONES=($(config_query --ids))
 export SJTU_DRONES="$(config_query --sjtu-drones)"
@@ -97,7 +99,7 @@ cleanup() {
   sleep 2
   docker stop "${CONTAINER}" >/dev/null 2>&1 || true
   [[ "${NODES_IN_CONTAINER}" -eq 1 ]] && docker stop "${NODES_CONTAINER}" >/dev/null 2>&1 || true
-  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.metrics "${RUN_DIR}" | tee "${RUN_DIR}/summary.json"
+  "${HOST_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.metrics "${RUN_DIR}" | tee "${RUN_DIR}/summary.json"
 }
 trap cleanup EXIT
 

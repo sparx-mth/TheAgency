@@ -202,3 +202,39 @@ def test_an_unknown_speck_in_a_doorway_does_not_seal_it():
                            WeightedAStarParams(inflate_radius_m=0.2, inflate_floor_m=0.2), body_radius_m=0.26)
     result = step.plan(world, AgentPose(3.0, 1.0, 0, 0), CAMERA, 1.6, [], [], 0, prefer_global=True)
     assert result.status == "relocating" and result.target.xy[1] > 4.0
+
+
+def outside_band(world, xy, band_m):
+    width_m, height_m = world.grid.shape[1] * RES, world.grid.shape[0] * RES
+    return band_m <= xy[0] <= width_m - band_m and band_m <= xy[1] <= height_m - band_m
+
+
+def test_a_frontier_in_the_map_edge_band_is_never_a_target():
+    """20.12 night (n04_on): a drone sat 2.5 min at the map edge, where OwnMap maps nothing."""
+    assert stepper().plan(corridor(), AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 0).status == "relocating"
+    banded = stepper().plan(corridor(), AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 0, edge_band_m=3.5)
+    assert banded.status == "exhausted" and banded.target is None
+
+
+def test_a_frontier_outside_the_explore_box_is_never_a_target():
+    box = (0.0, 0.0, 10.0, 4.0)   # the corridor's open end at x 12.8 m lies outside
+    boxed = stepper().plan(corridor(), AgentPose(1.6, 2.0, 0, 0), CAMERA, 1.6, [], [], 0, explore_box=box)
+    assert boxed.status == "exhausted" and boxed.target is None
+
+
+def test_a_drone_outside_the_explore_box_plans_its_way_back_in():
+    grid = np.full((100, 200), UNKNOWN, np.int8)
+    grid[20:80, 5:150] = FREE
+    box = (10.0, 0.0, 20.0, 10.0)
+    result = stepper().plan(world_of(grid), AgentPose(5.0, 5.0, 0, 0), CAMERA, 1.6, [], [], 0, explore_box=box)
+    assert result.target is not None, result.status
+    assert box[0] <= result.target.xy[0] <= box[2] and box[1] <= result.target.xy[1] <= box[3]
+
+
+def test_a_drone_inside_the_edge_band_plans_its_way_back_in():
+    grid = np.full((100, 200), UNKNOWN, np.int8)
+    grid[20:80, 5:150] = FREE
+    world = world_of(grid)
+    result = stepper().plan(world, AgentPose(1.0, 5.0, 0, 0), CAMERA, 1.6, [], [], 0, edge_band_m=2.0)
+    assert result.target is not None, result.status
+    assert outside_band(world, result.target.xy, 2.0)

@@ -60,3 +60,13 @@ def test_the_trail_and_the_planned_path_are_drawn_over_the_map():
     px, py = painter.pixel(3.0, 1.5)
     assert tuple(frame[HEADER_H + ty, tx]) != tuple(painter.background()[ty, tx])
     assert tuple(frame[HEADER_H + py, px]) != tuple(painter.background()[py, px])
+
+
+def test_without_a_side_camera_the_fronts_share_one_row():
+    red = np.zeros((360, 540, 3), np.uint8)
+    red[:] = (0, 0, 255)
+    drones = [DroneView("d1"), DroneView("d2"), DroneView("d3", front=red)]
+    frame = compose_views_frame(drones, 0.0, "", side_camera=False)
+    assert frame.shape == (views_frame_height(3, side_camera=False), WIDTH, 3) and frame.shape[0] % 2 == 0
+    assert frame.shape[0] < views_frame_height(1)
+    assert tuple(frame[frame.shape[0] - 10, WIDTH - 10]) == (0, 0, 255)

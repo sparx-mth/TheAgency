@@ -23,8 +23,10 @@ from rooster_manager_interfaces.msg import RoosterState
 
 from sparx_agency.robots.common.math_utils import clamp_symmetric
 
+FLIGHT_MODE_NONE = 0   # no request: the manager leaves the FCU's mode (e.g. offboard) alone
 FLIGHT_MODE_POSITION = 3
 MAX_AXIS = 1000.0
+CENTRED_THROTTLE = 500.0   # hover_z 550 drifts slowly up in position mode, so the centre sits just below
 
 # Arming: let zeroed axes reach the FCU before arming, then confirm via
 # telemetry rather than trusting the force_arm service response alone -
@@ -182,6 +184,7 @@ class RoosterUnit:
         self._hold_prev_ranger: Optional[float] = None
         self._hold_prev_ranger_time: Optional[float] = None
 
+        self.requested_flight_mode = FLIGHT_MODE_POSITION
         self.manual_pub = node.create_publisher(
             ManualControl, f"/{rooster_id}/manual_control", 10)
         self.keep_alive_pub = node.create_publisher(
@@ -213,7 +216,7 @@ class RoosterUnit:
         msg = KeepAlive()
         msg.header.stamp = self.node.get_clock().now().to_msg()
         msg.is_active = True
-        msg.requested_flight_mode = FLIGHT_MODE_POSITION
+        msg.requested_flight_mode = self.requested_flight_mode
         msg.command_reboot = False
         self.keep_alive_pub.publish(msg)
 
@@ -291,6 +294,13 @@ class RoosterUnit:
         codebase (position_fly_controller.py's w/s/j/l/i/k behave the same
         way; only its keyboard yaw is intentionally momentary)."""
         self.axes.set(x, y, z, r)
+
+    def release_sticks(self):
+        """Hand flight to setpoints on /fcu/command/*: centred sticks, no throttle altitude hold.
+        A requested position mode is re-sent by the manager, which would pull the FCU out of offboard."""
+        self._holding_altitude = False
+        self.requested_flight_mode = FLIGHT_MODE_NONE
+        self.axes.set(x=0.0, y=0.0, z=CENTRED_THROTTLE, r=0.0)
 
     def stop(self):
         """Zero horizontal/yaw movement but hold z (throttle/altitude-hold) -
@@ -416,6 +426,7 @@ class RoosterUnit:
             self.node.get_logger().warn(f"[{self.id}] Busy with '{self.busy_action}', ignoring takeoff.")
             return
         self.busy_action = "takeoff"
+        self.requested_flight_mode = FLIGHT_MODE_POSITION
         self._cancel_event.clear()
 
         def _armed():
@@ -476,6 +487,7 @@ class RoosterUnit:
             self.node.get_logger().warn(f"[{self.id}] Busy with '{self.busy_action}', ignoring land.")
             return
         self.busy_action = "land"
+        self.requested_flight_mode = FLIGHT_MODE_POSITION
         self._cancel_event.clear()
         threading.Thread(target=self._do_land, args=(on_landed,), daemon=True).start()
 

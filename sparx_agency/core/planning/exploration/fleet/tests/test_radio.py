@@ -47,3 +47,17 @@ def test_unknown_sender_and_bad_settings_are_refused():
         Radio(["d1", "d1"])
     with pytest.raises(ValueError):
         RadioSettings(loss_probability=1.0)
+
+
+def test_withheld_types_never_go_on_the_air_or_count_as_sent():
+    radio = Radio(["d1", "d2"], RadioSettings(latency_s=0, withheld_types=("GridPatch",)))
+    assert not radio.send("d1", "map", "GridPatch", now_s=0.0)
+    assert radio.send("d1", "pose", "PoseReport", now_s=0.0)
+    assert radio.deliver(0.0) == [("d2", "pose")]
+    stats = radio.stats["d1"]
+    assert (stats.withheld_messages, stats.sent_messages, stats.by_type["GridPatch"]) == (1, 1, 0)
+
+
+def test_a_misspelt_withheld_type_is_refused():
+    with pytest.raises(ValueError, match="GridPatches"):
+        RadioSettings(withheld_types=("GridPatches",))
