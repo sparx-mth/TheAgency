@@ -86,8 +86,16 @@ class MapPainter:
         return canvas
 
 
-def views_frame_height(drone_count: int) -> int:
-    return HEADER_H + drone_count * TILE_H
+def views_frame_height(drone_count: int, side_camera: bool = True) -> int:
+    if side_camera:
+        return HEADER_H + drone_count * TILE_H
+    return HEADER_H + _front_only_tile_size(drone_count)[1]
+
+
+def _front_only_tile_size(drone_count: int) -> Tuple[int, int]:
+    """One row of front cameras; 3:2 like the Rooster's 540x360, height kept even for the codec."""
+    width = WIDTH // drone_count
+    return width, (width * 2 // 3) // 2 * 2
 
 
 def compose_frame(map_frame: Optional[MapFrame], drones: List[DroneView], t_s: float, title: str) -> np.ndarray:
@@ -97,11 +105,15 @@ def compose_frame(map_frame: Optional[MapFrame], drones: List[DroneView], t_s: f
     return frame
 
 
-def compose_views_frame(drones: List[DroneView], t_s: float, title: str) -> np.ndarray:
-    frame = np.zeros((views_frame_height(len(drones)), WIDTH, 3), np.uint8)
+def compose_views_frame(drones: List[DroneView], t_s: float, title: str, side_camera: bool = True) -> np.ndarray:
+    frame = np.zeros((views_frame_height(len(drones), side_camera), WIDTH, 3), np.uint8)
     _header(frame, title, t_s)
     for index, drone in enumerate(drones):
         colour = DRONE_COLORS_BGR[index % len(DRONE_COLORS_BGR)]
+        if not side_camera:
+            w, h = _front_only_tile_size(len(drones))
+            frame[HEADER_H:HEADER_H + h, index * w:(index + 1) * w] = _tile(drone.front, drone.name, colour, (w, h))
+            continue
         y0 = HEADER_H + index * TILE_H
         for slot, (image, label) in enumerate(((drone.front, "front"), (drone.side, "side"))):
             frame[y0:y0 + TILE_H, slot * TILE_W:(slot + 1) * TILE_W] = _tile(image, "%s %s" % (drone.name, label), colour)
@@ -148,12 +160,13 @@ def _faded(colour) -> Tuple[int, int, int]:
     return tuple(int((c + 255) / 2) for c in colour)
 
 
-def _tile(image: Optional[np.ndarray], label: str, colour) -> np.ndarray:
+def _tile(image: Optional[np.ndarray], label: str, colour, size: Tuple[int, int] = (TILE_W, TILE_H)) -> np.ndarray:
+    width, height = size
     if image is None:
-        tile = np.full((TILE_H, TILE_W, 3), 40, np.uint8)
-        cv2.putText(tile, "no image", (100, TILE_H // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (200, 200, 200), 1)
+        tile = np.full((height, width, 3), 40, np.uint8)
+        cv2.putText(tile, "no image", (width // 6, height // 2), cv2.FONT_HERSHEY_SIMPLEX, 0.7, (200, 200, 200), 1)
     else:
-        tile = cv2.resize(image, (TILE_W, TILE_H), interpolation=cv2.INTER_AREA)
-    cv2.rectangle(tile, (0, 0), (TILE_W - 1, 24), colour, -1)
+        tile = cv2.resize(image, (width, height), interpolation=cv2.INTER_AREA)
+    cv2.rectangle(tile, (0, 0), (width - 1, 24), colour, -1)
     cv2.putText(tile, label, (8, 18), cv2.FONT_HERSHEY_SIMPLEX, 0.6, (255, 255, 255), 2, cv2.LINE_AA)
     return tile

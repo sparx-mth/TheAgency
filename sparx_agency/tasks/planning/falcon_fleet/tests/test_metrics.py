@@ -1,7 +1,7 @@
 import numpy as np
 
 from sparx_agency.tasks.planning.falcon_fleet.metrics import (
-    MetricsLog, overlap_fraction, read, summarize, time_to_fraction, time_to_reach, union_known_m2,
+    MetricsLog, explore_area_m2, overlap_fraction, read, summarize, time_to_fraction, time_to_reach, union_known_m2,
     union_over_time)
 
 
@@ -39,6 +39,15 @@ def test_union_counts_each_observed_cell_once(tmp_path):
     np.save(tmp_path / "own_map_d1.npy", first)
     np.save(tmp_path / "own_map_d2.npy", second)
     assert union_known_m2(str(tmp_path)) == 4 * 0.25
+
+
+def test_with_an_explore_box_only_cells_inside_it_count(tmp_path):
+    (tmp_path / "config.yaml").write_text("map: {origin_xy: [0.0, 0.0], resolution_m: 1.0, explore_box: [0.0, 0.0, 2.0, 4.0]}\n")
+    np.save(tmp_path / "own_map_d1.npy", own([(0, 0), (0, 1), (0, 3)]))
+    np.save(tmp_path / "own_map_d2.npy", own([(0, 1), (0, 2), (0, 3)]))
+    assert union_known_m2(str(tmp_path)) == 2.0
+    assert overlap_fraction(str(tmp_path)) == 0.5
+    assert explore_area_m2(str(tmp_path)) == 8.0
 
 
 def write_drone(run_dir, drone, rows):

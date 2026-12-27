@@ -17,7 +17,7 @@ from sparx_agency.core.planning.trackers.multi_axis_follower.params import Multi
 DT = 0.1
 CLAIM_RADIUS = 1.0
 STARTS = {"d1": BodyPose(2.0, 2.5, 1.0, 0.0), "d2": BodyPose(2.0, 5.5, 1.0, 0.0)}
-MAP = FleetMapSettings(origin_xy=(-8.0, -10.0), size_m=30.0, resolution_m=0.1, stride=1, band_top_m=1.6,
+MAP = FleetMapSettings(origin_xy=(-10.0, -12.0), size_m=34.0, resolution_m=0.1, stride=1, band_top_m=1.6,
                        body_radius_m=0.25)
 
 
@@ -94,6 +94,26 @@ def test_after_a_block_the_drone_backs_away_from_it_before_replanning():
     command, _ = brain.tick(BodyPose(2.0, 2.5, 1.2, math.pi / 2), now_s=4.0, dt=DT)
     world_vx = -command.vy                          # body facing +y: body -y is world +x
     assert world_vx < -0.1 and abs(command.wz) == 0.0
+
+
+def turn_in_place(brain, heading_of, seconds=9.0, wz=0.6):
+    stuck = False
+    for tick in range(int(seconds / DT)):
+        brain._now = tick * DT
+        brain._track_motion(BodyPose(3.9, 21.8, 1.2, heading_of(brain._now)), 0.0, 0.08, wz)
+        stuck = stuck or brain._stuck(brain._now)
+    return stuck
+
+
+def test_a_drone_pinned_so_it_cannot_turn_is_stuck():
+    """Run 20261221_105931: R2 pressed into a wall asked for 0.6 rad/s for 60 s and never turned."""
+    brain = explorer("d1", sharing=True)
+    assert turn_in_place(brain, heading_of=lambda t: 0.0)
+    assert brain._stuck_kind == "turn"
+
+
+def test_a_drone_that_turns_as_asked_is_not_stuck():
+    assert not turn_in_place(explorer("d1", sharing=True), heading_of=lambda t: 0.6 * t)
 
 
 def known(world):

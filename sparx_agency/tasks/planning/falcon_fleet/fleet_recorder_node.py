@@ -38,13 +38,16 @@ class FleetRecorderNode(Node):
         cfg = fleet_config.load(self.declare_parameter("config", "").value)
         run_dir = self.declare_parameter("run_dir", "").value
         self.title = self.declare_parameter("title", "").value
+        self.side_camera = self.declare_parameter("side_camera", True).value   # the Rooster has none
         if not run_dir:
             raise ValueError("run_dir parameter is required")
         self.views = {d: DroneView(d) for d in cfg.drones}
         self.maps = {}
         self.map_params = None
         self.writer = _video(os.path.join(run_dir, "fleet.mp4"), FRAME_H)
-        self.views_writer = _video(os.path.join(run_dir, "views.mp4"), views_frame_height(len(self.views)))
+        self.views_writer = _video(os.path.join(run_dir, "views.mp4"),
+                                   views_frame_height(len(self.views), self.side_camera))
+        self.frame_times = open(os.path.join(run_dir, "frame_times.txt"), "w")   # sim s per video frame, for clips
         for d in cfg.drones:
             ns = "/" + d
             self.create_subscription(Odometry, ns + "/odom", partial(self._on_odom, d), qos_profile_sensor_data)
@@ -94,7 +97,9 @@ class FleetRecorderNode(Node):
         t = self.get_clock().now().nanoseconds * 1e-9
         views = list(self.views.values())
         self.writer.write(compose_frame(self._fleet_map(), views, t, self.title))
-        self.views_writer.write(compose_views_frame(views, t, self.title))
+        self.views_writer.write(compose_views_frame(views, t, self.title, self.side_camera))
+        self.frame_times.write("%.2f\n" % t)
+        self.frame_times.flush()
         self.frames += 1
 
 
@@ -115,6 +120,7 @@ def main() -> None:
     finally:
         node.writer.release()   # without this the MP4 has no index and will not play
         node.views_writer.release()
+        node.frame_times.close()
         node.destroy_node()
         rclpy.try_shutdown()
 

@@ -5,7 +5,6 @@
 """
 from __future__ import annotations
 
-import json
 import os
 from functools import partial
 
@@ -13,6 +12,7 @@ import rclpy
 from rclpy.node import Node
 from std_msgs.msg import String
 
+from sparx_agency.core.planning.exploration.fleet.codec import kind_of
 from sparx_agency.core.planning.exploration.fleet.radio import Radio
 from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
 from sparx_agency.tasks.planning.falcon_fleet.metrics import MetricsLog
@@ -42,8 +42,7 @@ class FleetRadioNode(Node):
         return self.get_clock().now().nanoseconds * 1e-9
 
     def _on_out(self, sender: str, msg: String) -> None:
-        kind = json.loads(msg.data).get("type", "unknown")
-        self.radio.send(sender, msg.data, kind, self._now())
+        self.radio.send(sender, msg.data, kind_of(msg.data), self._now())
 
     def _deliver(self) -> None:
         for receiver, payload in self.radio.deliver(self._now()):
@@ -55,6 +54,7 @@ class FleetRadioNode(Node):
                            sent_bytes={d: s.sent_bytes for d, s in stats.items()},
                            sent_messages={d: s.sent_messages for d, s in stats.items()},
                            throttled={d: s.throttled_messages for d, s in stats.items()},
+                           withheld={d: s.withheld_messages for d, s in stats.items()},
                            lost={d: s.lost_deliveries for d, s in stats.items()},
                            bytes_by_type={d: dict(s.by_type) for d, s in stats.items()})
 

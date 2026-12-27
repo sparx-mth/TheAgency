@@ -12,6 +12,8 @@ import math
 import random
 from typing import Dict, Iterable, List, Tuple
 
+from sparx_agency.core.planning.exploration.fleet.codec import MESSAGE_TYPES
+
 
 @dataclass(frozen=True)
 class RadioSettings:
@@ -20,6 +22,7 @@ class RadioSettings:
     loss_probability: float = 0.0
     latency_s: float = 0.05
     seed: int = 0
+    withheld_types: Tuple[str, ...] = ()   # never transmitted: what a leaner protocol would drop
 
     def __post_init__(self):
         if not (math.isfinite(self.bytes_per_s) and self.bytes_per_s > 0):
@@ -30,6 +33,9 @@ class RadioSettings:
             raise ValueError("loss_probability must be in [0, 1)")
         if not (math.isfinite(self.latency_s) and self.latency_s >= 0):
             raise ValueError("latency_s must be non-negative and finite")
+        unknown = set(self.withheld_types) - set(MESSAGE_TYPES)
+        if unknown:
+            raise ValueError("withheld_types has unknown message types %s" % sorted(unknown))
 
 
 @dataclass
@@ -37,6 +43,7 @@ class LinkStats:
     sent_bytes: int = 0
     sent_messages: int = 0
     throttled_messages: int = 0
+    withheld_messages: int = 0
     lost_deliveries: int = 0
     delivered_bytes: int = 0
     by_type: Dict[str, int] = field(default_factory=lambda: defaultdict(int))
@@ -62,9 +69,12 @@ class Radio:
         """True if the message went on the air; peers may still lose it."""
         if sender not in self.stats:
             raise KeyError("Unknown radio member %r" % sender)
+        stats = self.stats[sender]
+        if kind in self.settings.withheld_types:
+            stats.withheld_messages += 1
+            return False
         self._refill(sender, now_s)
         size = len(payload.encode("utf-8"))
-        stats = self.stats[sender]
         if size > self._tokens[sender]:
             stats.throttled_messages += 1
             return False

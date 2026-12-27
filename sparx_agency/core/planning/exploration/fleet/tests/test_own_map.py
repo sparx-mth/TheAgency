@@ -53,6 +53,18 @@ def test_patches_carry_only_news_and_rebuild_the_map_in_a_shared_grid():
     np.testing.assert_array_equal(shared.merged().grid, world.grid)
 
 
+def test_near_the_box_edge_a_frame_is_skipped_not_fatal():
+    own = OwnMap("d1", SETTINGS)
+    inside = own.integrate(wall_ahead(3.0), BodyPose(5.0, 5.0, 1.2, 0.0), INTRINSICS, 0.1, 10.0)
+    near_edge = own.integrate(wall_ahead(3.0), BodyPose(24.0, 5.0, 1.2, 0.0), INTRINSICS, 0.1, 10.0)
+    assert near_edge is inside and own.frames_skipped_at_edge == 1
+
+
+def test_a_first_frame_at_the_edge_still_raises_so_a_bad_box_is_caught():
+    with pytest.raises(ValueError):
+        OwnMap("d1", SETTINGS).integrate(wall_ahead(3.0), BodyPose(24.0, 5.0, 1.2, 0.0), INTRINSICS, 0.1, 10.0)
+
+
 def test_normalize_depth_marks_clipped_ends():
     raw = np.array([[-np.inf, 0.05, 2.0, 10.0, np.inf, np.nan]], np.float32)
     out = normalize_depth(raw, 0.1, 10.0)

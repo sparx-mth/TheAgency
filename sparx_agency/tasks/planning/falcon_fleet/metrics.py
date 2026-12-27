@@ -62,8 +62,12 @@ def summarize(run_dir: str) -> Dict[str, object]:
     radio_path = os.path.join(run_dir, "radio.jsonl")
     radio = read(radio_path)[-1] if os.path.exists(radio_path) else {}
     curve = union_over_time(run_dir)
+    known = union_known_m2(run_dir)
+    area = explore_area_m2(run_dir)
     return {"drones": drones, "fleet_travel_m": round(sum(d["travel_m"] for d in drones.values()), 1),
-            "fleet_known_m2": union_known_m2(run_dir), "overlap_fraction": overlap_fraction(run_dir),
+            "fleet_known_m2": known, "explore_area_m2": area,
+            "explore_area_fraction": round(known / area, 3) if known is not None and area else None,
+            "overlap_fraction": overlap_fraction(run_dir),
             "union_by_time_m2": curve,
             "time_to_union_s": {str(a): time_to_reach(curve, a) for a in UNION_THRESHOLDS_M2}, "radio": radio}
 
@@ -71,9 +75,36 @@ def summarize(run_dir: str) -> Dict[str, object]:
 UNION_THRESHOLDS_M2 = (250, 400, 550)
 
 
+def _map(run_dir: str) -> dict:
+    path = os.path.join(run_dir, "config.yaml")
+    if not os.path.exists(path):
+        return {}
+    with open(path) as f:
+        return yaml.safe_load(f)["map"]
+
+
 def _resolution(run_dir: str) -> float:
-    with open(os.path.join(run_dir, "config.yaml")) as f:
-        return yaml.safe_load(f)["map"]["resolution_m"]
+    return _map(run_dir)["resolution_m"]
+
+
+def explore_area_m2(run_dir: str) -> Optional[float]:
+    box = _map(run_dir).get("explore_box")
+    return None if box is None else round((box[2] - box[0]) * (box[3] - box[1]), 1)
+
+
+def _counted(run_dir: str, grid: np.ndarray) -> np.ndarray:
+    """Known cells, inside the explore box when the run had one: the area outside it is not the task."""
+    known = grid != -1
+    settings = _map(run_dir)
+    box = settings.get("explore_box")
+    if box is None:
+        return known
+    ox, oy = settings["origin_xy"]
+    resolution = settings["resolution_m"]
+    rows, cols = np.indices(grid.shape)
+    x = ox + (cols + 0.5) * resolution
+    y = oy + (rows + 0.5) * resolution
+    return known & (x >= box[0]) & (x <= box[2]) & (y >= box[1]) & (y <= box[3])
 
 
 def overlap_fraction(run_dir: str) -> Optional[float]:
@@ -81,7 +112,7 @@ def overlap_fraction(run_dir: str) -> Optional[float]:
     paths = sorted(glob.glob(os.path.join(run_dir, "own_map_*.npy")))
     if len(paths) < 2:
         return None
-    counts = sum((np.load(p) != -1).astype(np.int16) for p in paths)
+    counts = sum(_counted(run_dir, np.load(p)).astype(np.int16) for p in paths)
     union = int(np.count_nonzero(counts))
     return round(float(np.count_nonzero(counts >= 2)) / union, 3) if union else None
 
@@ -101,7 +132,7 @@ def union_over_time(run_dir: str) -> Dict[int, float]:
         latest.update(by_time[t])   # a drone missing a slot keeps its previous map
         known = np.zeros(next(iter(latest.values())).shape, bool)
         for grid in latest.values():
-            known |= grid != -1
+            known |= _counted(run_dir, grid)
         union[t] = round(float(known.sum()) * cell_m2, 1)
     return union
 
@@ -124,7 +155,7 @@ def union_known_m2(run_dir: str) -> Optional[float]:
         return None
     known = np.zeros(np.load(paths[0]).shape, bool)
     for path in paths:
-        known |= np.load(path) != -1
+        known |= _counted(run_dir, np.load(path))
     return round(float(known.sum()) * _resolution(run_dir) ** 2, 1)
 
 

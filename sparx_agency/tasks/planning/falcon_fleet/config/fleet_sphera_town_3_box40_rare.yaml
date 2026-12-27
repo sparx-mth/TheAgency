@@ -1,0 +1,63 @@
+# Rare arm (23.12): box40 maps with poses every 5 s and map patches every 30 s.
+# fleet_sphera_town_3 confined to a 40 x 40 m box around the spawns (~1500 m2 of street mapped on the
+# 20.12 night), so three drones fill it in one run and overlap shows. Spawns in the GT bridge frame.
+
+world: sphera_rooster_town_3
+
+drones:
+  R1: {spawn: [-0.32, 1.07, 0.16, 0.0], platform: rooster}
+  R2: {spawn: [8.52, 6.50, 0.16, 0.0], platform: rooster}
+  R3: {spawn: [-4.89, 10.83, 0.21, 0.0], platform: rooster}
+
+capabilities:
+  camera_hfov_rad: 2.3562   # 135 deg, Sphera's rooster main_camera
+  camera_range_m: 6.0
+  flight_height_m: 1.41
+  max_speed_mps: 0.4
+  body_radius_m: 0.26
+
+map:
+  origin_xy: [-28.0, -24.0]   # 10 m beyond the explore box: past the edge band and OwnMap's edge skip
+  size_m: 60.0
+  resolution_m: 0.2           # 300 x 300 cells
+  explore_box: [-18.0, -14.0, 22.0, 26.0]
+  stride: 4
+  band_top_m: 1.8
+  body_radius_m: 0.3
+  camera_offset_forward_m: 0.2
+
+depth:
+  min_range_m: 0.1
+  max_range_m: 4.0         # DA3's floor error grows with range; past 4 m it crosses the 0.15 m band
+  rate_hz: 5.0
+
+explorer:
+  pose_period_s: 5.0
+  map_period_s: 30.0
+  flight_altitude_m: 1.41     # camera height: the command unit holds the ranger at 1.3 m, camera 0.11 above it
+  altitude_tolerance_m: 10.0  # never gate: the shim cannot climb, height is the command unit's job
+  target_timeout_s: 60.0
+  arrival_m: 0.4
+
+falcon:
+  scope_radius_m: 4.0
+  cell_size_m: 3.0
+  planning_deadline_s: 1.5
+
+cost:
+  inflate_radius_m: 0.3
+  inflate_floor_m: 0.3
+
+follower:
+  cruise_speed: 0.4
+  lateral_speed_max: 0.3
+
+claims:
+  claim_radius_m: 1.5
+
+radio:
+  bytes_per_s: 50000
+  burst_bytes: 100000
+  loss_probability: 0.0
+  latency_s: 0.05
+  withheld_types: [Intent, FailedViewpoint]

@@ -26,6 +26,9 @@ from sparx_agency.core.planning.trackers.multi_axis_follower.params import Multi
 
 
 PEER_POSE_TTL_S = 3.0   # six missed 0.5 s pose reports
+# OwnMap skips frames whose camera is within max depth of the map box, so a target there is never
+# mapped; the slack covers the camera's forward offset and arrival tolerance (20.12 night, n04_on).
+EDGE_SLACK_M = 1.0
 
 
 @dataclass(frozen=True)
@@ -47,6 +50,9 @@ class ExplorerSettings:
     max_in_place_targets: int = 3
     stuck_window_s: float = 8.0
     stuck_min_progress_m: float = 0.2
+    # Pinned against a wall the drone cannot turn either (run 20261221_105931: R2 asked 0.6 rad/s for 60 s).
+    stuck_turn_min_rad: float = 1.0   # commanded turn in a window before a frozen heading counts
+    stuck_turn_fraction: float = 0.25
     blocked_ahead_m: float = 0.5
     # This many stuck events within repeat_stuck_radius_m: stop aiming that way at all,
     # not one rejected viewpoint at a time.
@@ -95,12 +101,14 @@ class FleetExplorer:
         self._turned_rad = 0.0
         self._in_place = 0
         self._push: List[Tuple[float, float, float]] = []   # (t, x, y) while commanding translation
+        self._turn: List[Tuple[float, float, float]] = []   # (t, yaw, wz) while turning in place
         self._push_heading = 0.0
         self._now = 0.0
         self._backoff_until = -math.inf
         self.stuck_events = 0
         self.stuck_log: List[dict] = []
-        self._stuck_window = (0.0, 0.0)   # (net displacement, path length) in the last stuck window, m
+        self._stuck_window = (0.0, 0.0)   # push: (net displacement, path length) m; turn: (0, turned rad)
+        self._stuck_kind = "push"
 
     def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
         world = self.own_map.integrate(depth_m, body, intrinsics, min_depth_m, max_depth_m)
@@ -155,7 +163,8 @@ class FleetExplorer:
         prefer_global = self._in_place >= self.settings.max_in_place_targets
         result = self.step.plan(self.state.planning_grid(), pose, self._camera, self.own_map.settings.band_top_m,
                                 claims.claimed(now_s), claims.peer_rejected(now_s), self._plans, prefer_global,
-                                avoid=self._peer_positions(now_s), flown=self.state.flown)
+                                avoid=self._peer_positions(now_s), flown=self.state.flown,
+                                edge_band_m=self._edge_band_m(), explore_box=self.own_map.settings.explore_box)
         if result.target is None:
             waiting = result.status == "exhausted" and claims.peer_intents(now_s)
             self._set_mode("waiting" if waiting else result.status, now_s)
@@ -170,6 +179,10 @@ class FleetExplorer:
                              tuple(result.target.path))
         self._send(self.intent)
         self._set_mode(result.status, now_s)
+
+    def _edge_band_m(self) -> float:
+        """Before the first depth frame nothing has been skipped at the edge, so there is no band."""
+        return 0.0 if self._camera is None else self._camera.max_depth_m + EDGE_SLACK_M
 
     def _target_finished(self, body: BodyPose, now_s: float) -> bool:
         target = self.target
@@ -213,7 +226,7 @@ class FleetExplorer:
             y = body.y + distance_m * math.sin(self._push_heading)
             gx, gy = world.world_to_grid(x, y)
             ahead.append(int(world.grid[gy, gx]) if world.in_bounds(gx, gy) else None)
-        return {"t": round(now_s, 2), "x": round(body.x, 2), "y": round(body.y, 2), "z": round(body.z, 2),
+        return {"kind": self._stuck_kind, "t": round(now_s, 2), "x": round(body.x, 2), "y": round(body.y, 2), "z": round(body.z, 2),
                 "yaw": round(body.yaw, 3), "push_heading": round(self._push_heading, 3),
                 "push_off_camera_rad": round(normalize_angle(self._push_heading - body.yaw), 3),
                 "target": [round(target.xy[0], 2), round(target.xy[1], 2), target.source],
@@ -239,9 +252,10 @@ class FleetExplorer:
             self._push.clear()
             error = normalize_angle(self.target.yaw - body.yaw)
             wz = max(-self.settings.max_yaw_rate, min(self.settings.max_yaw_rate, self.settings.turn_gain * error))
+            self._track_motion(body, 0.0, 0.0, wz)
             return VelocityCommand(vz=vz, wz=wz)
         command = self.follower.step(Pose2D(body.x, body.y, body.yaw), dt).command
-        self._track_push(body, command.x, command.y)
+        self._track_motion(body, command.x, command.y, command.yaw_rate)
         return VelocityCommand(command.x, command.y, vz, command.yaw_rate)
 
     def _back_off(self, body: BodyPose, vz: float) -> VelocityCommand:
@@ -250,14 +264,37 @@ class FleetExplorer:
         speed = self.settings.backoff_speed_mps
         return VelocityCommand(speed * math.cos(away), speed * math.sin(away), vz, 0.0)
 
-    def _track_push(self, body: BodyPose, vx: float, vy: float) -> None:
-        if math.hypot(vx, vy) < 0.1:
-            self._push.clear()   # turning in place is not pushing
+    def _track_motion(self, body: BodyPose, vx: float, vy: float, wz: float) -> None:
+        if math.hypot(vx, vy) >= 0.1:
+            self._turn.clear()
+            self._push_heading = body.yaw + math.atan2(vy, vx)
+            self._push.append((self._now, body.x, body.y))
             return
-        self._push_heading = body.yaw + math.atan2(vy, vx)
-        self._push.append((self._now, body.x, body.y))
+        self._push.clear()   # turning in place is not pushing; _push_heading keeps the last push
+        if abs(wz) >= 0.2:
+            self._turn.append((self._now, body.yaw, wz))
+        else:
+            self._turn.clear()
 
     def _stuck(self, now_s: float) -> bool:
+        return self._push_stuck(now_s) or self._turn_stuck(now_s)
+
+    def _turn_stuck(self, now_s: float) -> bool:
+        """Turned in place for a whole window and the heading barely moved: something holds the body."""
+        window = [s for s in self._turn if now_s - s[0] <= self.settings.stuck_window_s]
+        self._turn = window
+        if not window or now_s - window[0][0] < 0.9 * self.settings.stuck_window_s:
+            return False
+        commanded = sum(abs(a[2]) * (b[0] - a[0]) for a, b in zip(window, window[1:]))
+        turned = sum(abs(normalize_angle(b[1] - a[1])) for a, b in zip(window, window[1:]))
+        if commanded < self.settings.stuck_turn_min_rad or turned >= self.settings.stuck_turn_fraction * commanded:
+            return False
+        self._stuck_window = (0.0, round(turned, 3))
+        self._stuck_kind = "turn"
+        self._turn.clear()
+        return True
+
+    def _push_stuck(self, now_s: float) -> bool:
         """Pushed for a whole window and moved less than stuck_min_progress_m."""
         window = [p for p in self._push if now_s - p[0] <= self.settings.stuck_window_s]
         self._push = window
@@ -267,6 +304,7 @@ class FleetExplorer:
         if progress >= self.settings.stuck_min_progress_m:
             return False
         # A long path with no net progress is oscillation, not a body against an obstacle.
+        self._stuck_kind = "push"
         self._stuck_window = (round(progress, 3),
                               round(sum(math.dist(a[1:], b[1:]) for a, b in zip(window, window[1:])), 3))
         self._push.clear()

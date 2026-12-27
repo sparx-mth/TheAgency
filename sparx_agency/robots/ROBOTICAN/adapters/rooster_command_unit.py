@@ -14,6 +14,10 @@ cmd_nav payload (std_msgs/String, JSON):
                 up|down|turn_left|turn_right|stop|video_on|video_off",
      "value": <float, optional axis magnitude, default 400>}
 
+    {"action": "release_sticks"}
+    Centres every stick and stops the throttle altitude hold, so the FCU follows
+    setpoints a planner sends on /<rooster_id>/fcu/command/* instead.
+
     {"action": "move", "axes": {"x": <float>, "y": <float>, "r": <float>}}
     Continuous-control variant for a planner (e.g. rooster_twist_control_adapter.py
     translating FALCON's /cmd_vel): sets any subset of x/y/r directly instead of a
@@ -176,6 +180,8 @@ class RoosterCommandUnitNode(Node):
             unit.land()
         elif action == "stop":
             unit.stop()
+        elif action == "release_sticks":
+            unit.release_sticks()
         elif action == "video_on":
             self.payload.set_video(True)
         elif action == "video_off":
