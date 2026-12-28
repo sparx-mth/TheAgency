@@ -26,6 +26,16 @@ def test_arms_and_pairs_are_compared_only_where_both_arms_ran(tmp_path):
     assert summary["arms"]["on"]["bytes"]["max"] == 5000
 
 
+def test_a_run_killed_while_writing_its_summary_is_skipped(tmp_path):
+    run(tmp_path, "01", "on", "A", 1, 600.0, 100.0)
+    killed = tmp_path / "02_sharing-off"
+    killed.mkdir()
+    (killed / "trial.txt").write_text("A 1\n")
+    (killed / "summary.json").write_text("")
+    summary = summarize(str(tmp_path))
+    assert [r["arm"] for r in summary["runs"]] == ["on"]
+
+
 def test_a_run_without_coverage_does_not_break_the_ratio(tmp_path):
     run(tmp_path, "01", "on", "A", 1, None, 100.0)
     run(tmp_path, "02", "off", "A", 1, 500.0, 80.0)

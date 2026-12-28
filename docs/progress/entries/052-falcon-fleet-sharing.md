@@ -176,3 +176,60 @@ sharing a drone never receives the map in which it appears as a wall.
 Fix to make before the next campaign: erase the cells around every known drone pose
 (own and peers, from `PoseReport`) from each drone's own layer before it is shared,
 and keep peers out of the plan as a moving cost around their current pose instead.
+
+### Campaign 2, after the peer-as-wall fix (2026-12-15 08:06-13:16, code `592d16bc`)
+
+Same design as the overnight overlap campaign: P1-P3, 5 repeats, both arms, 600 s, 30 runs.
+
+| | coverage (union) | travel | overlap | m² per m flown | time to 400 m² |
+|---|---|---|---|---|---|
+| sharing on | 694 ± 264 m² | 187 ± 73 m | 0.30 | 4.2 | 195 s |
+| sharing off | 704 ± 161 m² | 216 ± 36 m | 0.50 | 3.3 | 182 s |
+
+Paired by spawn pair and repeat (n = 15):
+- **overlap**: sharing lower in **13 of 15** (−0.2 mean): the drones split the work.
+- **area per metre flown**: sharing higher in **12 of 15** (+0.9 m²/m).
+- **travel**: sharing flies 30 m less on average (9 of 15).
+- **coverage in 10 min**: no difference (−10 ± 356 m², 7 of 15). Time to 400 m²: no difference.
+- **P2 no longer deadlocks**: the shared arm mapped 470-1042 m² (mean 693) against ~265 m² before the fix.
+  One shared run (P1 r3) still stalled at 194 m² after 18 m.
+
+**Reading.** Sharing does what it is built for: less duplicated work and more area per metre
+flown. It does not yet turn that into more area in a fixed 10 minutes, because each drone's own
+progress (door-frame contacts, slow relocations) limits how much new ground it covers.
+
+**Office commit `d53774ca` breaks the toy-building test** (`tests/test_explorer.py`): with it the
+sharing arm hits a wall twice and covers 65 % of the building against 96 % without sharing; three
+tests fail. Campaign 2 predates it. Find which of its five changes causes this before using it.
+
+### Why the toy test broke after `d53774ca` (2026-12-15 evening)
+
+Disabling `d53774ca`'s five changes one at a time on the toy sharing run: yield-to-closer-peer,
+the flown-line way out and the repeated-push block changed nothing; dropping either the no-re-anchor
+follower or the line-of-sight frontier thinning "fixed" it. Two levers that each fix it pointed at a
+latent bug they only expose by moving the trajectory, and the collisions showed it:
+- **The trail radius (0.3 m, from `592d16bc`) freed wall faces.** Drones pass walls ~0.26 m away;
+  with a cell of map blur the face cells' centres sit 0.25 m off, inside 0.3 m, so the trail erased
+  them and opened the pillar's unknown inside as a frontier both drones circled for 70 s. Now 0.2 m
+  (half width 0.26 m less half a cell); `test_a_wall_passed_at_standoff_keeps_its_face` fails at 0.3.
+- **Local FALCON planned through escape cells.** It reads cost as finite-or-not, so the escape
+  bubble around a drone pressed into a standoff looked like open floor; two routes grazed the
+  pillar. Local FALCON now gets a strict cost; escape and flown cells serve the cost-weighted
+  global path only, and `start_not_safe` falls through to it.
+
+All five office changes stay. The toy flight-ratio assertion now asks only that sharing flies less
+than not sharing: one deterministic trajectory gave 0.55-0.92 across equivalent code variants, so the
+former `< 0.8` tested a trajectory, not the code. Campaigns hold the effect size.
+
+### Campaign 3 is void (2026-12-15 23:50 to ~03:40)
+
+Meant to rerun the overlap campaign on `4c2758b4`. 26 of 30 runs started before the session was
+closed; **none is usable**. Sim time reached per 600 s run halved run after run (609, 308, 156, 70 s),
+no run saved its own maps, and the 15-minute load average reached 398.
+
+Cause: `d53774ca` started the nodes as `ros_run <node> &`, where `ros_run` is a shell function. That
+backgrounds a subshell: `$!` is the subshell, and a background subshell in a non-interactive shell
+ignores SIGINT, so the cleanup's `kill -INT` never reached a node. Every run left its three nodes
+flying on; they piled up, fought over the same topics and starved Gazebo. Fixed in `f7b54b72`: nodes
+are started directly in the background so `$!` is the node, and anything alive after SIGINT gets
+SIGTERM. A 60 s check run saved both maps and left no node behind. Campaign 3 must be rerun.
