@@ -58,6 +58,7 @@ from typing import Any, Dict, List, Sequence
 import numpy as np
 
 from sparx_agency.core.common.math.bbox import BBox
+from sparx_agency.core.inference.interfaces import RoomReasoner as RoomReasoner, VisualReasoner as VisualReasoner
 
 try:  # Python 3.8 has typing.Protocol; the FALCON container never imports this module
     from typing import Protocol
@@ -147,27 +148,6 @@ class Segmenter(Protocol):
         """Masks for ``boxes_xyxy`` on one ``HxWx3`` uint8 RGB frame, one per box, in order."""
         ...
 
-
-class RoomReasoner(Protocol):
-    """The LLM behind the room labels and the node oracle: a JSON chat completion.
-
-    The same interface :class:`~sparx_agency.core.mapping.topology.llm_client.LLMClient`
-    offers and :class:`~sparx_agency.core.mapping.topology.search_node_oracle.SearchNodeOracle`
-    consumes; ``reasoning=True`` routes the one judgement per loop point to
-    the larger model when the client supports the keyword.
-    """
-
-    def chat_json(self, system: str, user: str, **kwargs: Any) -> Dict[str, Any]:
-        """One completion, parsed as a JSON object."""
-        ...
-
-
-class VisualReasoner(Protocol):
-    """Image-bearing JSON completion used by the live frontier search."""
-
-    def chat_json(self, system: str, user: str, *, image_jpeg: bytes) -> Dict[str, Any]:
-        """Answer the prompt about this JPEG, not a text-only version of the question."""
-        ...
 
 
 def detection_from_wire(record: Any) -> Detection:

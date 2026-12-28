@@ -181,10 +181,11 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     if not baseline:
         if visual:
             settings.validate_frontier_method()
-        from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
+        from sparx_agency.core.inference.config import LLMConfig
+        from sparx_agency.core.inference.factory import create_client
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import create_vlm, VerifiedRoomClient
-        from sparx_agency.core.mapping.topology.llm_answer_cache import LLMAnswerStore
-        from sparx_agency.core.mapping.topology.llm_exclusive import ExclusiveColdStart
+        from sparx_agency.core.inference.answer_cache import LLMAnswerStore
+        from sparx_agency.core.inference.exclusive import ExclusiveColdStart
         config = LLMConfig.from_env(vision=visual)
         # Direct MP3D runs bypass the launcher's fixed698 defaults.
         if getattr(args, "detector_backend", None) == "ascent":
@@ -200,8 +201,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
                                 answers=answers, exclusive=exclusive)
             llm = client.client
         else:
-            llm = LLMClient(config, answers=answers, validate_answer=None)
-            llm.exclusive = exclusive
+            llm = create_client(config, answers=answers, exclusive=exclusive)
             client = VerifiedRoomClient(llm)
         services.append(("VLM" if visual else "LLM", client))
     ascent = segmenter = None

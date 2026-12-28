@@ -4,6 +4,7 @@ from dataclasses import asdict, replace
 import math
 import numpy as np
 from sparx_agency.core.planning.object_search.diagnostics import collect_diagnostics
+from sparx_agency.core.inference.interfaces import VisualReasoner
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
@@ -34,7 +35,7 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
     perception_type = TargetStairCycle
     episode_prompts = staticmethod(target_stair_prompts)
 
-    def __init__(self, detector, vlm_client, settings=None, segmenter=None, frame_log=None, *, ascent=None):
+    def __init__(self, detector, vlm_client: VisualReasoner, settings=None, segmenter=None, frame_log=None, *, ascent=None):
         settings = settings or RPTSettings()
         settings.validate_frontier_method()
         self.ascent = ascent
