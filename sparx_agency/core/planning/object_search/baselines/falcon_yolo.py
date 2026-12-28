@@ -49,6 +49,7 @@ import numpy as np
 from scipy import ndimage
 
 from sparx_agency.core.common.types import Path2D, Pose2D, normalize_angle
+from sparx_agency.core.planning.object_search.diagnostics import collect_diagnostics
 from sparx_agency.core.mapping.objects.landmarks import ObjectLandmarkMap
 from sparx_agency.core.planning.exploration.falcon.params import SOURCE as FALCON_SOURCE
 from sparx_agency.core.planning.exploration.falcon.planner import FalconPlanner
@@ -813,16 +814,14 @@ class FalconYoloBaseline:
                 "decides_floor_changes": "never: stair traversal forbidden; stairs are seen, placed and masked"}
 
     def episode_info(self):
+        snapshots = collect_diagnostics(
+            target_evidence=self.target_evidence, target_closing=self.closing, perception=self.perception,
+            floor_maps=self.mapping, spawn_floor_guard=self.floor_guard, doors=self.doors,
+            exploration=self.explorer, exploration_fallback=self.fallback,
+        )
         return {"method": self.name, "landmarks": len(self.landmarks),
                 "blocked": self._blocked, "plan_calls": self._plan_calls, "duplicates_removed": self._duplicates_removed,
                 "route_commitment": dict(self.route_memory.stats),
-                "target_evidence": self.target_evidence.diagnostics(), "floor_revisions": self.mapping.floor_revision,
-                "target_closing": self.closing.diagnostics(),
-                "perception": self.perception.diagnostics(), "camera": dict(self.camera_control.last),
-                "floor_maps": self.mapping.integrity(),
+                **snapshots, "floor_revisions": self.mapping.floor_revision, "camera": dict(self.camera_control.last),
                 "building": self._building_diagnostics(),
-                "spawn_floor_guard": self.floor_guard.diagnostics(),
-                "doors": self.doors.diagnostics(),
-                "exploration": self.explorer.diagnostics(),
-                "exploration_fallback": self.fallback.diagnostics(),
                 "exploration_metrics": self.telemetry.report(), "hierarchy": None}

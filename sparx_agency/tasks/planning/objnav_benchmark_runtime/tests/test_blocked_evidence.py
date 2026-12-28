@@ -79,7 +79,9 @@ def test_a_repeated_bump_leaves_a_sticky_body_wide_bar_that_the_rays_cannot_clea
     for _ in range(40):
         world = mapping.update(observation(episode, 2, depth=3))
     assert all(world.grid[ty, tx] == world.values.occupied for tx, ty in bar), "forty frames later the bar stands"
-    assert mapping.integrity()[0]["touched_cells"] == len(bar) and mapping.integrity()[0]["bumps"] == 2
+    floor = mapping.diagnostics()[0]
+    assert floor["touched_cells"] == len(bar)
+    assert floor["bumps"] == 2
     # A bump elsewhere is a first bump there: one cell, nothing sticky.
     far = replace(observation(episode, 3, depth=3), pose=AgentPose(obs.pose.x + 3.0, obs.pose.y, obs.pose.z, obs.pose.yaw))
     mapping.notify_blocked(far, step)

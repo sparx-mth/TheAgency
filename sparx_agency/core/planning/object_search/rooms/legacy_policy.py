@@ -6,6 +6,7 @@ import math
 import time
 
 from sparx_agency.core.mapping.objects.target_evidence import TargetEvidenceSettings
+from sparx_agency.core.planning.object_search.diagnostics import collect_diagnostics
 from sparx_agency.core.mapping.topology.revisable_room_labels import RoomLabelSettings
 from sparx_agency.core.mapping.topology.room_extent import ExtentParams
 from sparx_agency.core.mapping.topology.search_node_prompts import prompt_version
@@ -369,38 +370,30 @@ class LegacyRoomSearchPolicy(_RoomDescription, _ObservedSearchPolicy):
         return command
 
     def episode_info(self):
+        snapshots = collect_diagnostics(
+            doorway_peek=self.peek, doors=self.doors, target_evidence=self.target_evidence,
+            target_closing=self.closing, target_pursuit=self.pursuit, perception=self.perception,
+            floor_maps=self.mapping, building=self.building, spawn_floor_guard=self.floor_guard,
+            map_changes=self.map_ledger, frontier_sweep=self.sweep, room_search_loop=self.loop,
+            room_scans=self.scans, sight=self.sight, openings=self.openings, glances=self.glances,
+            exploration_fallback=self.fallback, escape_probe=self.escape, kinematic=self.kinematic,
+            doorway_scrape=self.scrape_guard, doorway_look_down=self.look_down, hierarchy=self.hierarchy,
+        )
         return {"method": self.name, "pipeline_variant": self.variant, "rooms": len(self.graph.registry.rooms), "landmarks": len(self.landmarks),
                 "warmup": {"actions": self.warmup_actions, "budget": self.warmup_turns, "bound": self.settings.warmup_steps},
-                "doorway_peek": self.peek.diagnostics(),
+                **snapshots,
                 "llm_queries": self.graph.queries, "oracle_reuses": self.graph.oracle_reuses,
                 **self._llm_answer_counts(),
                 "supervisor": dict(self.supervisor.stats), "solver_records": self._solver_records,
                 "blocked": self._blocked, "goals_retired_by_bumps": self._goals_retired_by_bumps,
-                "doors": self.doors.diagnostics(), "max_rooms": self.graph.max_rooms,
+                "max_rooms": self.graph.max_rooms,
                 "room_label_queries": self.graph.label_tracker.queries, "room_label_history": list(self.graph.label_tracker.history),
                 "room_labels_held": self.graph.label_tracker.held,
                 "room_labels_dining_downgraded": self.graph.label_tracker.dining_downgrades,
                 "room_labels_shape_ruled": self.graph.label_tracker.shape_ruled,
                 "last_reasoning": self.graph.last_reasoning, "route_commitment": dict(self.route_memory.stats),
                 "plan_calls": self._plan_calls, "duplicates_removed": self._duplicates_removed,
-                "target_evidence": self.target_evidence.diagnostics(), "floor_revisions": self.mapping.floor_revision,
-                "target_closing": self.closing.diagnostics(),
-                "target_pursuit": self.pursuit.diagnostics(),
-                "perception": self.perception.diagnostics(), "camera": dict(self.camera_control.last), "floor_maps": self.mapping.integrity(),
-                "building": self.building.diagnostics() if self.building else None,
-                "spawn_floor_guard": self.floor_guard.diagnostics(),
-                "map_changes": self.map_ledger.diagnostics(),
-                "frontier_sweep": self.sweep.diagnostics(),
-                "room_search_loop": self.loop.diagnostics() if self.loop is not None else None,
-                "room_scans": self.scans.diagnostics(),
-                "sight": self.sight.diagnostics(),
-                "openings": self.openings.diagnostics(),
-                "glances": self.glances.diagnostics(),
-                "exploration_fallback": self.fallback.diagnostics(),
-                "escape_probe": self.escape.diagnostics(),
-                "kinematic": self.kinematic.diagnostics(),
-                "doorway_scrape": self.scrape_guard.diagnostics(),
-                "doorway_look_down": self.look_down.diagnostics(),
-                "exploration_metrics": self.telemetry.report(), "hierarchy": self.hierarchy.diagnostics() if self.hierarchy else None,
+                "floor_revisions": self.mapping.floor_revision, "camera": dict(self.camera_control.last),
+                "exploration_metrics": self.telemetry.report(),
                 "oracle_repair_attempts": getattr(self.graph.oracle, "repair_attempts", 0),
                 "oracle_repair_successes": getattr(self.graph.oracle, "repair_successes", 0)}

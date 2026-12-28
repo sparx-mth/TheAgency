@@ -37,6 +37,7 @@ import time
 import numpy as np
 
 from sparx_agency.core.common.types import Pose2D
+from sparx_agency.core.planning.object_search.diagnostics import collect_diagnostics
 from sparx_agency.core.planning.exploration.rpt_room_solver import RptStarRoomSolver
 from sparx_agency.core.planning.exploration.view_gain import camera_rotation_turns
 from sparx_agency.core.planning.exploration.falcon.params import SOURCE as FALCON_SOURCE
@@ -913,16 +914,16 @@ class RPTSearchPolicy(_ObservedSearchPolicy):
         warmup = {"actions": self.warmup_actions, "budget": self.warmup_turns, "bound": self.settings.warmup_steps}
         if self.native_closing:
             warmup = {'owner': 'ASCENT', 'actions': self.closing.counts['initialize'], 'frontier_scoring': warmup}
-        return {"method": self.name, "pipeline_variant": self.variant, "frontier_search": self.frontiers.diagnostics(),
+        snapshots = collect_diagnostics(
+            frontier_search=self.frontiers, target_closing=self.closing, perception=self.perception,
+            exploration_fallback=self.fallback, building=self.building, spawn_floor_guard=self.floor_guard,
+            floor_maps=self.mapping, map_changes=self.map_ledger, kinematic=self.kinematic,
+            doorway_scrape=self.scrape_guard, doorway_look_down=self.look_down, glances=self.glances,
+        )
+        return {"method": self.name, "pipeline_variant": self.variant, **snapshots,
                 **({"frontier_gaps": dict(self.frontier_gaps.stats)} if self.frontier_gaps is not None else {}),
                 "detector_prompts": list(getattr(self.closing, "detector_prompts", None) or self.episode_prompts(self.target)),
                 "solver_records": self._solver_records, "plan_calls": self._plan_calls, **self._llm_answer_counts(),
                 "warmup": warmup,
-                "target_closing": self.closing.diagnostics(), "perception": self.perception.diagnostics(),
-                "exploration_fallback": self.fallback.diagnostics(), "exploration_metrics": self.telemetry.report(),
-                "building": self.building.diagnostics() if self.building else None,
-                "spawn_floor_guard": self.floor_guard.diagnostics(), "floor_maps": self.mapping.integrity(),
-                "map_changes": self.map_ledger.diagnostics(), "route_commitment": dict(self.route_memory.stats),
-                "kinematic": self.kinematic.diagnostics(), "doorway_scrape": self.scrape_guard.diagnostics(),
-                "doorway_look_down": self.look_down.diagnostics(), "glances": self.glances.diagnostics(),
+                "exploration_metrics": self.telemetry.report(), "route_commitment": dict(self.route_memory.stats),
                 "blocked": self._blocked, "goals_retired_by_bumps": self._goals_retired_by_bumps}

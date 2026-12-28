@@ -578,7 +578,7 @@ def test_a_one_pose_trail_is_extended_past_its_last_point_and_the_return_is_conf
     obs = at(episode, step, x, 1.0, z=-0.02, depth=3.0)
     policy.plan(obs)
     policy.notify_blocked(obs)
-    assert policy.escape.stats["blocked"] == 1 and policy.mapping.integrity()[0]["bumps"] == 1
+    assert policy.escape.stats["blocked"] == 1 and policy.mapping.diagnostics()[0]["bumps"] == 1
     assert not policy.fallback.failures
 
 

@@ -38,6 +38,10 @@ class ObservedMap:
         self.sticky_bumps = 0
         self.sticky_expired = 0
 
+    def __repr__(self) -> str:
+        return (f"ObservedMap(floors={len(self.maps)}, active_floor={self.floor_id}, "
+                f"resolution={self.grid.cfg.resolution_m}m, sticky_bumps={self.sticky_bumps})")
+
     def update(self, observation, integrate=True, *, arrival_allowed=True):
         pose, camera = observation.pose, observation.camera
         if self._anchor is None:
@@ -190,7 +194,7 @@ class ObservedMap:
             self.grid.mark_occupied(np.asarray(kept))
         self.sticky_bumps += 1
 
-    def integrity(self):
+    def diagnostics(self) -> list[dict[str, object]]:
         """Observed map identities for recording; no surveyed geometry or levels."""
         rows = []
         for floor_id, grid in sorted(self.maps.items()):
