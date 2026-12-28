@@ -108,10 +108,30 @@ The returned `OccupancyGrid2D` distinguishes **free (0)**, **occupied (100)** an
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_observed_map.py
 ```
 
+### Collision feedback: `notify_blocked()`
+
+A camera can see clear space above a low ledge that blocks the agent. The map does not detect collisions or choose a recovery action. Instead, [`_ObservedSearchPolicy.notify_blocked()`](../sparx_agency/core/planning/object_search/policy.py#L277), inherited by `RPTSearchPolicy`, tells the motion tracker about the refusal and decides whether to update the map during [closing](../sparx_agency/core/planning/object_search/policy.py#L285) or [exploration](../sparx_agency/core/planning/object_search/policy.py#L300).
+
+```mermaid
+flowchart TD
+    A[Policy receives blocked forward step] --> B[Notify tracker and check for doorway scrape]
+    B --> C{Scrape or exploration transition still active?}
+    C -->|Yes| D[Skip obstacle marking]
+    C -->|No| E[ObservedMap.notify_blocked marks intended destination]
+    E --> F{Previous contact nearby on this floor?}
+    F -->|No| G[Single cell can clear under later rays]
+    F -->|Yes| H[Add or renew a body-wide barrier]
+```
+
+The [map callback](../sparx_agency/core/planning/object_search/world_model/observed_map.py#L128) projects one forward step along the current heading. A second contact within `repeat_bump_m` (default 0.5 m) adds a barrier perpendicular to that heading, excluding cells where the agent’s center previously stood. The exported grid keeps the barrier occupied despite clear depth rays. `sticky_bump_actions=0` keeps it for the episode; a positive value limits how long the override lasts. Expiry removes the override, not the underlying occupancy evidence.
+
+**Collision test:** The same clear view eventually removes a single mark but cannot erase the repeated-contact barrier. The agent’s current cell remains free.
+
 ## When control changes
 
 **Seeing a promising frontier is not the same as finding the target.** For example, Qwen may favor a doorway when searching for a chair. RPT* can still choose a closer doorway first if the trip costs less. The tracker then executes only the next motion, not the entire proposed tour.
 
 If the target controller takes over, ZSON releases the active frontier. It can still update frontier observations without issuing exploration actions. If verification rejects the chair, search can resume on that same decision using the existing map and score history. The policy reports the action actually sent to Habitat back to both the target controller and the motion tracker.
+
 
 
