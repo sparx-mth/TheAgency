@@ -16,14 +16,15 @@ Update this file with each change on this branch. Record the reason, affected co
 - Documented the `notify_blocked()` call chain, scrape and transition exceptions, and barrier expiry. No collision logic changed.
 - Added a second map test: clear rays erase a single contact, but repeated contact protects adjacent cells while the agent’s center remains free. **2 map tests passed.**
 
-### Pending — Map inspection and diagnostics API
+### `87b244d1` — Map inspection and diagnostics API
 
 - Added a lightweight `ObservedMap.__repr__()` showing floor count, active floor, resolution and sticky bump count without hashing grids.
 - Renamed `ObservedMap.integrity()` to `diagnostics()`. External Python callers must update the method name. The recorded `floor_maps` key and per-floor payload are unchanged.
 - Updated all three policy callers and the blocked-evidence and spawn-floor-guard tests. The blocked-evidence test now reads both counters from one snapshot. **51 tests passed** across those suites and the map tests.
 
-### Pending — Shared episode reporting
+### `87b244d1` — Shared episode reporting
 
 - Added [DiagnosticsProvider and collect_diagnostics](../sparx_agency/core/planning/object_search/diagnostics.py). Named providers need no inheritance. Missing optional providers retain their keys with `None`; exceptions propagate.
 - Migrated `episode_info()` in `RPTSearchPolicy` (12 providers), `LegacyRoomSearchPolicy` (22) and `FalconYoloBaseline` (8). Kept custom telemetry, counters and FALCON’s building report separate. JSON field order may change; navigation decisions are untouched.
 - Added [collector tests](../tests/test_zson_diagnostics.py) for mixed payloads, one call per registration, optional providers and error propagation. **17 tests passed** with RPT smoke and mapping tests; **34 passed** with legacy and FALCON tests. These runs overlap.
+
