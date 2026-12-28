@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### `6298073e` — Policy responsibilities and tests
+
+Expanded the class diagram and separated shared episode management from RPT frontier decisions in the [design](ZSON_SOFTWARE_DESIGN.md#policy-package). Added [four tests](../tests/test_zson_policy.py) for command caching, action ordering, closing takeover and fallback priority. **21 passed** including existing ZSON and policy smoke tests. No runtime changes.
+
 ### `843d85d9` — Policy package
 
 Split `policy.py` into `policy/observed_search_policy.py` and `policy/rpt_search_policy.py` to isolate shared behavior from frontier search. Kept policy and settings imports through `__init__.py`, including lazy legacy access. Updated design links and boundary tests. Both class ASTs matched the original. **66 passed, 1 failed**: the computed-import scan also failed on the unchanged parent revision.
