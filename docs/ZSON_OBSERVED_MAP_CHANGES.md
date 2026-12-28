@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### FrontierSearch walkthrough
+
+Replaced the retry-only diagram with a normal two-doorway search across two frames. Explained saved state, route refusal versus service exceptions, and fallback. Documentation only.
+
 ### FrontierSearch — lifecycle and route ownership
 
 Expanded the class diagram and added a retry sequence to the [design](ZSON_SOFTWARE_DESIGN.md). Added [five cases](../tests/test_zson_frontier_search.py) covering active-leg priority, reduced candidate ordering and route ownership. **26 passed** including ZSON and policy smoke tests. No runtime changes.

@@ -194,27 +194,62 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_policy.py
 | `plan()` | Try the active leg first. Otherwise exclude the failed leg, score eligible candidates and retain only scored nodes. Reuse a compatible order or ask RPT* for a new one when bids or model calls change. |
 | `release()` | Drop the active node. Clear route memory only if its tag matches `frontier/<current ID>`. Discard the tour and bids unless `keep_order=True`; retain visual scores. |
 
-### Example: the first destination is unreachable
+### Walkthrough: looking for a chair through two doorways
+
+Imagine the robot in a hallway. It has mapped the floor up to two open doorways, but not the rooms beyond them. **The frontier is the edge of known floor, not the doorway itself.** Several neighboring edge cells form a cluster. The robot needs one reachable place to walk to, not a separate trip to every cell.
+
+Suppose the registry assigns IDs **7** and **12** to the two candidates. These IDs let the robot recognize a candidate again after moving, even if its visible outline changes. Here is one ordinary decision with no active route, suitable camera views and both candidates due for scoring.
 
 ```mermaid
 sequenceDiagram
     participant P as RPTSearchPolicy
     participant F as FrontierSearch
+    participant V as Qwen
     participant S as RPT* solver
-    P->>F: plan(observation, world)
-    F->>F: No active leg; score eligible nodes
-    F->>S: Order A and B
-    S-->>F: A then B
-    F->>P: _navigate to A
-    P-->>F: No route
-    F->>S: Reorder remaining B
-    S-->>F: B
-    F->>P: _navigate to B
+    Note over P,F: Observe the map before choosing motion
+    P->>F: refresh(obs, world, on_floor=True)
+    F->>F: accessible_frontiers finds edge clusters
+    F->>F: observe matches clusters to nodes 7 and 12
+    Note over P,F: Exploration owns this step
+    P->>F: plan(obs, world)
+    F->>F: _continue_leg finds no active destination
+    loop Each candidate due for scoring
+        F->>F: Select recorded views and mark the frontier
+        F->>V: _ask sends chair query and marked images
+        V-->>F: Probability for this frontier
+    end
+    F->>S: _order uses scores and travel costs
+    S-->>F: Visit 7 before 12
+    F->>P: _drive requests _navigate to node 7
     P-->>F: Route command
-    F-->>P: Return command for B
+    F->>F: Remember node 7 as target
+    F-->>P: Return command for this step
+    Note over P,F: Next frame, if the leg is still valid
+    P->>F: refresh, then plan
+    F->>F: _continue_leg continues toward 7
+    F-->>P: Next command without a new tour
 ```
 
-If no candidate yields a command, `plan()` returns `None`. The policy then decides whether to use geometric fallback. A failed route does not by itself prove the frontier has been explored.
+### How the implementation stores this decision
+
+| State | Example after choosing 7 | Why it exists |
+|---|---|---|
+| `nodes` | IDs 7 and 12, each with a map position | Where can the robot explore? |
+| `scores` | 7 → 0.60, 12 → 0.80 | How promising does each view look for a chair? These are independent estimates, not a distribution. |
+| `order` / `order_bids` | Visit 7 before 12, plus the scores used for the tour | A nearby 7 can be worth checking first even if 12 scores higher. The order is illustrative, not a fixed rule. |
+| `target` / `current` | Node 7 / ID 7 | Which destination is the robot pursuing now? The policy stores the actual path in `route_memory`. |
+
+The arrows back to the policy are intentional. [`plan()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L301) chooses **where** to go. [`_drive()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L327) asks the policy’s `_navigate()` **how** to get there. Returning a command does not mean the robot has arrived. On the next observation the policy refreshes the map and asks again.
+
+### What if node 7 has no route?
+
+**This is a normal return value, not a Python exception.** A candidate can pass the initial reachability check but fail the exact route request. For example, the destination may not satisfy the planner’s clearance check.
+
+1. `_navigate()` returns `None`, so `_drive()` has no command for 7.
+2. `plan()` has already removed 7 from its local `remaining` candidates. It clears the old tour and asks for an order over the remaining scored nodes, here just 12. This happens **within the same call**, not after another simulator step.
+3. If 12 works, the policy gets a command toward 12. Otherwise `plan()` returns `None` and `RPTSearchPolicy._explore()` tries geometric fallback. This retry does not permanently mark 7 explored.
+
+An actual exception follows a different path. For example, if Qwen raises `OSError`, [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) records a service failure and returns `False` instead of inventing a probability. `ObjNavInternalError` is re-raised.
 
 **[Unit tests](../tests/test_zson_frontier_search.py)** isolate `plan()` and `release()`: continuing a leg skips scoring and ordering, an unreachable first choice triggers a smaller solve without unscored nodes, and release preserves another frontier’s route or a target approach.
 
