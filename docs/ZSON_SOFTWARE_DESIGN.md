@@ -54,7 +54,11 @@ classDiagram
     class FrontierSearch {
         registry
         ledger
+        nodes
+        scores
+        target
         order
+        order_bids
         +refresh(obs, world, on_floor)
         +score(obs, world, eligible)
         +plan(obs, world)
@@ -90,6 +94,9 @@ classDiagram
     _ObservedSearchPolicy *-- CommittedRoute : route_memory
     _ObservedSearchPolicy *-- RptStarRoomSolver : solver
     RPTSearchPolicy *-- FrontierSearch : frontiers
+    FrontierSearch *-- ScoreLedger : scoring evidence
+    FrontierSearch ..> AnchoredRegistry : non-legacy matching
+    FrontierSearch ..> EpisodeFrameLog : previous views
     FrontierSearch ..> RptStarRoomSolver : visit ordering
     _ObservedSearchPolicy ..> WeightedAStarPlanner2D : path planning
     _ObservedSearchPolicy ..> KinematicFollower : tracking
@@ -174,6 +181,45 @@ The [RPT subclass](../sparx_agency/core/planning/object_search/policy/rpt_search
 
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_policy.py
+```
+
+## FrontierSearch — which unexplored boundary should we visit?
+
+[`FrontierSearch`](../sparx_agency/core/planning/object_search/frontier_views/search.py) turns reachable boundaries between observed free space and unknown space into exploration goals. Its `target` is a **frontier node**, not the object being sought. It requests routes from the policy rather than steering the agent itself.
+
+| Method | Responsibility |
+|---|---|
+| `refresh()` | Extract reachable frontiers using the observed map, sight overlay and travel costs. Match nodes across frames using the registry. In anchored mode, suspend tracking during floor transitions rather than interpreting a frozen map as evidence of disappearance. |
+| `score()` | Use `ScoreLedger` to select pending or upgradable nodes. Choose views from recorded frames and ask Qwen for probabilities when evidence is due. Scoring does not issue motion commands. |
+| `plan()` | Try the active leg first. Otherwise exclude the failed leg, score eligible candidates and retain only scored nodes. Reuse a compatible order or ask RPT* for a new one when bids or model calls change. |
+| `release()` | Drop the active node. Clear route memory only if its tag matches `frontier/<current ID>`. Discard the tour and bids unless `keep_order=True`; retain visual scores. |
+
+### Example: the first destination is unreachable
+
+```mermaid
+sequenceDiagram
+    participant P as RPTSearchPolicy
+    participant F as FrontierSearch
+    participant S as RPT* solver
+    P->>F: plan(observation, world)
+    F->>F: No active leg; score eligible nodes
+    F->>S: Order A and B
+    S-->>F: A then B
+    F->>P: _navigate to A
+    P-->>F: No route
+    F->>S: Reorder remaining B
+    S-->>F: B
+    F->>P: _navigate to B
+    P-->>F: Route command
+    F-->>P: Return command for B
+```
+
+If no candidate yields a command, `plan()` returns `None`. The policy then decides whether to use geometric fallback. A failed route does not by itself prove the frontier has been explored.
+
+**[Unit tests](../tests/test_zson_frontier_search.py)** isolate `plan()` and `release()`: continuing a leg skips scoring and ordering, an unreachable first choice triggers a smaller solve without unscored nodes, and release preserves another frontier’s route or a target approach.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_frontier_search.py
 ```
 
 ## ObservedMap — what space has the agent observed?

@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### FrontierSearch — lifecycle and route ownership
+
+Expanded the class diagram and added a retry sequence to the [design](ZSON_SOFTWARE_DESIGN.md). Added [five cases](../tests/test_zson_frontier_search.py) covering active-leg priority, reduced candidate ordering and route ownership. **26 passed** including ZSON and policy smoke tests. No runtime changes.
+
 ### Policy sequence diagram
 
 Added a [single-step sequence diagram](ZSON_SOFTWARE_DESIGN.md#policy-sequence--one-navigation-step) showing frontier exploration versus target closing, action filtering and blocked movement feedback. Documentation only.
