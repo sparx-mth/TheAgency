@@ -37,29 +37,40 @@ drone's own map for 25 s get a disc around them blocked as destinations, and the
 on today's logs it fires 20 times in 7,194 drone-seconds and cuts 337 s directly. Open: the disc's radius has no
 cap (up to ~4 m beside the Iskander).
 
+### Data for a day away from the PC
+
+No access to PCN87653 tomorrow. After the campaign ends (07:30 at the latest) `tools/upload_drive.sh` puts
+everything needed on **`gdrive:falcon_fleet_streets_search_20261229/`** (README.md there lists it): every run's
+logs, the videos and labelled frames of the recorded rounds (`frames/<run>/labels.jsonl`: pose, and per zone
+object its range, angle off axis, in-wedge and clear-line flags), the scan packed as bits (80 KB npz, loading
+line in the README), the zones file, the config and this handoff. A preview (two runs' frames, the scan, this
+file) is there already. `~/falcon_fleet_runs/sphera_streets/upload.log` says whether the full upload finished.
+
 ### Tomorrow without Sphera, in order
 
 1. **Read the baseline** (~1 h). Write `falcon_fleet/search_report.py` (with tests) rather than a one-off script:
    per target, found within 600 s, time to find as a survival curve (runs at 600 s are censored, not failures),
    median and 90th percentile, metres flown until the find, who saw it and from where. Then where the time went:
    no-gain streaks (the rule above, replayed on the logs), stuck events, time spent beside each landmark. This is
-   the number every later change is compared against.
+   the number every later change is compared against. Input: `logs/` and `progress.txt` from Drive.
 2. **A headless scan simulator** (the day's main build). FleetExplorers + a kinematic drone + depth from
    `scan_depth.render_depth` + `GtSighting` + the zones file, no ROS and no Sphera, faster than real time.
    Calibrate against the baseline: time-to-find per target should land near Sphera's. It then carries everything
    below: many seeds per change, the no-gain fix, the semantic prior, later the sharing arms. Reuse
    `tests/sim2d.py`'s `KinematicDrone` and the explorer test harness; the radio is `Radio(RadioSettings)`.
+   The scan comes from the Drive npz: add a `VoxelScan` loader for it beside `scan_depth.load_scan` (which reads
+   the 495 MB PLY that stays on the PC).
 3. **The no-gain fix in the simulator:** cap the blocked disc (try 2-3 m), check it never closes a target's
    street, and measure time-to-find against the baseline on the same seeds.
 4. **An oracle semantic prior, in the simulator.** Before any VLM: a perfect "landmark seen" signal (GT sighting
    of the zone's landmark objects) that discounts the cost of frontiers toward that landmark's zone, in
    `FleetFalconStep._nearest_frontier` and the local FALCON scoring. That's the ceiling for what VLM guidance can
    buy here. If the ceiling is small, the zones need stronger cues before the VLM is worth wiring.
-5. **The VLM offline.** An outdoor prompt version next to `frontier_views/scoring.py`'s indoor ones (qwen2.5vl:7b,
-   Ollama at 127.0.0.1:11450 on the PC). Test set: frames from the recorded runs (`views.mp4`, 320 px per drone,
-   times in `frame_times.txt`, poses in `drone_R?.jsonl`). Label each frame with which landmarks are in view from
-   the poses and the zones file, then ask: does it name the landmark, and does it point toward the right zone for
-   the target? 320 px may be too small; if so, the next Sphera session saves full-resolution frames.
+5. **The VLM offline** (needs a GPU with qwen2.5vl; without one, write the prompt and the scoring and leave the
+   run for the PC). An outdoor prompt version next to `frontier_views/scoring.py`'s indoor ones (qwen2.5vl:7b,
+   Ollama at 127.0.0.1:11450 on the PC). Test set: `frames/` on Drive, already labelled (320 px source, scaled to
+   426 x 260). Ask: does it name the landmark in view, and does it point toward the right zone for the target?
+   320 px may be too small; if so, the next Sphera session saves full-resolution frames.
 6. **Housekeeping:** entry 052 gets the search scenario, the radius bug, the campaign and the no-gain escape;
    push `claude/fleet-no-gain-escape` once it has a simulator result.
 
