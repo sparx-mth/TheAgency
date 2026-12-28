@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### `a0101921` — Independent inference package
+
+Verified the clean tracked baseline at `512f4654`. Moved model configuration, prompting contracts, replay, locking and identity checks into `core/inference`. A factory selects Ollama or OpenAI-compatible strategies over shared HTTP transport. Navigation-specific probes stay in the runtime. Legacy topology and planning import paths remain available. [Nine new offline cases](../tests/test_zson_inference.py) passed within **443 selected tests**. No live model or simulator run.
+
 ### Model-independent frontier scoring
 
 Updated the design guides and diagrams to use `VisualReasoner`. Extracted `create_vlm()` for configured model and protocol selection with an optional `VLM_MODEL_DIGEST` check. Server provisioning remains external. **55 tests passed**, including five simulated factory cases. Historical evaluation records were not rewritten.

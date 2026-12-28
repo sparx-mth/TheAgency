@@ -100,7 +100,9 @@ classDiagram
     }
     RPTSearchPolicy --> VisualReasoner : vlm_client
     VerifiedLLMClient ..|> VisualReasoner
-    VerifiedLLMClient --> LLMClient : transport
+    VerifiedClient <|-- VerifiedLLMClient
+    VerifiedClient --> LLMClient : wraps
+    LLMClient --> ModelBackend : delegates
     FrontierSearch *-- ScoreLedger : scoring evidence
     class ScoreLedger {
         +observe(step, node_ids)
@@ -153,7 +155,7 @@ classDiagram
 
 ## VLM interface and factory
 
-The planning code depends on [`VisualReasoner`](../sparx_agency/core/planning/object_search/interfaces.py), not a specific model. Its `chat_json()` accepts system instructions, a user prompt and a JPEG, and returns a JSON object. The frontier scorer combines one to three marked views into one JPEG and validates a numeric `probability` in [0, 1]. A different model must support this image and response contract. Native target verification is independent.
+The planning code depends on [`VisualReasoner`](../sparx_agency/core/inference/interfaces.py), not a specific model. Its `chat_json()` accepts system instructions, a user prompt and a JPEG, and returns a JSON object. The frontier scorer combines one to three marked views into one JPEG and validates a numeric `probability` in [0, 1]. A different model must support this image and response contract. Native target verification is independent.
 
 At startup, the [policy factory](../sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py) passes configuration to [`create_vlm()`](../sparx_agency/tasks/planning/objnav_benchmark_runtime/services/llm.py), checks the returned adapter’s identity, probes an image prompt and injects it into `RPTSearchPolicy`. No model selection occurs inside the exploration loop.
 
@@ -162,6 +164,39 @@ At startup, the [policy factory](../sparx_agency/tasks/planning/objnav_benchmark
 | `LLM_MODEL` | Select a model already provisioned on the inference server. The server loads its weights. |
 | `LLM_BACKEND` | Select the transport: `ollama`, `openai` or `openai-compat`. |
 | `VLM_MODEL_DIGEST` | Optionally require an exact server-reported model digest. A missing or different digest fails the startup check. Without a pin, a model name alone does not guarantee identical weights. |
+
+### Inference package
+
+The **model** identifies the weights served. The **backend** determines how to communicate with the server. Changing models on the same protocol does not require a new backend.
+
+```mermaid
+classDiagram
+    class ModelBackend {
+        <<interface>>
+        +complete()
+        +health()
+        +ping()
+        +check_vision()
+        +cache_options()
+    }
+    VerifiedClient --> LLMClient : checks before forwarding
+    LLMClient --> LLMConfig : route settings
+    LLMClient --> LLMAnswerStore : optional replay
+    LLMClient --> ModelBackend : complete
+    ModelBackend <|.. OllamaBackend
+    ModelBackend <|.. OpenAIBackend
+    HttpBackend <|-- OllamaBackend
+    HttpBackend <|-- OpenAIBackend
+    HttpBackend --> HttpTransport : requests
+    OllamaBackend --> ExclusiveColdStart : optional lock
+```
+
+1. **Construct:** [`create_client()`](../sparx_agency/core/inference/factory.py) builds a transport, selects a backend and injects it into `LLMClient`. Both OpenAI protocol names use the same adapter. Direct construction remains available for legacy callers and test doubles.
+2. **Verify:** [`VerifiedClient`](../sparx_agency/core/inference/verified_client.py) checks provisioned model identities before forwarding prompts. The benchmark wrapper adds task-specific image and room probes; the inference package does not import navigation code.
+3. **Prompt:** [`LLMClient`](../sparx_agency/core/inference/llm_client.py) selects the model route, handles replay, validates answers before caching and parses JSON. On a replay hit it skips completion, not the wrapper’s identity check.
+4. **Send:** [Ollama](../sparx_agency/core/inference/backends/ollama_backend.py) uses `/api/chat`; [OpenAI-compatible](../sparx_agency/core/inference/backends/openai_backend.py) uses `/chat/completions`. Each builds its own image payload and decodes its response. [HttpTransport](../sparx_agency/core/inference/backends/http_transport.py) handles authentication and retries a failed completion once, except on timeout.
+
+For example, the same marked doorway JPEG travels in an `images` array with Ollama and as a data URL with OpenAI-compatible servers. Neither the frontier scorer nor the ledger needs to know which representation was used. [Offline tests](../tests/test_zson_inference.py) cover both formats and the shared services.
 
 ## Policy package
 

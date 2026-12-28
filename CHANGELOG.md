@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Changed (inference)
+- Moved shared model clients into `core/inference` with factory-selected Ollama and OpenAI-compatible backends; existing topology imports remain supported.
+
 ### Fixed (MP3D loss-cohort reporting)
 - Live ASCENT progress tolerates the empty journal that precedes `run.json`, but never counts a score without validated metadata. The isolated 698-run workflow compares the corrected arm to both the original losses and the exact matched weights-only snapshot.
 
