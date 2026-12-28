@@ -74,6 +74,30 @@ file) is there already. `~/falcon_fleet_runs/sphera_streets/upload.log` says whe
 6. **Housekeeping:** entry 052 gets the search scenario, the radius bug, the campaign and the no-gain escape;
    push `claude/fleet-no-gain-escape` once it has a simulator result.
 
+### To think through tomorrow: the HM3D/MP3D agent (RPT*) as Sphera's search
+
+The point is the concepts, not the benchmark: Habitat's discrete steps, the 500-step budget, the STOP-within-0.1 m
+rule, storeys and stairs and the 0.88 m camera all stay behind. What the agent knows how to do, and what each
+becomes outdoors:
+
+| Concept in `RPTSearchPolicy` (`core/planning/object_search/policy.py`) | Outdoors in Sphera |
+|---|---|
+| The VLM gives each frontier view a probability that the target lies that way (`frontier_views/scoring.py`) | Same question on a drone frame; the prompts say "indoor object search ... floor" and need an outdoor version |
+| Regions (watershed rooms), labelled by an LLM, and an oracle that picks which region to search next (`rooms/`, `rpt_room_llm`) | Streets, yards and squares instead of rooms; a region's label comes from its landmarks (launcher, vehicles, crates), not a room type |
+| Open-vocabulary detection + mask + depth to place the target, then close in and confirm with the VLM (`perception/vlm_confirm.py`) | The same chain; closing is a hover at standoff, not a STOP |
+| Ground-truth perception mode: an instance-id image aligned with the RGB | The zone objects carry segmentation ids (200-214); worth asking whether Sphera can stream that image |
+
+The seam: the policy takes an `ObjNavObservation` (RGB, metric depth, `AgentPose`, `CameraSpec`) and returns a
+`NavigationCommand` (ENU waypoints, stop, final yaw). Everything below it (`DiscreteActionConverter`, the `ObjNavEnv`
+contract, the Habitat envs) is benchmark machinery and is not needed: on a drone the waypoints go to FALCON's A* and
+follower. No non-Habitat backend exists yet. What assumes a ground robot and has to be generalised, not patched:
+`AgentPose.z` is the floor under the agent, the obstacle band is floor + 0.15 to floor + body height
+(`observed_map.py:84`), the map is 80 m with "map exhausted" near its edge, and `filter_action` assumes planar
+forward steps. `core` stays Python 3.8, NumPy-only, with no privileged scene geometry.
+
+What can be done from home: a short design note (which concepts, which seam, what the drone version of "region" and
+"close in" is), and reading the agent's code against it. Running it needs the PC (models, Sphera).
+
 ### Back at Sphera
 
 Fly the no-gain fix (a few runs per target), record full-resolution frames for the VLM set, then the VLM-guided
