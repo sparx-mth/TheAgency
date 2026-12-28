@@ -2,7 +2,7 @@
 import subprocess
 import sys
 from pathlib import Path
-from types import SimpleNamespace
+from typing import NamedTuple
 
 import numpy as np
 import pytest
@@ -13,6 +13,14 @@ from sparx_agency.core.planning.environment import (
     OccupancyValues,
 )
 from sparx_agency.core.planning.exploration import frontier
+
+
+class GeometrySettings(NamedTuple):
+    strip_m: float = 0.3
+    discovery_range_m: float = 2.0
+    discovered_share: float = 0.75
+    partition: str = 'baseline'
+    softened: bool = False
 
 
 @pytest.fixture
@@ -39,9 +47,7 @@ def test_cluster_is_input_and_track_is_persistent_per_floor(hallway):
     assert np.count_nonzero(boundary) == 10
     assert boundary[5:15, 34].all()
     ids = np.where(free, np.arange(free.size).reshape(free.shape), -1)
-    settings = SimpleNamespace(strip_m=0.3, discovery_range_m=2., discovered_share=0.75,
-                               partition='baseline', softened=False)
-    registry = frontier.AnchoredRegistry(settings, first_id=7)
+    registry = frontier.AnchoredRegistry(GeometrySettings(), first_id=7)
     for step, floor_id in enumerate((0, 1, 0)):
         cluster, = frontier.frontier_clusters(hallway, mask, ids)
         assert isinstance(cluster, frontier.FrontierCluster)
@@ -75,3 +81,4 @@ def test_legacy_imports_share_canonical_types():
     assert frontier_views.ScoreLedger is frontier_search.ScoreLedger
     assert frontier_views.LifecycleSettings is frontier_search.LifecycleSettings
     assert FrontierSearch is frontier_search.FrontierSearch
+

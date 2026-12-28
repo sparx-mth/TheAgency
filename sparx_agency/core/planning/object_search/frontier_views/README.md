@@ -25,12 +25,13 @@ live VLM accuracy or speed measurements.
 
 | module | holds |
 |---|---|
-| `nodes.py` | `FrontierNode`, `frontier_nodes()`, `NodeSettings`: the inventory's clusters merged into nodes with ids that stay |
+| [Geometry](../../exploration/frontier/) | `FrontierNode`, `frontier_nodes()`, `NodeSettings` and `AnchoredRegistry`: merge clusters and preserve identity across observations. |
 | `sight.py` | `SightScene`, `FrameSight`: what one frame shows of a set of map cells -- which it sees, how well, whether it sees past them, and the pixels they land on |
 | `selection.py` | `select_views()`, `NodeViews`, `FrameView`: the greedy choice of one to three frames per node, the window in each, the reason when there is none |
-| `score_ledger.py` | `ScoreLedger`: the score-once rule -- which node is due, which is done, which is blocked |
+| [Score ledger](../frontier_search/score_ledger.py) | `ScoreLedger`: which node is due, scored, blocked or retired |
 | `settings.py` | `ViewSettings`: every range, share and threshold of the two modules above, in one frozen record |
-| `scoring.py`, `search.py` | Mark selected frames, ask the VLM, retain independent probabilities and plan to the head of the RPT* order with A* |
+| `scoring.py` | Mark selected frames and prompt the VLM. |
+| [Search](../frontier_search/search.py) | Retain independent probabilities and plan to the head of the RPT* order with A*. |
 
 ## Which cells form one visual question?
 

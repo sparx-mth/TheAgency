@@ -130,6 +130,10 @@ classDiagram
     FrontierSearch *-- AnchoredRegistry : non-legacy registry
     AnchoredRegistry *-- Floor : per-floor history
     Floor *-- Track : frontier identities
+    AnchoredRegistry ..> FrontierCluster : input per observation
+    AnchoredRegistry ..> FrontierNode : returns current nodes
+    AnchoredRegistry --> Track : indexes by ID
+    Track --> FrontierNode : birth
     FrontierSearch ..> EpisodeFrameLog : previous views
     FrontierSearch ..> RptStarRoomSolver : visit ordering
     _ObservedSearchPolicy ..> WeightedAStarPlanner2D : path planning
@@ -147,7 +151,7 @@ classDiagram
 |---|---|
 | `_ObservedSearchPolicy` / `RPTSearchPolicy` | The episode lifecycle. `reset()` creates per-episode state; `plan()` coordinates observations and actions; `notify_action()` records the action actually taken. |
 | `ObservedMap` | Accumulates depth observations using the agent pose. Supplies explored space, obstacles and the navigation cost map. |
-| [`FrontierSearch`](../sparx_agency/core/planning/object_search/frontier_views/search.py) | Groups reachable boundaries into candidate nodes. A registry matches nodes across map updates; a score ledger retains evidence so every frame need not trigger a new model call. |
+| [`FrontierSearch`](../sparx_agency/core/planning/object_search/frontier_search/search.py) | Groups reachable boundaries into candidate nodes. A registry matches nodes across map updates; a score ledger retains evidence so every frame need not trigger a new model call. |
 | [View selection](../sparx_agency/core/planning/object_search/frontier_views/selection.py) and [scoring](../sparx_agency/core/planning/object_search/frontier_views/scoring.py) | Select complementary views, mark the frontier and ask the VLM for a category probability, not a steering command. |
 | [`RptStarRoomSolver`](../sparx_agency/core/planning/exploration/rpt_room_solver.py) | Combines probabilities and travel costs to order frontier visits by expected search cost. Despite its name, the candidates here are frontiers, not rooms. |
 | `WeightedAStarPlanner2D`, [`CommittedRoute`](../sparx_agency/core/planning/object_search/route_memory.py) and `KinematicFollower` | Find a traversable path to the selected frontier, retain progress across steps and convert the route into feasible motion. Blocked movement feeds back into replanning. |
@@ -262,9 +266,19 @@ The [RPT subclass](../sparx_agency/core/planning/object_search/policy/rpt_search
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_policy.py
 ```
 
+## Frontier packages
+
+| Package | Responsibility |
+|---|---|
+| [exploration/frontier](../sparx_agency/core/planning/exploration/frontier/) | Extract and group boundary cells, choose passable representatives and track identities by floor. No object-search or inference imports. |
+| [object_search/frontier_search](../sparx_agency/core/planning/object_search/frontier_search/) | Coordinate observations, scoring eligibility, visit ordering and requests for navigation. |
+| [object_search/frontier_views](../sparx_agency/core/planning/object_search/frontier_views/) | Evaluate visibility, select images, mark views and prompt the visual reasoner. |
+
+[`frontier_clusters()`](../sparx_agency/core/planning/exploration/frontier/extraction.py) produces a `FrontierCluster` for each retained boundary group. A cluster is **input**, not a registry member. Each `Floor` owns persistent `Track` objects. `AnchoredRegistry.by_id` indexes those same objects rather than storing a second copy. Each track retains its original `FrontierNode`, even when the current node changes. [Package tests](../tests/test_zson_frontier_packages.py) exercise this path without a VLM.
+
 ## FrontierSearch — which unexplored boundary should we visit?
 
-[`FrontierSearch`](../sparx_agency/core/planning/object_search/frontier_views/search.py) turns reachable boundaries between observed free space and unknown space into exploration goals. Its `target` is a **frontier node**, not the object being sought. It requests routes from the policy rather than steering the agent itself.
+[`FrontierSearch`](../sparx_agency/core/planning/object_search/frontier_search/search.py) turns reachable boundaries between observed free space and unknown space into exploration goals. Its `target` is a **frontier node**, not the object being sought. It requests routes from the policy rather than steering the agent itself.
 
 | Method | Responsibility |
 |---|---|
@@ -333,7 +347,7 @@ sequenceDiagram
 | `order` / `order_bids` | Visit 7 before 12, plus the scores used for the tour | A nearby 7 can be worth checking first even if 12 scores higher. The order is illustrative, not a fixed rule. |
 | `target` / `current` | Node 7 / ID 7 | Which destination is the robot pursuing now? The policy stores the actual path in `route_memory`. |
 
-The arrows back to the policy are intentional. [`plan()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L301) chooses **where** to go. [`_drive()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L327) asks the policy’s `_navigate()` **how** to get there. Returning a command does not mean the robot has arrived. On the next observation the policy refreshes the map and asks again.
+The arrows back to the policy are intentional. [`plan()`](../sparx_agency/core/planning/object_search/frontier_search/search.py#L314) chooses **where** to go. [`_drive()`](../sparx_agency/core/planning/object_search/frontier_search/search.py#L341) asks the policy’s `_navigate()` **how** to get there. Returning a command does not mean the robot has arrived. On the next observation the policy refreshes the map and asks again.
 
 ### What if node 7 has no route?
 
@@ -343,7 +357,7 @@ The arrows back to the policy are intentional. [`plan()`](../sparx_agency/core/p
 2. `plan()` has already removed 7 from its local `remaining` candidates. It clears the old tour and asks for an order over the remaining scored nodes, here just 12. This happens **within the same call**, not after another simulator step.
 3. If 12 works, the policy gets a command toward 12. Otherwise `plan()` returns `None` and `RPTSearchPolicy._explore()` tries geometric fallback. This retry does not permanently mark 7 explored.
 
-An actual exception follows a different path. If the VLM client raises `OSError`, [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) records a service failure and returns `False` instead of inventing a probability. `ObjNavInternalError` is re-raised.
+An actual exception follows a different path. If the VLM client raises `OSError`, [`_ask()`](../sparx_agency/core/planning/object_search/frontier_search/search.py#L181) records a service failure and returns `False` instead of inventing a probability. `ObjNavInternalError` is re-raised.
 
 **[Unit tests](../tests/test_zson_frontier_search.py)** isolate `plan()` and `release()`: continuing a leg skips scoring and ordering, an unreachable first choice triggers a smaller solve without unscored nodes, and release preserves another frontier’s route or a target approach.
 
@@ -355,9 +369,9 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_frontier_se
 
 ### Role and responsibilities
 
-[`AnchoredRegistry`](../sparx_agency/core/planning/object_search/frontier_views/registry.py#L70) decides whether a newly observed boundary belongs to an existing frontier or needs a new ID. **A cluster describes one observation; a track remembers a frontier across observations.** Stable IDs let `FrontierSearch` associate earlier visual evidence with a boundary even as its shape changes.
+[`AnchoredRegistry`](../sparx_agency/core/planning/exploration/frontier/registry.py#L55) decides whether a newly observed boundary belongs to an existing frontier or needs a new ID. **A cluster describes one observation; a track remembers a frontier across observations.** Stable IDs let `FrontierSearch` associate earlier visual evidence with a boundary even as its shape changes.
 
-[`FrontierSearch.observe()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L103) supplies the occupancy grid, extracted clusters, floor ID, step, agent position and arrival tolerance. The registry returns current nodes and exposes retirement events separately. It does not extract clusters, score images or choose a route. Legacy mode uses a separate position-only registry.
+[`FrontierSearch.observe()`](../sparx_agency/core/planning/object_search/frontier_search/search.py#L116) supplies the occupancy grid, extracted clusters, floor ID, step, agent position and arrival tolerance. The registry returns current nodes and exposes retirement events separately. It does not extract clusters, score images or choose a route. Legacy mode uses a separate position-only registry.
 
 ### State and selected methods
 
@@ -415,11 +429,11 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_anchored_re
 
 ### Role and responsibilities
 
-[`ScoreLedger`](../sparx_agency/core/planning/object_search/frontier_views/score_ledger.py) tracks which frontiers need an initial score and which may be scored again. It lets `FrontierSearch` reuse previous evidence instead of querying the VLM on every frame.
+[`ScoreLedger`](../sparx_agency/core/planning/object_search/frontier_search/score_ledger.py) tracks which frontiers need an initial score and which may be scored again. It lets `FrontierSearch` reuse previous evidence instead of querying the VLM on every frame.
 
 The registry supplies stable frontier IDs. For each ID, the ledger keeps a `NodeScore` with observation and visit times, selected frame names, scoring history and lifecycle state. A frontier can be absent from the latest observation without losing its record.
 
-The ledger **does not select images, call the VLM or plan a route**. `FrontierSearch` supplies candidate views. [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) sends the request, records successful evidence in the ledger and stores the latest probability in `FrontierSearch.scores` for routing.
+The ledger **does not select images, call the VLM or plan a route**. `FrontierSearch` supplies candidate views. [`_ask()`](../sparx_agency/core/planning/object_search/frontier_search/search.py#L181) sends the request, records successful evidence in the ledger and stores the latest probability in `FrontierSearch.scores` for routing.
 
 ### Selected methods
 
@@ -435,7 +449,7 @@ The ledger **does not select images, call the VLM or plan a route**. `FrontierSe
 
 ### When is another score allowed?
 
-| [Mode](../sparx_agency/core/planning/object_search/frontier_views/settings.py) | Rule |
+| [Mode](../sparx_agency/core/planning/object_search/frontier_search/settings.py) | Rule |
 |---|---|
 | `anchor` (default) | Score each ID once. A new camera frame alone is not a reason to ask again. |
 | `upgrade` | For an unvisited node with weak visual evidence, require enough gain in view quality or visibility through the opening without making the other measure worse. Attempt and score limits apply. |

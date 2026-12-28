@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### `359759ed` — Frontier package separation
+
+Verified a clean tracked baseline at `9b5d7749`. Moved extraction, clusters, node settings and per-floor tracking into `exploration/frontier`. Moved search and scoring lifecycle into `object_search/frontier_search`; retained image selection and prompting in `frontier_views`. Legacy public imports remain available. [Four new tests](../tests/test_zson_frontier_packages.py) cover import isolation, extraction through tracking, unreachable representatives and compatibility. **367 passed, 2 skipped** (Open3D and external replay data unavailable).
+
 ### `a0101921` — Independent inference package
 
 Verified the clean tracked baseline at `512f4654`. Moved model configuration, prompting contracts, replay, locking and identity checks into `core/inference`. A factory selects Ollama or OpenAI-compatible strategies over shared HTTP transport. Navigation-specific probes stay in the runtime. Legacy topology and planning import paths remain available. [Nine new offline cases](../tests/test_zson_inference.py) passed within **443 selected tests**. No live model or simulator run.

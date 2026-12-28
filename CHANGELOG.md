@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Changed (frontiers)
+- Separated reusable `exploration.frontier` geometry from `object_search.frontier_search` orchestration and visual scoring. Previous public imports remain supported.
+
 ### Changed (inference)
 - Moved shared model clients into `core/inference` with factory-selected Ollama and OpenAI-compatible backends; existing topology imports remain supported.
 
