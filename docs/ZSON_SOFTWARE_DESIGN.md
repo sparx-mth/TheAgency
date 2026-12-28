@@ -116,6 +116,40 @@ classDiagram
 
 The [package entry point](../sparx_agency/core/planning/object_search/policy/__init__.py) preserves existing imports. The two classes below form **one policy instance**, not two agents that exchange commands. The legacy room policy is a separate subclass, not part of the RPT frontier loop.
 
+### Policy sequence — one navigation step
+
+After `reset(episode, target)` and initialization, the agent repeats this interaction for each new observation. The diagram shows two common paths, omitting recovery and fallback.
+
+```mermaid
+sequenceDiagram
+    participant A as Agent
+    participant P as RPTSearchPolicy
+    participant C as Target closing
+    participant M as ObservedMap
+    participant F as FrontierSearch
+    A->>P: plan(observation)
+    P->>C: observe(observation)
+    P->>M: update(observation)
+    M-->>P: Occupancy grid
+    P->>F: refresh(observation, world)
+    alt Target closing active
+        P->>F: release(target_closing)
+        P->>C: plan(observation, world)
+        C-->>P: Approach or STOP command
+    else Exploring a reachable frontier
+        P->>F: plan(observation, world)
+        F-->>P: Route command
+    end
+    P-->>A: NavigationCommand
+    A->>A: Convert command to discrete action
+    A->>P: filter_action(observation, action)
+    P-->>A: Selected action
+    A->>P: notify_action(observation, selected action)
+    opt Forward movement refused by Habitat
+        A->>P: notify_blocked(observation)
+    end
+```
+
 ### `_ObservedSearchPolicy` — shared episode lifecycle
 
 The [base class](../sparx_agency/core/planning/object_search/policy/observed_search_policy.py) controls **when** observations become decisions and how execution feedback changes state.
@@ -178,6 +212,7 @@ The [map callback](../sparx_agency/core/planning/object_search/world_model/obser
 **Seeing a promising frontier is not the same as finding the target.** For example, Qwen may favor a doorway when searching for a chair. RPT* can still choose a closer doorway first if the trip costs less. The tracker then executes only the next motion, not the entire proposed tour.
 
 If the target controller takes over, ZSON releases the active frontier. It can still update frontier observations without issuing exploration actions. If verification rejects the chair, search can resume on that same decision using the existing map and score history. The policy reports the action actually sent to Habitat back to both the target controller and the motion tracker.
+
 
 
 

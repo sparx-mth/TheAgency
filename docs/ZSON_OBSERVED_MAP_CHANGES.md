@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### Policy sequence diagram
+
+Added a [single-step sequence diagram](ZSON_SOFTWARE_DESIGN.md#policy-sequence--one-navigation-step) showing frontier exploration versus target closing, action filtering and blocked movement feedback. Documentation only.
+
 ### `6298073e` — Policy responsibilities and tests
 
 Expanded the class diagram and separated shared episode management from RPT frontier decisions in the [design](ZSON_SOFTWARE_DESIGN.md#policy-package). Added [four tests](../tests/test_zson_policy.py) for command caching, action ordering, closing takeover and fallback priority. **21 passed** including existing ZSON and policy smoke tests. No runtime changes.
