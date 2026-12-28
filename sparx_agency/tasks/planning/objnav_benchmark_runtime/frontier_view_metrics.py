@@ -35,7 +35,7 @@ from typing import Dict, Iterable, Optional, Sequence
 
 import numpy as np
 
-from sparx_agency.core.planning.object_search.frontier_views.score_ledger import BLOCKED
+from sparx_agency.core.planning.object_search.frontier_search.score_ledger import BLOCKED
 
 #: A node that lived at least this many actions and was never scored is a hole, not a flicker.
 LONG_LIVED_STEPS = 5

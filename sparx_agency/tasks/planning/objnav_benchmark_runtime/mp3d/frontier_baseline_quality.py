@@ -7,8 +7,9 @@ from pathlib import Path
 
 import numpy as np
 
-from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings, frontier_nodes
-from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings, ViewSettings
+from sparx_agency.core.planning.exploration.frontier import NodeSettings, frontier_nodes
+from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
+from sparx_agency.core.planning.object_search.frontier_search.settings import LifecycleSettings
 from sparx_agency.core.planning.object_search.frontier_views.sight import SightScene
 from sparx_agency.core.planning.object_search.settings import RPTSettings
 from sparx_agency.core.planning.planners.astar.weighted_planner_2d import WeightedAStarPlanner2D

@@ -10,9 +10,9 @@ from sparx_agency.core.planning.objnav.types.command import NavigationCommand
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
 from sparx_agency.core.planning.object_search.frame_log.episode_frame_log import EpisodeFrameLog
 from sparx_agency.core.planning.object_search.frame_log.memory_store import MemoryFrameStore
-from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings
+from sparx_agency.core.planning.exploration.frontier import NodeSettings
 from sparx_agency.core.planning.object_search.frontier_views.scoring import PROMPT_VERSION
-from sparx_agency.core.planning.object_search.frontier_views.search import FrontierSearch
+from sparx_agency.core.planning.object_search.frontier_search.search import FrontierSearch
 from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
 from sparx_agency.core.planning.object_search.exploration.geometric_fallback import GeometricFallback

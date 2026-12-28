@@ -14,11 +14,11 @@ policy and no model:
    policy reads, ``accessible_frontiers`` over the settled unknown
    (:func:`inventory_at`);
 2. the inventory's clusters become **frontier nodes** with sticky ids
-   (``core/planning/object_search/frontier_views/nodes.py``);
+   (``core/planning/exploration/frontier/node.py``);
 3. every node not yet scored is offered the frames logged so far, and the
    selector (``frontier_views/selection.py``) chooses its one to three views
    or says why it has none;
-4. the score-once rule (``frontier_views/score_ledger.py``) scores a node
+4. the score-once rule (``frontier_search/score_ledger.py``) scores a node
    the first action it has a usable view, never again, and marks one that
    is still there after the agent stood at it as blocked.
 
@@ -75,11 +75,12 @@ from typing import Dict, List, Optional, Sequence, Tuple
 from sparx_agency.core.planning.environment import OccupancyGrid2D, OccupancyGrid2DParams
 from sparx_agency.core.planning.exploration.frontier_ranking import FrontierInventory, accessible_frontiers
 from sparx_agency.core.planning.object_search.frame_log.interfaces import FrameRecord
-from sparx_agency.core.planning.object_search.frontier_views.nodes import FrontierNode, NodeSettings, frontier_nodes
-from sparx_agency.core.planning.object_search.frontier_views.registry import AnchoredRegistry
-from sparx_agency.core.planning.object_search.frontier_views.score_ledger import ScoreLedger
+from sparx_agency.core.planning.exploration.frontier import FrontierNode, NodeSettings, frontier_nodes
+from sparx_agency.core.planning.exploration.frontier import AnchoredRegistry
+from sparx_agency.core.planning.object_search.frontier_search.score_ledger import ScoreLedger
 from sparx_agency.core.planning.object_search.frontier_views.selection import NodeViews, challenger, initial_views, pose_key, select_views
-from sparx_agency.core.planning.object_search.frontier_views.settings import LifecycleSettings, ViewSettings
+from sparx_agency.core.planning.object_search.frontier_views.settings import ViewSettings
+from sparx_agency.core.planning.object_search.frontier_search.settings import LifecycleSettings
 from sparx_agency.core.planning.objnav.action_converter import ActionConverterParams
 from sparx_agency.core.planning.object_search.settings import RPTSettings
 from sparx_agency.core.planning.objnav.types.pose import AgentPose

@@ -61,7 +61,7 @@ from sparx_agency.core.planning.exploration.frontier_partitions import partition
 from sparx_agency.core.planning.exploration.frontier_partitions.facing import face_normals
 from sparx_agency.core.planning.exploration.frontier_partitions.scales import SMOOTH_M, VIEW_M, VISIT_M
 from sparx_agency.core.planning.exploration.room_costs import frontier_mask
-from sparx_agency.core.planning.object_search.frontier_views.nodes import NodeSettings, frontier_nodes
+from sparx_agency.core.planning.exploration.frontier import NodeSettings, frontier_nodes
 from sparx_agency.tasks.planning.objnav_benchmark_runtime import frontier_view_metrics as metrics
 from sparx_agency.tasks.planning.objnav_benchmark_runtime import frontier_view_replay as replay_tool
 

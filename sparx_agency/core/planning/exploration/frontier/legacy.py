@@ -11,11 +11,10 @@ All outputs are in WORLD coordinates (Pose2D) to match the rest of core planning
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Iterable, List, Set, Tuple
+from typing import List, Set, Tuple
 
 from sparx_agency.core.common.types import Pose2D
 from sparx_agency.core.planning.environment.occupancy_grid2d import OccupancyGrid2D
-
 
 Index2D = Tuple[int, int]
 

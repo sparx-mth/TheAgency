@@ -50,8 +50,8 @@ from scipy.sparse.csgraph import dijkstra
 from sparx_agency.core.common.types import normalize_angle
 from sparx_agency.core.planning.environment import OccupancyGrid2D
 from sparx_agency.core.planning.planners.common.grid_geometry_2d import line_of_sight_clear
-from sparx_agency.core.planning.exploration.room_costs import (
-    FrontierCluster, frontier_clusters, passable_graph, snap_cell)
+from sparx_agency.core.planning.exploration.frontier import FrontierCluster, frontier_clusters, snap_cell
+from sparx_agency.core.planning.exploration.room_costs import passable_graph
 
 
 @dataclass(frozen=True)

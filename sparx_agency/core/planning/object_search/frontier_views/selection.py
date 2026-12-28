@@ -47,7 +47,7 @@ import numpy as np
 
 from sparx_agency.core.planning.environment import OccupancyGrid2D
 from sparx_agency.core.planning.object_search.frame_log.interfaces import FrameRecord
-from sparx_agency.core.planning.object_search.frontier_views.nodes import FrontierNode
+from sparx_agency.core.planning.exploration.frontier import FrontierNode
 from sparx_agency.core.planning.object_search.frontier_views.settings import VIEW_TARGET, ViewSettings
 from sparx_agency.core.planning.object_search.frontier_views.sight import (
     OCCLUDED, OUT_OF_FRAME, OUT_OF_RANGE, SEEN, FrameSight, SightScene)
