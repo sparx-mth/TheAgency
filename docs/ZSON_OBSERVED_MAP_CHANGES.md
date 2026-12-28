@@ -8,6 +8,8 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ### FrontierSearch walkthrough
 
+Embedded a hallway sketch showing the robot and the two candidate frontiers, F7 and F12.
+
 Replaced the retry-only diagram with a normal two-doorway search across two frames. Explained saved state, route refusal versus service exceptions, and fallback. Documentation only.
 
 ### FrontierSearch — lifecycle and route ownership

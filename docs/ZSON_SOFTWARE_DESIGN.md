@@ -196,6 +196,21 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_policy.py
 
 ### Walkthrough: looking for a chair through two doorways
 
+```text
+┌──────────────┐       ┌──────────────┐
+│              │       │              │
+│   Unknown    │       │   Unknown    │
+│   Room A     │       │   Room B     │
+│              │       │              │
+└─────   ──────┴───────┴─────   ──────┘
+      F7                     F12
+       ↑                      ↑
+       └────── 🤖 ────────────┘
+           Known hallway
+```
+
+*F7 and F12 are frontier nodes 7 and 12. The arrows show two possible destinations, not a planned route.*
+
 Imagine the robot in a hallway. It has mapped the floor up to two open doorways, but not the rooms beyond them. **The frontier is the edge of known floor, not the doorway itself.** Several neighboring edge cells form a cluster. The robot needs one reachable place to walk to, not a separate trip to every cell.
 
 Suppose the registry assigns IDs **7** and **12** to the two candidates. These IDs let the robot recognize a candidate again after moving, even if its visible outline changes. Here is one ordinary decision with no active route, suitable camera views and both candidates due for scoring.
