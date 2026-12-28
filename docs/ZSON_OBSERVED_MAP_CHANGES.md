@@ -8,6 +8,8 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ### ScoreLedger — scoring eligibility
 
+Reorganized the design section to explain responsibilities, selected methods and scoring modes before the F7 walkthrough.
+
 Added the NodeScore relationship, F7 sequence and scoring modes. [Three tests](../tests/test_zson_score_ledger.py) cover reuse and retirement, evidence quality versus probability, and cumulative frame selection. **65 passed** including existing ZSON, ledger, topology and live search tests. No runtime changes.
 
 ### AnchoredRegistry — frontier identity

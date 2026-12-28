@@ -334,13 +334,41 @@ sequenceDiagram
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_anchored_registry.py
 ```
 
-## ScoreLedger — should we ask Qwen about F7 again?
+## ScoreLedger — frontier scoring history and eligibility
 
-The registry answers **“Is this still F7?”** The [ledger](../sparx_agency/core/planning/object_search/frontier_views/score_ledger.py) answers **“Do we need a model call for F7?”** It keeps one `NodeScore` per ID, including frame names, timing and evidence history. It neither selects images nor calls Qwen. [`FrontierSearch._ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) makes the request, records the evidence and puts the latest probability in `FrontierSearch.scores` for routing.
+### Role and responsibilities
+
+[`ScoreLedger`](../sparx_agency/core/planning/object_search/frontier_views/score_ledger.py) tracks which frontiers need an initial score and which may be scored again. It lets `FrontierSearch` reuse previous evidence instead of asking Qwen about every frontier on every frame.
+
+The registry supplies stable frontier IDs. For each ID, the ledger keeps a `NodeScore` with observation and visit times, selected frame names, scoring history and lifecycle state. A frontier can be absent from the latest observation without losing its record.
+
+The ledger **does not select images, call Qwen or plan a route**. `FrontierSearch` supplies candidate views. [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) sends the request, records successful evidence in the ledger and stores the latest probability in `FrontierSearch.scores` for routing.
+
+### Selected methods
+
+| Method | Responsibility |
+|---|---|
+| `observe(step, node_ids)` | Update the set of present IDs and their timestamps. Mark a visited, unresolved node `BLOCKED` if it is observed at or after the settling deadline. |
+| `pending()` | Return present, unscored `PENDING` IDs that meet the minimum age. |
+| `due(views)` | Filter pending IDs to those with a usable view. **Due** is a query result, not a stored state. |
+| `mark_scored()` | Record the submitted frames and evidence, set `SCORED` and preserve the first scoring time across upgrades. |
+| `upgradable()` / `improved()` | Identify eligible scored nodes, then check whether proposed views meet the configured upgrade rule. |
+| `mark_visited()` | Record the first visit. Repeated visits do not restart the settling interval. |
+| `retire()` | Set `RETIRED`, record the reason and step, and retain the history. The reason `reached` also records a visit. |
+
+### When is another score allowed?
+
+| [Mode](../sparx_agency/core/planning/object_search/frontier_views/settings.py) | Rule |
+|---|---|
+| `anchor` (default) | Score each ID once. A new camera frame alone is not a reason to ask again. |
+| `upgrade` | For an unvisited node with weak visual evidence, require enough gain in view quality or visibility through the opening without making the other measure worse. Attempt and score limits apply. |
+| `three_view` | Append distinct frames to the previous selection in order, up to the configured cap (default three). |
+
+**Low probability is not poor image quality.** A clear view with a 1% chair probability can be good evidence. A poor view with a 99% probability can qualify for an upgrade.
 
 ### Hallway example: waiting for a usable view
 
-The robot can map the edge of Room A before its camera has a useful view through the doorway. **Pending** means F7 needs an initial score. **Due** means it is pending, present, old enough and has a usable view now. Due is a query result, not a stored state.
+Return to the hallway in `anchor` mode. The robot maps F7 at the entrance to Room A before the camera can see through the doorway. At step 1, `pending()` includes F7 but `due()` does not. At step 3 the robot has a usable view, so `due()` returns F7 and `FrontierSearch` asks Qwen about the chair.
 
 ```mermaid
 sequenceDiagram
@@ -362,17 +390,9 @@ sequenceDiagram
     F->>L: retire F7 when registry reports reached
 ```
 
-Here F7 waited two steps for its first score. Temporary absence does not erase it. Retirement preserves the history. Separately, a visited node still present after the settling interval can become `BLOCKED` rather than being queried again.
+F7 waited two steps for its first score. At step 5, `FrontierSearch` can reuse 0.60 without another Qwen call. When the registry reports that the robot reached F7, the ledger retains its history for diagnostics while `FrontierSearch` removes it from active scores.
 
-### When is another score allowed?
-
-| [Mode](../sparx_agency/core/planning/object_search/frontier_views/settings.py) | Rule |
-|---|---|
-| `anchor` (default) | Score each ID once. A new camera frame alone is not a reason to ask again. |
-| `upgrade` | For an unvisited node with weak visual evidence, require enough gain in view quality or visibility through the opening without making the other measure worse. Attempt and score limits apply. |
-| `three_view` | Append distinct frames to the previous selection in order, up to the configured cap (default three). |
-
-**Low probability is not poor image quality.** A clear view with a 1% chair probability can be good evidence. A poor view with a 99% probability can qualify for an upgrade. The [unit tests](../tests/test_zson_score_ledger.py) check this distinction, score reuse after absence, retirement and cumulative frame selection.
+The [unit tests](../tests/test_zson_score_ledger.py) check score reuse after absence, retirement, evidence quality versus probability, and cumulative frame selection.
 
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_score_ledger.py
