@@ -2,7 +2,7 @@
 
 ZSON searches an unfamiliar building for a named object. Given a target at reset and RGB, depth and pose at each step, `RPTSearchPolicy.plan()` returns a **navigation command**. The agent converts it to a discrete action for Habitat. Habitat executes the action; it does not choose the search destination.
 
-This describes the Qwen-based algorithm from `b326ec7a` using the current branch’s package layout. It uses ASCENT’s target controller as a component, not a second agent running alongside ZSON.
+This describes the algorithm from `b326ec7a` using the current branch’s package layout and configurable vision-language model (VLM). ASCENT’s target controller is a component, not a second agent running alongside ZSON.
 
 ## How the components interact
 
@@ -13,7 +13,7 @@ flowchart TD
     O --> V[EpisodeFrameLog: previous camera views]
     V --> S[Select and mark views for each frontier]
     F --> S
-    S --> Q[Qwen: frontier probabilities]
+    S --> Q[VLM: frontier probabilities]
     Q --> R[RPT*: visit order]
     M -->|travel costs| R
     R --> P[Route planner and motion tracker]
@@ -94,6 +94,13 @@ classDiagram
     _ObservedSearchPolicy *-- CommittedRoute : route_memory
     _ObservedSearchPolicy *-- RptStarRoomSolver : solver
     RPTSearchPolicy *-- FrontierSearch : frontiers
+    class VisualReasoner {
+        <<interface>>
+        +chat_json(system, user, image_jpeg)
+    }
+    RPTSearchPolicy --> VisualReasoner : vlm_client
+    VerifiedLLMClient ..|> VisualReasoner
+    VerifiedLLMClient --> LLMClient : transport
     FrontierSearch *-- ScoreLedger : scoring evidence
     class ScoreLedger {
         +observe(step, node_ids)
@@ -139,10 +146,22 @@ classDiagram
 | `_ObservedSearchPolicy` / `RPTSearchPolicy` | The episode lifecycle. `reset()` creates per-episode state; `plan()` coordinates observations and actions; `notify_action()` records the action actually taken. |
 | `ObservedMap` | Accumulates depth observations using the agent pose. Supplies explored space, obstacles and the navigation cost map. |
 | [`FrontierSearch`](../sparx_agency/core/planning/object_search/frontier_views/search.py) | Groups reachable boundaries into candidate nodes. A registry matches nodes across map updates; a score ledger retains evidence so every frame need not trigger a new model call. |
-| [View selection](../sparx_agency/core/planning/object_search/frontier_views/selection.py) and [scoring](../sparx_agency/core/planning/object_search/frontier_views/scoring.py) | Select complementary views from the frame history, mark the frontier and ask Qwen how promising it is for this category. Qwen returns a probability, not a steering command. |
+| [View selection](../sparx_agency/core/planning/object_search/frontier_views/selection.py) and [scoring](../sparx_agency/core/planning/object_search/frontier_views/scoring.py) | Select complementary views, mark the frontier and ask the VLM for a category probability, not a steering command. |
 | [`RptStarRoomSolver`](../sparx_agency/core/planning/exploration/rpt_room_solver.py) | Combines probabilities and travel costs to order frontier visits by expected search cost. Despite its name, the candidates here are frontiers, not rooms. |
 | `WeightedAStarPlanner2D`, [`CommittedRoute`](../sparx_agency/core/planning/object_search/route_memory.py) and `KinematicFollower` | Find a traversable path to the selected frontier, retain progress across steps and convert the route into feasible motion. Blocked movement feeds back into replanning. |
 | [`AscentPerception`](../sparx_agency/core/planning/object_search/closing/ascent_handoff.py) and [`NativePipeline`](../sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/pipeline.py) | Maintain target evidence separately from frontier scores. The native controller handles initialization, object memory, BLIP-2 verification, PointNav approach, rejection and STOP. |
+
+## VLM interface and factory
+
+The planning code depends on [`VisualReasoner`](../sparx_agency/core/planning/object_search/interfaces.py), not a specific model. Its `chat_json()` accepts system instructions, a user prompt and a JPEG, and returns a JSON object. The frontier scorer combines one to three marked views into one JPEG and validates a numeric `probability` in [0, 1]. A different model must support this image and response contract. Native target verification is independent.
+
+At startup, the [policy factory](../sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py) passes configuration to [`create_vlm()`](../sparx_agency/tasks/planning/objnav_benchmark_runtime/services/llm.py), checks the returned adapter’s identity, probes an image prompt and injects it into `RPTSearchPolicy`. No model selection occurs inside the exploration loop.
+
+| Setting | Responsibility |
+|---|---|
+| `LLM_MODEL` | Select a model already provisioned on the inference server. The server loads its weights. |
+| `LLM_BACKEND` | Select the transport: `ollama`, `openai` or `openai-compat`. |
+| `VLM_MODEL_DIGEST` | Optionally require an exact server-reported model digest. A missing or different digest fails the startup check. Without a pin, a model name alone does not guarantee identical weights. |
 
 ## Policy package
 
@@ -215,7 +234,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_policy.py
 | Method | Responsibility |
 |---|---|
 | `refresh()` | Extract reachable frontiers using the observed map, sight overlay and travel costs. Match nodes across frames using the registry. In anchored mode, suspend tracking during floor transitions rather than interpreting a frozen map as evidence of disappearance. |
-| `score()` | Use `ScoreLedger` to select pending or upgradable nodes. Choose views from recorded frames and ask Qwen for probabilities when evidence is due. Scoring does not issue motion commands. |
+| `score()` | Use `ScoreLedger` to select pending or upgradable nodes. Choose views from recorded frames and ask the VLM for probabilities when evidence is due. Scoring does not issue motion commands. |
 | `plan()` | Try the active leg first. Otherwise exclude the failed leg, score eligible candidates and retain only scored nodes. Reuse a compatible order or ask RPT* for a new one when bids or model calls change. |
 | `release()` | Drop the active node. Clear route memory only if its tag matches `frontier/<current ID>`. Discard the tour and bids unless `keep_order=True`; retain visual scores. |
 
@@ -244,7 +263,7 @@ Suppose the registry assigns IDs **7** and **12** to the two candidates. These I
 sequenceDiagram
     participant P as RPTSearchPolicy
     participant F as FrontierSearch
-    participant V as Qwen
+    participant V as VisualReasoner
     participant S as RPT* solver
     Note over P,F: Observe the map before choosing motion
     P->>F: refresh(obs, world, on_floor=True)
@@ -289,7 +308,7 @@ The arrows back to the policy are intentional. [`plan()`](../sparx_agency/core/p
 2. `plan()` has already removed 7 from its local `remaining` candidates. It clears the old tour and asks for an order over the remaining scored nodes, here just 12. This happens **within the same call**, not after another simulator step.
 3. If 12 works, the policy gets a command toward 12. Otherwise `plan()` returns `None` and `RPTSearchPolicy._explore()` tries geometric fallback. This retry does not permanently mark 7 explored.
 
-An actual exception follows a different path. For example, if Qwen raises `OSError`, [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) records a service failure and returns `False` instead of inventing a probability. `ObjNavInternalError` is re-raised.
+An actual exception follows a different path. If the VLM client raises `OSError`, [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) records a service failure and returns `False` instead of inventing a probability. `ObjNavInternalError` is re-raised.
 
 **[Unit tests](../tests/test_zson_frontier_search.py)** isolate `plan()` and `release()`: continuing a leg skips scoring and ordering, an unreachable first choice triggers a smaller solve without unscored nodes, and release preserves another frontier’s route or a target approach.
 
@@ -338,11 +357,11 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_anchored_re
 
 ### Role and responsibilities
 
-[`ScoreLedger`](../sparx_agency/core/planning/object_search/frontier_views/score_ledger.py) tracks which frontiers need an initial score and which may be scored again. It lets `FrontierSearch` reuse previous evidence instead of asking Qwen about every frontier on every frame.
+[`ScoreLedger`](../sparx_agency/core/planning/object_search/frontier_views/score_ledger.py) tracks which frontiers need an initial score and which may be scored again. It lets `FrontierSearch` reuse previous evidence instead of querying the VLM on every frame.
 
 The registry supplies stable frontier IDs. For each ID, the ledger keeps a `NodeScore` with observation and visit times, selected frame names, scoring history and lifecycle state. A frontier can be absent from the latest observation without losing its record.
 
-The ledger **does not select images, call Qwen or plan a route**. `FrontierSearch` supplies candidate views. [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) sends the request, records successful evidence in the ledger and stores the latest probability in `FrontierSearch.scores` for routing.
+The ledger **does not select images, call the VLM or plan a route**. `FrontierSearch` supplies candidate views. [`_ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) sends the request, records successful evidence in the ledger and stores the latest probability in `FrontierSearch.scores` for routing.
 
 ### Selected methods
 
@@ -368,13 +387,13 @@ The ledger **does not select images, call Qwen or plan a route**. `FrontierSearc
 
 ### Hallway example: waiting for a usable view
 
-Return to the hallway in `anchor` mode. The robot maps F7 at the entrance to Room A before the camera can see through the doorway. At step 1, `pending()` includes F7 but `due()` does not. At step 3 the robot has a usable view, so `due()` returns F7 and `FrontierSearch` asks Qwen about the chair.
+Return to the hallway in `anchor` mode. The robot maps F7 at the entrance to Room A before the camera can see through the doorway. At step 1, `pending()` includes F7 but `due()` does not. At step 3 the robot has a usable view, so `due()` returns F7 and `FrontierSearch` asks the VLM about the chair.
 
 ```mermaid
 sequenceDiagram
     participant F as FrontierSearch
     participant L as ScoreLedger
-    participant Q as Qwen
+    participant Q as VisualReasoner
     F->>L: observe step 1, F7
     F->>L: due with unusable view
     L-->>F: No request yet
@@ -390,7 +409,7 @@ sequenceDiagram
     F->>L: retire F7 when registry reports reached
 ```
 
-F7 waited two steps for its first score. At step 5, `FrontierSearch` can reuse 0.60 without another Qwen call. When the registry reports that the robot reached F7, the ledger retains its history for diagnostics while `FrontierSearch` removes it from active scores.
+F7 waited two steps for its first score. At step 5, `FrontierSearch` can reuse 0.60 without another VLM call. When the registry reports that the robot reached F7, the ledger retains its history for diagnostics while `FrontierSearch` removes it from active scores.
 
 The [unit tests](../tests/test_zson_score_ledger.py) check score reuse after absence, retirement, evidence quality versus probability, and cumulative frame selection.
 
@@ -431,7 +450,7 @@ The [map callback](../sparx_agency/core/planning/object_search/world_model/obser
 
 ## When control changes
 
-**Seeing a promising frontier is not the same as finding the target.** For example, Qwen may favor a doorway when searching for a chair. RPT* can still choose a closer doorway first if the trip costs less. The tracker then executes only the next motion, not the entire proposed tour.
+**Seeing a promising frontier is not the same as finding the target.** The VLM may favor a doorway when searching for a chair. RPT* can still choose a closer doorway first if the trip costs less. The tracker then executes only the next motion, not the entire proposed tour.
 
 If the target controller takes over, ZSON releases the active frontier. It can still update frontier observations without issuing exploration actions. If verification rejects the chair, search can resume on that same decision using the existing map and score history. The policy reports the action actually sent to Habitat back to both the target controller and the motion tracker.
 

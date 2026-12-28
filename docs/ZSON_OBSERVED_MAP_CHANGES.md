@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### Model-independent frontier scoring
+
+Updated the design guides and diagrams to use `VisualReasoner`. Extracted `create_vlm()` for configured model and protocol selection with an optional `VLM_MODEL_DIGEST` check. Server provisioning remains external. **55 tests passed**, including five simulated factory cases. Historical evaluation records were not rewritten.
+
 ### ScoreLedger — scoring eligibility
 
 Reorganized the design section to explain responsibilities, selected methods and scoring modes before the F7 walkthrough.

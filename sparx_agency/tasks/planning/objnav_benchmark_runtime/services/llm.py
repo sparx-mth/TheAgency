@@ -16,6 +16,18 @@ def public_service_url(url):
     return url.rstrip("/")
 
 
+def create_vlm(config, *, expected_digest=None, answers=None, exclusive=None) -> VerifiedLLMClient:
+    """Build a VisualReasoner for a provisioned model; health() checks the optional pin."""
+    from sparx_agency.core.mapping.topology.llm_client import LLMClient
+    from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
+
+    if config.backend not in ('ollama', 'openai', 'openai-compat'):
+        raise ValueError(f'Unsupported VLM protocol: {config.backend}')
+    client = LLMClient(config, answers=answers, validate_answer=frontier_probability)
+    client.exclusive = exclusive
+    return VerifiedLLMClient(client, expected_digest=expected_digest)
+
+
 class VerifiedLLMClient:
     """Check the requested models, not merely a live port or an HTTP 401.
 
@@ -25,7 +37,8 @@ class VerifiedLLMClient:
     than claiming immutable remote weights. GET requests never start inference.
     """
 
-    def __init__(self, client):
+    def __init__(self, client, *, expected_digest=None):
+        self.expected_digest = expected_digest
         self.client = client
         self.identity = None
         public_service_url(client.cfg.base_url)
@@ -58,6 +71,8 @@ class VerifiedLLMClient:
         identity.update(model=cfg.model, reasoning_model=getattr(cfg, "reasoning_model", cfg.model),
                         digest=identity["models"][cfg.model]["digest"],
                         immutable_revision_exposed=identity["models"][cfg.model]["immutable_revision_exposed"])
+        if self.expected_digest and identity['digest'] != self.expected_digest:
+            raise ObjNavInternalError(f'Cannot verify requested VLM digest for {cfg.model}')
         if self.identity is not None and identity != self.identity:
             raise ObjNavInternalError("LLM model revision changed during evaluation")
         self.identity = identity
