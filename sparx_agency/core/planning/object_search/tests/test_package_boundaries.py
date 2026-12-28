@@ -76,7 +76,8 @@ def test_the_scan_finds_the_whole_package():
     files = method_modules()
     names = {where(p) for p in files}
     assert len(files) >= MIN_MODULES, sorted(names)
-    for expected in ("core/planning/object_search/policy.py", "core/planning/object_search/interfaces.py",
+    for expected in ("core/planning/object_search/policy/observed_search_policy.py",
+                     "core/planning/object_search/policy/rpt_search_policy.py", "core/planning/object_search/interfaces.py",
                      "core/planning/object_search/closing/target_closing.py",
                      "core/planning/object_search/rooms/room_search_loop.py"):
         assert expected in names, "the scan missed %s" % expected

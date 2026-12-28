@@ -1,6 +1,6 @@
 # ZSON software design
 
-ZSON searches an unfamiliar building for a named object. Its entry point is [`RPTSearchPolicy`](../sparx_agency/core/planning/object_search/policy.py). Given a target category at reset and RGB, depth and pose at each step, it returns **one discrete action**. Habitat executes the action; it does not choose the search destination.
+ZSON searches an unfamiliar building for a named object. Its entry point is [`RPTSearchPolicy`](../sparx_agency/core/planning/object_search/policy/rpt_search_policy.py). Given a target category at reset and RGB, depth and pose at each step, it returns **one discrete action**. Habitat executes the action; it does not choose the search destination.
 
 This describes the Qwen-based revision `b326ec7a`. It uses ASCENT’s target controller as a component, not a second agent running alongside ZSON.
 
@@ -110,7 +110,7 @@ PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_observed_ma
 
 ### Collision feedback: `notify_blocked()`
 
-A camera can see clear space above a low ledge that blocks the agent. The map does not detect collisions or choose a recovery action. Instead, [`_ObservedSearchPolicy.notify_blocked()`](../sparx_agency/core/planning/object_search/policy.py#L277), inherited by `RPTSearchPolicy`, tells the motion tracker about the refusal and decides whether to update the map during [closing](../sparx_agency/core/planning/object_search/policy.py#L285) or [exploration](../sparx_agency/core/planning/object_search/policy.py#L300).
+A camera can see clear space above a low ledge that blocks the agent. The map does not detect collisions or choose a recovery action. Instead, [`_ObservedSearchPolicy.notify_blocked()`](../sparx_agency/core/planning/object_search/policy/observed_search_policy.py#L253), inherited by `RPTSearchPolicy`, tells the motion tracker about the refusal and decides whether to update the map during [closing](../sparx_agency/core/planning/object_search/policy/observed_search_policy.py#L261) or [exploration](../sparx_agency/core/planning/object_search/policy/observed_search_policy.py#L276).
 
 ```mermaid
 flowchart TD
@@ -132,6 +132,7 @@ The [map callback](../sparx_agency/core/planning/object_search/world_model/obser
 **Seeing a promising frontier is not the same as finding the target.** For example, Qwen may favor a doorway when searching for a chair. RPT* can still choose a closer doorway first if the trip costs less. The tracker then executes only the next motion, not the entire proposed tour.
 
 If the target controller takes over, ZSON releases the active frontier. It can still update frontier observations without issuing exploration actions. If verification rejects the chair, search can resume on that same decision using the existing map and score history. The policy reports the action actually sent to Habitat back to both the target controller and the motion tracker.
+
 
 
 

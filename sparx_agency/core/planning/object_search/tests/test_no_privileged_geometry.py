@@ -320,7 +320,8 @@ def test_the_scan_covers_the_whole_of_core():
     files = core_modules()
     names = {where(p) for p in files}
     assert len(files) >= MIN_CORE_MODULES, len(files)
-    for expected in ("sparx_agency/core/planning/object_search/policy.py",
+    for expected in ("sparx_agency/core/planning/object_search/policy/observed_search_policy.py",
+                     "sparx_agency/core/planning/object_search/policy/rpt_search_policy.py",
                      "sparx_agency/core/planning/object_search/baselines/falcon_yolo.py",
                      "sparx_agency/core/planning/object_search/closing/target_path.py",
                      "sparx_agency/core/planning/object_search/closing/target_backoff.py",
@@ -391,7 +392,7 @@ def test_the_ground_truth_stairs_declaration_is_the_literal_false_wherever_it_is
                                              % (where(path, node.lineno), DECLARATION))
                 declared.append(where(path))
     assert sorted(declared) == ["sparx_agency/core/planning/object_search/baselines/falcon_yolo.py",
-                                "sparx_agency/core/planning/object_search/policy.py"]
+                                "sparx_agency/core/planning/object_search/policy/observed_search_policy.py"]
 
 
 # -- 3. by the episode -------------------------------------------------------------------------------------------
