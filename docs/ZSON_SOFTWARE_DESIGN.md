@@ -351,17 +351,40 @@ An actual exception follows a different path. If the VLM client raises `OSError`
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_frontier_search.py
 ```
 
-## AnchoredRegistry — is this still F7?
+## AnchoredRegistry — frontier identity across observations
 
-In the hallway sketch, the robot walks toward Room A. More floor becomes visible, so the cluster at the doorway changes shape. **A cluster describes this frame; a track remembers a frontier across frames.** [`AnchoredRegistry`](../sparx_agency/core/planning/object_search/frontier_views/registry.py#L70) assigns the ID that connects the two. `FrontierSearch` uses this registry in non-legacy modes; legacy matching uses position alone.
+### Role and responsibilities
+
+[`AnchoredRegistry`](../sparx_agency/core/planning/object_search/frontier_views/registry.py#L70) decides whether a newly observed boundary belongs to an existing frontier or needs a new ID. **A cluster describes one observation; a track remembers a frontier across observations.** Stable IDs let `FrontierSearch` associate earlier visual evidence with a boundary even as its shape changes.
+
+[`FrontierSearch.observe()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L103) supplies the occupancy grid, extracted clusters, floor ID, step, agent position and arrival tolerance. The registry returns current nodes and exposes retirement events separately. It does not extract clusters, score images or choose a route. Legacy mode uses a separate position-only registry.
+
+### State and selected methods
+
+| Member | Responsibility |
+|---|---|
+| `floors` | Keep tracks and retired boundary edges separate for each floor. Identical coordinates on two floors do not imply the same frontier. |
+| `by_id` / `next_id` | Look up a track, including its original node (`birth`), or allocate a fresh ID. |
+| `update()` | Check existing tracks for retirement, match incoming clusters and return the nodes available now. |
+| `_reached()` | Require both proximity to the original anchor and a clear line across free cells. A nearby point behind a wall does not count. |
+| `_retire()` / `retirements` | Record the step and reason, suppress residual edges and report the event for this update only. The track remains in `by_id`. |
 
 ### How matching works
 
 1. **Remember the first observation.** A new track stores its original node (`birth`), a fixed anchor, and the edges where free cells touched unknown cells. Each edge includes a direction: unknown space to the left is different from unknown space to the right.
 2. **Match on the current floor.** Prefer overlap with the original edges. If the boundary has advanced slightly, also consider edges in the narrow strip beyond the original boundary. A distance limit applies to both. Proximity alone is not enough, so two nearby openings need not share an ID.
-3. **Retire on evidence.** Reaching the anchor within tolerance across clear floor retires F7 as `reached`. Map evidence can also show the opening was explored (`discovered`) or closed off (`sealed`). A missing cluster alone proves none of these. Retired edges are filtered before merging so a leftover fragment cannot immediately become a new destination.
+3. **Retire on evidence.** The agent can reach the anchor (`reached`), or map evidence can show that the opening was explored (`discovered`) or closed off (`sealed`). A missing cluster alone proves none of these. Retired edges are filtered before merging so a leftover fragment cannot immediately become a new destination.
 
-### Example: F7 disappears for one frame
+### Hallway example: is this still F7?
+
+Return to the [two-doorway hallway](#walkthrough-looking-for-a-chair-through-two-doorways). The robot is approaching Room A. The cluster at its entrance briefly disappears from extraction, but the map still shows unknown space beyond the original edge.
+
+| Observation | Current nodes for Room A | Registry decision |
+|---|---|---|
+| First view of the opening | F7 | Create track 7 and save its anchor. |
+| No cluster, unchanged map | None | Keep track 7 live. Absence is not evidence of discovery. |
+| A slightly shifted boundary overlaps the original strip within the distance limit | F7 | Reuse ID 7 and its original anchor rather than creating another destination. |
+| Robot reaches the anchor across clear floor | None | Retire F7 and report `reached` once. |
 
 ```mermaid
 sequenceDiagram
@@ -380,7 +403,7 @@ sequenceDiagram
     F->>L: Retire evidence for F7, reason reached
 ```
 
-`floors` separates tracks at identical coordinates on different floors. `by_id` keeps the track history, while `retirements` lists only the latest update’s events. The registry decides **identity**, not probability or visit order. [`FrontierSearch.observe()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L103) forwards retirements to the score ledger and removes stale scores.
+The second and fourth observations both return **no current node**, but only the fourth retires F7. That event tells `FrontierSearch` to retire F7 in `ScoreLedger` and remove its active score.
 
 **[Unit tests](../tests/test_zson_anchored_registry.py)** use a synthetic doorway to check temporary disappearance, returning to a previous floor, and one-time retirement even when the same edge remains visible.
 

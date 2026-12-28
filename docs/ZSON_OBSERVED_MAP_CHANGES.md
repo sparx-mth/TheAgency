@@ -22,6 +22,8 @@ Added the NodeScore relationship, F7 sequence and scoring modes. [Three tests](.
 
 ### AnchoredRegistry — frontier identity
 
+Documented the registry contract, state and methods before the hallway example. The F7 walkthrough now contrasts temporary absence with retirement.
+
 Extended the class diagram and traced F7 through disappearance, matching and retirement. Added [three synthetic doorway tests](../tests/test_zson_anchored_registry.py) covering identity, floor isolation and retirement. **30 passed** including ZSON and anchor topology tests. No runtime changes.
 
 ### FrontierSearch walkthrough
