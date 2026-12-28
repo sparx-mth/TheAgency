@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### `843d85d9` — Policy package
+
+Split `policy.py` into `policy/observed_search_policy.py` and `policy/rpt_search_policy.py` to isolate shared behavior from frontier search. Kept policy and settings imports through `__init__.py`, including lazy legacy access. Updated design links and boundary tests. Both class ASTs matched the original. **66 passed, 1 failed**: the computed-import scan also failed on the unchanged parent revision.
+
 ### `77e0556f` — Architecture and occupancy mapping
 
 - Added the existing runtime and class diagrams to version control in [ZSON software design](ZSON_SOFTWARE_DESIGN.md). Documented how `ObservedMap` translates depth and pose into free, occupied and unknown cells.
@@ -27,4 +31,5 @@ Update this file with each change on this branch. Record the reason, affected co
 - Added [DiagnosticsProvider and collect_diagnostics](../sparx_agency/core/planning/object_search/diagnostics.py). Named providers need no inheritance. Missing optional providers retain their keys with `None`; exceptions propagate.
 - Migrated `episode_info()` in `RPTSearchPolicy` (12 providers), `LegacyRoomSearchPolicy` (22) and `FalconYoloBaseline` (8). Kept custom telemetry, counters and FALCON’s building report separate. JSON field order may change; navigation decisions are untouched.
 - Added [collector tests](../tests/test_zson_diagnostics.py) for mixed payloads, one call per registration, optional providers and error propagation. **17 tests passed** with RPT smoke and mapping tests; **34 passed** with legacy and FALCON tests. These runs overlap.
+
 
