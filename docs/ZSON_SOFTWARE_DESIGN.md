@@ -95,6 +95,22 @@ classDiagram
     _ObservedSearchPolicy *-- RptStarRoomSolver : solver
     RPTSearchPolicy *-- FrontierSearch : frontiers
     FrontierSearch *-- ScoreLedger : scoring evidence
+    class ScoreLedger {
+        +observe(step, node_ids)
+        +pending()
+        +due(views)
+        +mark_scored(node_id, step, frames)
+        +upgradable()
+        +retire(node_id, born, step, why)
+    }
+    class NodeScore {
+        state
+        frames
+        scored_step
+        visited_step
+        history
+    }
+    ScoreLedger *-- NodeScore : one per frontier ID
     class AnchoredRegistry {
         next_id
         floors
@@ -316,6 +332,50 @@ sequenceDiagram
 
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_anchored_registry.py
+```
+
+## ScoreLedger — should we ask Qwen about F7 again?
+
+The registry answers **“Is this still F7?”** The [ledger](../sparx_agency/core/planning/object_search/frontier_views/score_ledger.py) answers **“Do we need a model call for F7?”** It keeps one `NodeScore` per ID, including frame names, timing and evidence history. It neither selects images nor calls Qwen. [`FrontierSearch._ask()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L168) makes the request, records the evidence and puts the latest probability in `FrontierSearch.scores` for routing.
+
+### Hallway example: waiting for a usable view
+
+The robot can map the edge of Room A before its camera has a useful view through the doorway. **Pending** means F7 needs an initial score. **Due** means it is pending, present, old enough and has a usable view now. Due is a query result, not a stored state.
+
+```mermaid
+sequenceDiagram
+    participant F as FrontierSearch
+    participant L as ScoreLedger
+    participant Q as Qwen
+    F->>L: observe step 1, F7
+    F->>L: due with unusable view
+    L-->>F: No request yet
+    F->>L: observe step 3, F7
+    F->>L: due with usable view
+    L-->>F: F7
+    F->>Q: Chair query and marked image
+    Q-->>F: 0.60
+    F->>L: mark_scored for F7 with frame and evidence
+    F->>L: observe step 5, F7 again
+    F->>L: pending()
+    L-->>F: No pending nodes
+    F->>L: retire F7 when registry reports reached
+```
+
+Here F7 waited two steps for its first score. Temporary absence does not erase it. Retirement preserves the history. Separately, a visited node still present after the settling interval can become `BLOCKED` rather than being queried again.
+
+### When is another score allowed?
+
+| [Mode](../sparx_agency/core/planning/object_search/frontier_views/settings.py) | Rule |
+|---|---|
+| `anchor` (default) | Score each ID once. A new camera frame alone is not a reason to ask again. |
+| `upgrade` | For an unvisited node with weak visual evidence, require enough gain in view quality or visibility through the opening without making the other measure worse. Attempt and score limits apply. |
+| `three_view` | Append distinct frames to the previous selection in order, up to the configured cap (default three). |
+
+**Low probability is not poor image quality.** A clear view with a 1% chair probability can be good evidence. A poor view with a 99% probability can qualify for an upgrade. The [unit tests](../tests/test_zson_score_ledger.py) check this distinction, score reuse after absence, retirement and cumulative frame selection.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_score_ledger.py
 ```
 
 ## ObservedMap — what space has the agent observed?
