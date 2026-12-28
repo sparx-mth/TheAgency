@@ -95,7 +95,16 @@ classDiagram
     _ObservedSearchPolicy *-- RptStarRoomSolver : solver
     RPTSearchPolicy *-- FrontierSearch : frontiers
     FrontierSearch *-- ScoreLedger : scoring evidence
-    FrontierSearch ..> AnchoredRegistry : non-legacy matching
+    class AnchoredRegistry {
+        next_id
+        floors
+        by_id
+        retirements
+        +update(world, clusters, floor_id, step, here, arrival)
+    }
+    FrontierSearch *-- AnchoredRegistry : non-legacy registry
+    AnchoredRegistry *-- Floor : per-floor history
+    Floor *-- Track : frontier identities
     FrontierSearch ..> EpisodeFrameLog : previous views
     FrontierSearch ..> RptStarRoomSolver : visit ordering
     _ObservedSearchPolicy ..> WeightedAStarPlanner2D : path planning
@@ -270,6 +279,43 @@ An actual exception follows a different path. For example, if Qwen raises `OSErr
 
 ```bash
 PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_frontier_search.py
+```
+
+## AnchoredRegistry — is this still F7?
+
+In the hallway sketch, the robot walks toward Room A. More floor becomes visible, so the cluster at the doorway changes shape. **A cluster describes this frame; a track remembers a frontier across frames.** [`AnchoredRegistry`](../sparx_agency/core/planning/object_search/frontier_views/registry.py#L70) assigns the ID that connects the two. `FrontierSearch` uses this registry in non-legacy modes; legacy matching uses position alone.
+
+### How matching works
+
+1. **Remember the first observation.** A new track stores its original node (`birth`), a fixed anchor, and the edges where free cells touched unknown cells. Each edge includes a direction: unknown space to the left is different from unknown space to the right.
+2. **Match on the current floor.** Prefer overlap with the original edges. If the boundary has advanced slightly, also consider edges in the narrow strip beyond the original boundary. A distance limit applies to both. Proximity alone is not enough, so two nearby openings need not share an ID.
+3. **Retire on evidence.** Reaching the anchor within tolerance across clear floor retires F7 as `reached`. Map evidence can also show the opening was explored (`discovered`) or closed off (`sealed`). A missing cluster alone proves none of these. Retired edges are filtered before merging so a leftover fragment cannot immediately become a new destination.
+
+### Example: F7 disappears for one frame
+
+```mermaid
+sequenceDiagram
+    participant F as FrontierSearch
+    participant R as AnchoredRegistry
+    participant L as ScoreLedger
+    F->>R: update with Room A edge
+    R-->>F: New node F7
+    F->>R: No cluster, map unchanged
+    R-->>F: No current node, no retirement
+    F->>R: Matching edge returns on same floor
+    R-->>F: F7 again, original anchor
+    F->>R: Robot reaches anchor across clear floor
+    R-->>F: No F7 in current nodes
+    F->>F: Read registry.retirements
+    F->>L: Retire evidence for F7, reason reached
+```
+
+`floors` separates tracks at identical coordinates on different floors. `by_id` keeps the track history, while `retirements` lists only the latest update’s events. The registry decides **identity**, not probability or visit order. [`FrontierSearch.observe()`](../sparx_agency/core/planning/object_search/frontier_views/search.py#L103) forwards retirements to the score ledger and removes stale scores.
+
+**[Unit tests](../tests/test_zson_anchored_registry.py)** use a synthetic doorway to check temporary disappearance, returning to a previous floor, and one-time retirement even when the same edge remains visible.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_anchored_registry.py
 ```
 
 ## ObservedMap — what space has the agent observed?

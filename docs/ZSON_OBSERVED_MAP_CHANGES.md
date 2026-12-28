@@ -6,6 +6,10 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### AnchoredRegistry — frontier identity
+
+Extended the class diagram and traced F7 through disappearance, matching and retirement. Added [three synthetic doorway tests](../tests/test_zson_anchored_registry.py) covering identity, floor isolation and retirement. **30 passed** including ZSON and anchor topology tests. No runtime changes.
+
 ### FrontierSearch walkthrough
 
 Embedded a hallway sketch showing the robot and the two candidate frontiers, F7 and F12.
