@@ -1,8 +1,8 @@
 # ZSON software design
 
-ZSON searches an unfamiliar building for a named object. Its entry point is [`RPTSearchPolicy`](../sparx_agency/core/planning/object_search/policy/rpt_search_policy.py). Given a target category at reset and RGB, depth and pose at each step, it returns **one discrete action**. Habitat executes the action; it does not choose the search destination.
+ZSON searches an unfamiliar building for a named object. Given a target at reset and RGB, depth and pose at each step, `RPTSearchPolicy.plan()` returns a **navigation command**. The agent converts it to a discrete action for Habitat. Habitat executes the action; it does not choose the search destination.
 
-This describes the Qwen-based revision `b326ec7a`. It uses ASCENT’s target controller as a component, not a second agent running alongside ZSON.
+This describes the Qwen-based algorithm from `b326ec7a` using the current branch’s package layout. It uses ASCENT’s target controller as a component, not a second agent running alongside ZSON.
 
 ## How the components interact
 
@@ -35,12 +35,21 @@ classDiagram
     direction TB
     class _ObservedSearchPolicy {
         +reset(episode, target)
-        +plan(observation)
+        +plan(observation) NavigationCommand
+        +filter_action(observation, action)
         +notify_action(observation, action)
+        +notify_blocked(observation)
+        #_plan(observation)
+        #_navigate(observation, world, goal, kind)
     }
     class RPTSearchPolicy {
-        -_begin_search()
-        -_plan(observation)
+        #_begin_search()
+        #_plan(observation)
+        #_observe_search(observation, world)
+        #_search(observation, world, confirmed)
+        #_explore(observation, world)
+        +filter_action(observation, action)
+        +episode_info() dict
     }
     class FrontierSearch {
         registry
@@ -55,6 +64,8 @@ classDiagram
         grid
         floor_id
         +update(observation)
+        +notify_blocked(observation, forward_step_m)
+        +diagnostics()
     }
     class CommittedRoute {
         path
@@ -70,6 +81,11 @@ classDiagram
         +step(observation)
     }
     _ObservedSearchPolicy <|-- RPTSearchPolicy
+    _ObservedSearchPolicy <|-- LegacyRoomSearchPolicy
+    _ObservedSearchPolicy ..> NavigationCommand : returns
+    _ObservedSearchPolicy *-- SpawnFloorGuard : floor_guard
+    RPTSearchPolicy *-- GeometricFallback : fallback
+    RPTSearchPolicy --> EpisodeFrameLog : frame_log
     _ObservedSearchPolicy *-- ObservedMap : mapping
     _ObservedSearchPolicy *-- CommittedRoute : route_memory
     _ObservedSearchPolicy *-- RptStarRoomSolver : solver
@@ -95,6 +111,36 @@ classDiagram
 | [`RptStarRoomSolver`](../sparx_agency/core/planning/exploration/rpt_room_solver.py) | Combines probabilities and travel costs to order frontier visits by expected search cost. Despite its name, the candidates here are frontiers, not rooms. |
 | `WeightedAStarPlanner2D`, [`CommittedRoute`](../sparx_agency/core/planning/object_search/route_memory.py) and `KinematicFollower` | Find a traversable path to the selected frontier, retain progress across steps and convert the route into feasible motion. Blocked movement feeds back into replanning. |
 | [`AscentPerception`](../sparx_agency/core/planning/object_search/closing/ascent_handoff.py) and [`NativePipeline`](../sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/pipeline.py) | Maintain target evidence separately from frontier scores. The native controller handles initialization, object memory, BLIP-2 verification, PointNav approach, rejection and STOP. |
+
+## Policy package
+
+The [package entry point](../sparx_agency/core/planning/object_search/policy/__init__.py) preserves existing imports. The two classes below form **one policy instance**, not two agents that exchange commands. The legacy room policy is a separate subclass, not part of the RPT frontier loop.
+
+### `_ObservedSearchPolicy` — shared episode lifecycle
+
+The [base class](../sparx_agency/core/planning/object_search/policy/observed_search_policy.py) controls **when** observations become decisions and how execution feedback changes state.
+
+1. **Reset:** Create fresh mapping, solver, planners and route memory. Call the subclass’s `_begin_search()` to initialize search-specific state. Reset action and decision counters.
+2. **Plan:** For a new step, delegate to `_plan()`, apply camera control when appropriate and cache the command. A repeated request for the same step returns that command without repeating perception or planning.
+3. **Coordinate:** The shared `_plan()` logs the frame, runs perception and checks target closing. During takeover it still updates the map and invokes `_observe_search()`, but closing supplies the command. Otherwise, building commitments and camera inspections can take priority over `_search()`.
+4. **Record execution:** `notify_action()` tells the tracker and native actor which action was issued. Duplicate notifications are ignored; older steps are rejected. `notify_blocked()` handles refused movement separately, so planning a forward step is not treated as proof of movement.
+
+**Tests:** The first two [policy tests](../tests/test_zson_policy.py) exercise the inherited methods through a concrete RPT instance. They check command reuse within a step, replanning on the next step, and duplicate or out-of-order action notifications.
+
+### `RPTSearchPolicy` — visual frontier exploration
+
+The [RPT subclass](../sparx_agency/core/planning/object_search/policy/rpt_search_policy.py) controls **where to search** when the shared lifecycle gives exploration the next decision.
+
+- **Initialize:** `_begin_search()` creates `FrontierSearch` and per-floor retirement history. A floor change releases the current route and restores that floor’s retired destinations.
+- **Observe:** `_plan()` converts saturated depth to infinity before calling the base implementation. `_observe_search()` refreshes frontier observations even during closing. It releases the exploration target during takeover; otherwise it can score candidates during warm-up.
+- **Choose:** `_search()` continues an active frontier or glance before seeking a new route. `_explore()` asks `FrontierSearch` for a command first. Only a missing command triggers geometric fallback. A fallback hold can trigger a closing last resort or an exploration STOP, depending on configuration.
+- **Filter and report:** `filter_action()` leaves native closing actions unchanged but checks ordinary forward motion against the observed floor guard. `episode_info()` collects component diagnostics alongside solver records, warm-up and execution counters.
+
+**Tests:** The other two policy tests verify that closing refreshes and releases the frontier without scoring, and that an available frontier command takes precedence over fallback.
+
+```bash
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 python -m pytest -q tests/test_zson_policy.py
+```
 
 ## ObservedMap — what space has the agent observed?
 
@@ -132,6 +178,7 @@ The [map callback](../sparx_agency/core/planning/object_search/world_model/obser
 **Seeing a promising frontier is not the same as finding the target.** For example, Qwen may favor a doorway when searching for a chair. RPT* can still choose a closer doorway first if the trip costs less. The tracker then executes only the next motion, not the entire proposed tour.
 
 If the target controller takes over, ZSON releases the active frontier. It can still update frontier observations without issuing exploration actions. If verification rejects the chair, search can resume on that same decision using the existing map and score history. The policy reports the action actually sent to Habitat back to both the target controller and the motion tracker.
+
 
 
 
