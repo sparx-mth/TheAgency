@@ -3,13 +3,17 @@
 # video, DA3 depth, command unit) plus rooster_fleet_shim_node, then the radio and one explorer per drone.
 #
 #   run_fleet_sphera.sh [--config FILE] [--drones R1,R2] [--sharing on|off] [--duration S] [--record]
-#                       [--control stick|velocity] [--depth da3|scan [--scan DIR]]
+#                       [--control stick|velocity] [--depth da3|scan [--scan DIR]] [--zones FILE [--target NAME]]
 #
 # --record adds fleet.mp4 + views.mp4 (map and cameras) and logs depth, rendered afterwards as voxels.mp4.
 # --control velocity (default) flies on the FCU's body-velocity setpoints in PX4 offboard; stick flies on stick
 # deflections through the command unit, ~5x shakier (run 20261221_105931 against 104823).
 # --depth scan replaces DA3 with exact depth ray cast through a Sphera Voxel Mapper scan of the scenario (--scan,
 # default the 21.12 rooster-town-3 box scan): a run that differs from a DA3 run in its depth errors alone.
+# A config with a `search` section checks ground-truth sightings against that same scan, and the run ends once
+# every drone has stopped on the find (search_<id>.json), or at --duration.
+# --zones spawns that file's objects before takeoff (Sphera never saves spawned actors); --target names the
+# zone object the run hunts and writes its `search` section into the run's config.
 #
 # Needs a Sphera scenario already playing with those Roosters (skill start-sphera), and the `it` (Foxy,
 # RQS interfaces) and `robotican_dev` (Humble, DA3 TensorRT) containers running. Everything is on ROS
@@ -25,6 +29,8 @@ RECORD=0
 CONTROL=velocity
 DEPTH=da3
 SCAN_DIR="${HOME}/SpheraAssets/mapping/map_2026-12-21_14-50-52"
+ZONES=""
+TARGET=""
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config) CONFIG="${2:?}"; shift 2 ;;
@@ -35,7 +41,9 @@ while [[ $# -gt 0 ]]; do
     --control) CONTROL="${2:?}"; shift 2 ;;
     --depth) DEPTH="${2:?}"; shift 2 ;;
     --scan) SCAN_DIR="$(cd "${2:?}" && pwd)"; shift 2 ;;
-    -h|--help) sed -n '2,16p' "$0"; exit 0 ;;
+    --zones) ZONES="$(realpath "${2:?}")"; shift 2 ;;
+    --target) TARGET="${2:?}"; shift 2 ;;
+    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -43,6 +51,7 @@ done
 [[ "${CONTROL}" == stick || "${CONTROL}" == velocity ]] || { echo "--control stick|velocity" >&2; exit 2; }
 [[ "${DEPTH}" == da3 || "${DEPTH}" == scan ]] || { echo "--depth da3|scan" >&2; exit 2; }
 [[ "${DEPTH}" == da3 || -f "${SCAN_DIR}/scan.ply" ]] || { echo "no scan.ply in ${SCAN_DIR}" >&2; exit 2; }
+[[ -z "${TARGET}" || -n "${ZONES}" ]] || { echo "--target needs --zones" >&2; exit 2; }
 SHARING_PARAM=$([[ "${SHARING}" == on ]] && echo true || echo false)
 # Scan depth is exact: snapping its wall bottoms to the floor erased walls (run 20261221_160331).
 FLOOR_MARGIN_M=$([[ "${DEPTH}" == scan ]] && echo 0.0 || echo 0.45)
@@ -68,9 +77,15 @@ done
 RUN_DIR="${FLEET_RUN_ROOT:-${HOME}/falcon_fleet_runs/sphera}/$(date +%Y%m%d_%H%M%S)_sharing-${SHARING}"
 RUN_DIR="$(realpath -m "${RUN_DIR}")"
 mkdir -p "${RUN_DIR}"
-cp "${CONFIG}" "${RUN_DIR}/config.yaml"
+if [[ -n "${TARGET}" ]]; then
+  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.sphera_zones "${ZONES}" \
+    --with-target "${CONFIG}" "${TARGET}" "${RUN_DIR}/config.yaml"
+  CONFIG="${RUN_DIR}/config.yaml"
+else
+  cp "${CONFIG}" "${RUN_DIR}/config.yaml"
+fi
 NODES_CONTAINER=fleet_nodes_sphera
-echo "[sphera] drones ${DRONES[*]}  sharing ${SHARING}  control ${CONTROL}  depth ${DEPTH}  ${DURATION_S}s  lan ${LAN_IP}  -> ${RUN_DIR}"
+echo "[sphera] drones ${DRONES[*]}  sharing ${SHARING}  control ${CONTROL}  depth ${DEPTH}  ${DURATION_S}s  lan ${LAN_IP}${TARGET:+  target ${TARGET}}  -> ${RUN_DIR}"
 
 DDS="export ROS_DOMAIN_ID=6 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export CYCLONEDDS_URI='<CycloneDDS><Domain id=\"any\"><General><Interfaces><NetworkInterface address=\"${LAN_IP}\"/></Interfaces></General></Domain></CycloneDDS>'"
@@ -91,7 +106,7 @@ docker rm -f "${NODES_CONTAINER}" >/dev/null 2>&1 || true
 docker run -d --rm --name "${NODES_CONTAINER}" --net=host --user "$(id -u):$(id -g)" \
   -e HOME=/tmp -e ROS_LOG_DIR="${RUN_DIR}/ros_log" -e PYTHONPATH \
   -v "${REPO_ROOT}:${REPO_ROOT}:ro" -v "${fleet_venv}:${fleet_venv}:ro" -v "${RUN_DIR}:${RUN_DIR}" \
-  $([[ "${DEPTH}" == scan ]] && echo "-v ${SCAN_DIR}:${SCAN_DIR}:ro") \
+  $([[ -d "${SCAN_DIR}" ]] && echo "-v ${SCAN_DIR}:${SCAN_DIR}:ro") \
   --entrypoint sleep "${NODES_IMAGE}" infinity >/dev/null
 in_nodes() {
   docker exec -w "${REPO_ROOT}" "${NODES_CONTAINER}" bash -c "${DDS}; source /opt/ros/humble/setup.bash; exec $1"
@@ -119,6 +134,17 @@ cleanup() {
   fi
 }
 trap cleanup EXIT
+
+if [[ -n "${ZONES}" ]]; then
+  "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.sphera_zones "${ZONES}" --spawn-commands \
+    > "${RUN_DIR}/spawn_zones.sh"
+  docker exec -i it bash -c "${DDS_FOXY}; source /opt/ros/foxy/setup.bash; source /home/rooster/workspace/install/setup.bash
+    bash -s" < "${RUN_DIR}/spawn_zones.sh" > "${RUN_DIR}/spawn_zones.log" 2>&1   # it cannot see RUN_DIR
+  spawned=$(grep -c "success=True" "${RUN_DIR}/spawn_zones.log" || true)
+  expected=$(wc -l < "${RUN_DIR}/spawn_zones.sh")
+  (( spawned == expected )) || { echo "[sphera] spawned ${spawned} of ${expected} zone objects; see spawn_zones.log" >&2; exit 1; }
+  echo "[sphera] spawned ${spawned} zone objects"
+fi
 
 R=/home/rooster/sparx_agency/robots/ROBOTICAN
 D=sparx_agency/robots/ROBOTICAN
@@ -168,7 +194,7 @@ for _ in $(seq 1 60); do
 done
 [[ -z "${missing}" ]] || { echo "[sphera] no publisher on${missing}; see ${RUN_DIR}/*.log" >&2; exit 1; }
 
-NODE_ARGS="-p config:=${CONFIG} -p run_dir:=${RUN_DIR}"
+NODE_ARGS="-p config:=${CONFIG} -p run_dir:=${RUN_DIR} -p scan_dir:=${SCAN_DIR}"
 in_nodes "${FLEET_PYTHON} -m sparx_agency.tasks.planning.falcon_fleet.fleet_radio_node --ros-args \
   -r __node:=fleet_radio ${NODE_ARGS}" > "${RUN_DIR}/radio.log" 2>&1 & PIDS+=($!)
 for d in "${DRONES[@]}"; do
@@ -185,4 +211,8 @@ if [[ "${RECORD}" -eq 1 ]]; then
 fi
 
 echo "[sphera] flying for ${DURATION_S}s (Ctrl-C ends early, lands and still summarizes)"
-sleep "${DURATION_S}"
+for ((flown_s = 0; flown_s < DURATION_S; flown_s++)); do
+  stopped=$(find "${RUN_DIR}" -maxdepth 1 -name 'search_*.json' | wc -l)
+  if (( stopped >= ${#DRONES[@]} )); then echo "[sphera] target found, every drone stopped after ${flown_s}s"; break; fi
+  sleep 1
+done

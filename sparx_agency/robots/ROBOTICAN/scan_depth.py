@@ -66,6 +66,21 @@ def camera_in_scan(body_x: float, body_y: float, camera_z: float, yaw: float,
     return bridge_to_scan(body_x + forward_m * math.cos(yaw), body_y + forward_m * math.sin(yaw), camera_z, yaw)
 
 
+def segment_clear(scan: VoxelScan, start_xyz, end_xyz, end_margin_m: float) -> bool:
+    """No occupied voxel on the segment, scan frame, except within end_margin_m of the end: an object
+    stands on the floor and may lean on a wall."""
+    start, end = np.asarray(start_xyz, np.float64), np.asarray(end_xyz, np.float64)
+    length = float(np.linalg.norm(end - start))
+    if length <= end_margin_m:
+        return True
+    steps = np.arange(0.0, length - end_margin_m, scan.voxel_m / 2)
+    points = start + (end - start) * (steps / length)[:, None]
+    index = np.floor((points - np.asarray(scan.corner)) / scan.voxel_m).astype(np.int64)
+    inside = np.all((index >= 0) & (index < np.array(scan.occupied.shape[::-1])), axis=1)
+    index = index[inside]
+    return not scan.occupied[index[:, 2], index[:, 1], index[:, 0]].any()
+
+
 def render_depth(scan: VoxelScan, cam: Pinhole, camera_xyz: Tuple[float, float, float], yaw: float,
                  max_range_m: float) -> np.ndarray:
     """Z-depth (m) per pixel for a level camera looking along yaw; +inf where nothing is hit within range."""

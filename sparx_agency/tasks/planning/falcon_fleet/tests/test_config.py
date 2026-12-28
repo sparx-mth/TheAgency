@@ -79,3 +79,18 @@ def test_with_spawns_must_place_exactly_the_configured_drones():
 def test_unknown_drone_is_refused():
     with pytest.raises(KeyError, match="d9"):
         fleet_config.load(str(CONFIG)).build_explorer("d9", sharing=True)
+
+
+def test_a_search_section_names_the_target_every_explorer_stops_on():
+    search_config = CONFIG.parent / "fleet_sphera_town_3_box40_search_lean.yaml"
+    cfg = fleet_config.load(str(search_config))
+    assert cfg.search.search_target().label == "toilet"
+    assert cfg.build_explorer("R1", sharing=False).settings.search_label == "toilet"
+    assert fleet_config.load(str(CONFIG)).search is None
+
+
+def test_a_search_target_must_be_three_numbers():
+    bad = raw()
+    bad["search"] = {"label": "toilet", "target": [1.0, 2.0]}
+    with pytest.raises(ValueError):
+        fleet_config.parse(bad)

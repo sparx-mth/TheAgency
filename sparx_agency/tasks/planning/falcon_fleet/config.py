@@ -8,7 +8,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 from dataclasses import dataclass
-from typing import Dict, Tuple
+from typing import Dict, Optional, Tuple
 
 import yaml
 
@@ -16,6 +16,7 @@ from sparx_agency.core.planning.exploration.falcon.params import FalconParams
 from sparx_agency.core.planning.exploration.fleet.claims import ClaimSettings
 from sparx_agency.core.planning.exploration.fleet.explorer import ExplorerSettings, FleetExplorer
 from sparx_agency.core.planning.exploration.fleet.falcon_step import FleetFalconStep
+from sparx_agency.core.planning.exploration.fleet.gt_sighting import SearchTarget
 from sparx_agency.core.planning.exploration.fleet.messages import Capabilities
 from sparx_agency.core.planning.exploration.fleet.own_map import FleetMapSettings, OwnMap
 from sparx_agency.core.planning.exploration.fleet.radio import RadioSettings
@@ -23,7 +24,7 @@ from sparx_agency.core.planning.planners.astar.params import WeightedAStarParams
 from sparx_agency.core.planning.trackers.multi_axis_follower.params import MultiAxisFollowerParams
 
 SECTIONS = {"world", "drones", "capabilities", "map", "depth", "explorer", "falcon", "cost", "follower",
-            "claims", "radio"}
+            "claims", "radio", "search"}
 
 
 @dataclass(frozen=True)
@@ -35,6 +36,28 @@ class DepthSettings:
     def __post_init__(self):
         if not 0 < self.min_range_m < self.max_range_m or self.rate_hz <= 0:
             raise ValueError("depth needs 0 < min_range_m < max_range_m and a positive rate_hz")
+
+
+@dataclass(frozen=True)
+class SearchSettings:
+    """A search run: one target, seen by ground truth through the world scan, ends with every drone hovering."""
+    label: str
+    target: Tuple[float, float, float]   # GT bridge frame, m; z is the object's centre
+    min_range_m: float = 0.5
+    max_range_m: float = 6.0
+    radius_m: float = 0.1   # half the object's width
+
+    def __post_init__(self):
+        if len(self.target) != 3:
+            raise ValueError("search target must be [x, y, z]")
+        SearchTarget(self.label, *self.target)
+        if not 0 <= self.min_range_m < self.max_range_m:
+            raise ValueError("search needs 0 <= min_range_m < max_range_m")
+        if not 0 <= self.radius_m < self.max_range_m:
+            raise ValueError("search radius_m must be at least 0 and below max_range_m")
+
+    def search_target(self) -> SearchTarget:
+        return SearchTarget(self.label, *self.target)
 
 
 @dataclass(frozen=True)
@@ -57,6 +80,7 @@ class FleetConfig:
     follower: MultiAxisFollowerParams
     claims: ClaimSettings
     radio: RadioSettings
+    search: Optional[SearchSettings] = None
 
     def capabilities_for(self, drone_id: str) -> Capabilities:
         entry = self.drones[drone_id]
@@ -66,7 +90,8 @@ class FleetConfig:
         if drone_id not in self.drones:
             raise KeyError("drone %r is not in the config (%s)" % (drone_id, ", ".join(self.drones)))
         step = FleetFalconStep(self.falcon, self.cost, self.map.body_radius_m)
-        settings = dataclasses.replace(self.explorer, sharing=sharing)
+        settings = dataclasses.replace(self.explorer, sharing=sharing,
+                                       search_label=self.search.label if self.search else "")
         return FleetExplorer(self.capabilities_for(drone_id), OwnMap(drone_id, self.map), step, settings,
                              self.follower, self.claims)
 
@@ -112,7 +137,8 @@ def parse(raw: dict) -> FleetConfig:
         explorer=_section(ExplorerSettings, raw.get("explorer")), falcon=_section(FalconParams, raw.get("falcon")),
         cost=_section(WeightedAStarParams, raw.get("cost")),
         follower=_section(MultiAxisFollowerParams, raw.get("follower")),
-        claims=_section(ClaimSettings, raw.get("claims")), radio=_section(RadioSettings, raw.get("radio")))
+        claims=_section(ClaimSettings, raw.get("claims")), radio=_section(RadioSettings, raw.get("radio")),
+        search=_section(SearchSettings, raw["search"]) if raw.get("search") else None)
 
 
 def load(path: str) -> FleetConfig:

@@ -1,4 +1,5 @@
 """Two FleetExplorers in a toy building, with and without sharing, end to end."""
+import dataclasses
 import math
 
 import numpy as np
@@ -199,3 +200,34 @@ def test_repeated_pushes_into_one_spot_block_the_way_ahead():
         assert len(brain.step.blocked_regions) == (1 if push == 2 else 0)
     (cx, cy), radius = brain.step.blocked_regions[0]
     assert (cx, cy) == pytest.approx((body.x + radius, body.y))
+
+
+def search_explorer(drone_id, sharing):
+    brain = explorer(drone_id, sharing)
+    brain.settings = dataclasses.replace(brain.settings, search_label="toilet")
+    return brain
+
+
+@pytest.mark.parametrize("sharing", [True, False])
+def test_a_find_stops_every_drone_in_both_arms(sharing):
+    finder, peer = search_explorer("d1", sharing), search_explorer("d2", sharing)
+    finder.report_detection("toilet", 5.0, 1.0, 0.4, 1.0, 10.0)
+    sent = finder._flush()
+    assert any('"Detection"' in payload for payload in sent)
+    for payload in sent:
+        peer.receive(payload)
+    assert peer.found
+    command, _ = peer.tick(BodyPose(2.0, 2.0, 1.2, 0.0), 11.0, DT)
+    assert peer.mode == "found" and (command.vx, command.vy, command.wz) == (0.0, 0.0, 0.0)
+
+
+def test_another_label_does_not_stop_the_search():
+    brain = search_explorer("d1", sharing=True)
+    brain.report_detection("chair", 5.0, 1.0, 0.4, 1.0, 10.0)
+    assert not brain.found
+
+
+def test_without_a_search_label_a_detection_stops_nothing():
+    brain = explorer("d1", sharing=True)
+    brain.report_detection("toilet", 5.0, 1.0, 0.4, 1.0, 10.0)
+    assert not brain.found

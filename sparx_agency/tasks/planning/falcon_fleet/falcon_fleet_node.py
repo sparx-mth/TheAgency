@@ -3,9 +3,11 @@
   ros2 run is not used; the launcher runs:
   python -m sparx_agency.tasks.planning.falcon_fleet.falcon_fleet_node \
       --ros-args -p drone_id:=d1 -p config:=<yaml> -p sharing:=true -p run_dir:=<dir> -p use_sim_time:=true
+A config with a `search` section also needs -p scan_dir:=<Voxel Mapper scan>, the geometry sightings are checked against.
 """
 from __future__ import annotations
 
+import json
 import math
 import os
 
@@ -19,6 +21,7 @@ from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import Empty, Int8, String
 
 from sparx_agency.core.planning.exploration.fleet.explorer import VelocityCommand
+from sparx_agency.core.planning.exploration.fleet.gt_sighting import GtSighting
 from sparx_agency.robots.SJTU.adapters.drone_topics import DroneTopics
 from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
 from sparx_agency.tasks.planning.falcon_fleet import ros_conversions as conv
@@ -40,6 +43,7 @@ class FalconFleetNode(Node):
         config_path = self.declare_parameter("config", "").value
         sharing = self.declare_parameter("sharing", True).value
         run_dir = self.declare_parameter("run_dir", "").value
+        scan_dir = self.declare_parameter("scan_dir", "").value
         if not drone_id or not config_path or not run_dir:
             raise ValueError("drone_id, config and run_dir parameters are required")
         self.cfg = fleet_config.load(config_path)
@@ -57,8 +61,43 @@ class FalconFleetNode(Node):
         self.last_command = VelocityCommand()
         self.depth_counts = {}
         self._last = {"depth": -math.inf, "takeoff": -math.inf, "metrics": -math.inf, "tick": None}
+        self.sighting = None if self.cfg.search is None else self._gt_sighting(scan_dir)
+        self._found_written = False
         self._wire(drone_id)
         self.get_logger().info("%s exploring, sharing=%s" % (drone_id, sharing))
+
+    def _gt_sighting(self, scan_dir: str) -> GtSighting:
+        from sparx_agency.robots.ROBOTICAN import scan_depth   # Sphera only; SJTU runs have no search
+        if not scan_dir:
+            raise ValueError("a search config needs the scan_dir parameter")
+        scan = scan_depth.load_scan(scan_dir)
+        # The line stops at the target's surface: past it, the target's own voxels would block it.
+        margin_m = self.cfg.search.radius_m + scan.voxel_m
+
+        def line_clear(camera, target) -> bool:
+            start = scan_depth.bridge_to_scan(*camera, 0.0)[:3]
+            end = scan_depth.bridge_to_scan(*target, 0.0)[:3]
+            return scan_depth.segment_clear(scan, start, end, margin_m)
+
+        s = self.cfg.search
+        return GtSighting(s.search_target(), self.cfg.capabilities_for(self.explorer.id).camera_hfov_rad,
+                          s.min_range_m, s.max_range_m, line_clear)
+
+    def _look_for_target(self, now: float) -> None:
+        body, forward = self.body, self.cfg.map.camera_offset_forward_m
+        camera = (body.x + forward * math.cos(body.yaw), body.y + forward * math.sin(body.yaw), body.z)
+        if self.sighting.sees(camera, body.yaw):
+            t = self.sighting.target
+            self.explorer.report_detection(t.label, t.x, t.y, t.z, 1.0, now)
+            self.get_logger().info("saw %s at (%.1f, %.1f) from (%.1f, %.1f)" % (t.label, t.x, t.y, body.x, body.y))
+
+    def _write_found(self, now: float) -> None:
+        """search_<id>.json: when this drone stopped and who saw the target; the launcher ends the run on all."""
+        fused = self.explorer.state.detections.found(self.cfg.search.label, min_confidence=0.0)[0]
+        with open(os.path.join(self.run_dir, "search_%s.json" % self.explorer.id), "w") as f:
+            json.dump({"t": round(now, 2), "drone": self.explorer.id, "seen_by": sorted(fused.seen_by),
+                       "at": [round(fused.x, 2), round(fused.y, 2)], "travel_m": round(self.travel_m, 2)}, f)
+        self._found_written = True
 
     def _wire(self, drone_id: str) -> None:
         t = self.topics
@@ -129,12 +168,16 @@ class FalconFleetNode(Node):
             self._last["takeoff"] = now
             self.takeoff_pub.publish(Empty())
         elif self.flight_state == conv.FLYING and self.body is not None:
+            if self.sighting is not None and not self.explorer.found:
+                self._look_for_target(now)
             command, outgoing = self.explorer.tick(self.body, now, dt)
             for payload in outgoing:
                 self.fleet_pub.publish(String(data=payload))
             for record in self.explorer.stuck_log[self._stuck_written:]:
                 self.stuck_metrics.write(drone=self.explorer.id, **record)
             self._stuck_written = len(self.explorer.stuck_log)
+        if self.explorer.found and not self._found_written:
+            self._write_found(now)
         self.last_command = command
         twist = Twist()
         conv.fill_twist(twist, command)
@@ -191,7 +234,7 @@ class FalconFleetNode(Node):
         followed_path = None if e.target is None else _rounded_points(e.follower.active_path)
         self.metrics.write(t=round(now, 2), drone=e.id, mode=e.mode, travel_m=round(self.travel_m, 2),
                            own_known_m2=own * cell_m2, merged_known_m2=merged * cell_m2,
-                           pose=None if body is None else [round(body.x, 2), round(body.y, 2), round(body.z, 2)],
+                           pose=None if body is None else [round(body.x, 2), round(body.y, 2), round(body.z, 2), round(body.yaw, 3)],
                            target=target, planned_path=planned_path, followed_path=followed_path,
                            cmd=[round(v, 2) for v in (c.vx, c.vy, c.vz, c.wz)],
                            stuck_events=e.stuck_events, depth=dict(self.depth_counts),

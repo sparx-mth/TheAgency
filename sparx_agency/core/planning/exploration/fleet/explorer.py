@@ -3,6 +3,8 @@
 Holds altitude, flies one target at a time, and replans when it arrives, when a
 peer claimed the spot first, when the route becomes unsafe or when it times out.
 With `sharing=False` it neither sends nor reads peer messages: the no-sharing arm.
+A search run names `search_label`: once anyone reports that label every drone hovers ("found"); the
+report is sent and read in every arm, as it ends the mission.
 """
 from __future__ import annotations
 
@@ -62,6 +64,7 @@ class ExplorerSettings:
     backoff_speed_mps: float = 0.2
     backoff_s: float = 2.0
     sharing: bool = True
+    search_label: str = ""
 
 
 @dataclass(frozen=True)
@@ -118,11 +121,14 @@ class FleetExplorer:
         self._camera = CameraSpec(intrinsics, body.z, min_depth_m, max_depth_m)
 
     def receive(self, text: str) -> None:
-        if not self.settings.sharing:
-            return
         message = decode(text)
-        if message.drone_id != self.id:
+        if message.drone_id != self.id and (self.settings.sharing or isinstance(message, Detection)):
             self.state.ingest(message)
+
+    @property
+    def found(self) -> bool:
+        label = self.settings.search_label
+        return bool(label) and bool(self.state.detections.found(label, min_confidence=0.0))
 
     def report_detection(self, label: str, x: float, y: float, z: float, confidence: float, now_s: float):
         detection = Detection(self.id, now_s, label, x, y, z, confidence)
@@ -135,6 +141,9 @@ class FleetExplorer:
         self.state.mark_flown(body.x, body.y)
         self._share(body, now_s)
         vz = self._hold_altitude(body.z)
+        if self.found:
+            self._set_mode("found", now_s)
+            return VelocityCommand(vz=vz), self._flush()
         if self._camera is None or abs(body.z - self.settings.flight_altitude_m) > self.settings.altitude_tolerance_m:
             self._set_mode("climbing" if self._camera is not None else "mapping", now_s)
             return VelocityCommand(vz=vz), self._flush()
@@ -336,7 +345,7 @@ class FleetExplorer:
             self._send(Status(self.id, now_s, mode, stuck=mode in ("start_not_safe", "planning_capacity")))
 
     def _send(self, message) -> None:
-        if self.settings.sharing:
+        if self.settings.sharing or isinstance(message, Detection):
             self._outbox.append(encode(message))
 
     def _flush(self) -> List[str]:

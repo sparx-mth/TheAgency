@@ -7,7 +7,8 @@ from sparx_agency.core.common.types import Intrinsics
 from sparx_agency.core.planning.exploration.fleet import OCCUPIED
 from sparx_agency.core.planning.exploration.fleet.own_map import BodyPose, FleetMapSettings, OwnMap
 from sparx_agency.robots.ROBOTICAN.fleet_shim import Pinhole
-from sparx_agency.robots.ROBOTICAN.scan_depth import bridge_to_scan, camera_in_scan, from_occupancy, render_depth
+from sparx_agency.robots.ROBOTICAN.scan_depth import (
+    bridge_to_scan, camera_in_scan, from_occupancy, render_depth, segment_clear)
 
 VOXEL = 0.1
 CAM = Pinhole(54, 36, 11.18, 13.25, 26.5, 17.5)
@@ -62,3 +63,17 @@ def test_a_wall_rendered_from_the_scan_maps_where_it_really_is():
     row = world.grid[world.world_to_grid(0.0, 0.0)[1]]
     first_wall_x = world.origin_x + (np.argmax(row == OCCUPIED) + 0.5) * world.resolution
     assert first_wall_x == pytest.approx(2.9, abs=0.15)
+
+
+def test_a_segment_through_a_wall_is_blocked_and_one_beside_it_is_clear():
+    scan = room(wall_x_m=3.0)
+    assert not segment_clear(scan, (1.0, 5.0, 1.4), (5.0, 5.0, 0.5), 0.2)
+    assert segment_clear(scan, (1.0, 5.0, 1.4), (2.5, 5.0, 0.5), 0.2)
+
+
+def test_an_object_against_the_wall_is_still_visible_from_its_side():
+    assert segment_clear(room(wall_x_m=3.0), (1.0, 5.0, 1.4), (2.95, 5.0, 0.5), 0.2)
+
+
+def test_an_object_on_the_floor_is_not_hidden_by_the_floor_under_it():
+    assert segment_clear(room(wall_x_m=9.5), (1.0, 5.0, 1.4), (5.0, 5.0, 0.15), 0.2)
