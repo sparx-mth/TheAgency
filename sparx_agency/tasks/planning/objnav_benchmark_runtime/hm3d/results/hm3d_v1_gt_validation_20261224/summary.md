@@ -27,4 +27,22 @@ Both arms: `--agent rpt --perception ground-truth`, cognav_cc frontier clusterin
 | toilet | 398 | 0.656 | 0.686 | 0.678 |
 | tv_monitor | 281 | 0.601 | 0.687 | 0.680 |
 
-Both arms and the baseline run habitat-sim 0.2.4 with validated starts. Rows, step logs and console logs stay in `/home/user1/GIT/TheAgency/runs/gt_validation_20261224` on the machine that ran it.
+## Verified provenance (read from every shard `run.json` and episode row)
+
+| field | hm3d_gt_blip | hm3d_gt_vlm |
+|---|---|---|
+| simulator | 0.2.4 | 0.2.4 |
+| starts validated | True | True |
+| target closing / STOP | legacy | legacy |
+| frontier model | blip2_image_text_matching/pretrain | qwen3-vl:8b-instruct |
+| frontier prompt | boxed-blip2-itc-v1 | boxed-frontier-v2 |
+| LLM backend | blip2 | ollama |
+| reasoning model | None | qwen3-vl:8b-instruct |
+| detector | habitat-sim semantic sensor (HM3D-Semantics annotations) | habitat-sim semantic sensor (HM3D-Semantics annotations) |
+| shards | 202 | 202 |
+| model calls | frontier scoring 40240 (mean 31 ms) | frontier scoring 40015 (mean 480 ms) |
+| other LLM roles called | none | none |
+
+`legacy` target closing is our RPT* approach and STOP, not ASCENT's actor or PointNav: GT perception never loads the ASCENT pipeline. The perception is the simulator's semantic sensor, so no detector or segmenter model ran in any arm. In the BLIP-2 arms `config.policy.frontier_search.prompt` still reads `boxed-frontier-v2`; that is the policy's default label, not what ran. `config.method` and the per-call latency in the table show which scorer answered. The Qwen3-VL arms record Qwen3-VL as the reasoning model too, but no room or other LLM role was ever called.
+
+The baseline also ran habitat-sim 0.2.4 with validated starts (its `run.json`). The arms kept lean records only: per-episode rows and console logs, no step logs or recordings. They stay in `/home/user1/GIT/TheAgency/runs/gt_validation_20261224` on the machine that ran it; re-run an episode with `--episode-ids ... --record-log-only` to inspect it.

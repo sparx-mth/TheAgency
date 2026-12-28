@@ -42,4 +42,22 @@ Both arms: `--agent rpt --perception ground-truth`, cognav_cc frontier clusterin
 | towel | 73 | 0.425 | 0.384 | 0.384 |
 | tv_monitor | 8 | 0.125 | 0.000 | 0.125 |
 
-Both arms and the baseline run habitat-sim 0.2.4 with validated starts. Rows, step logs and console logs stay in `/home/user1/GIT/TheAgency/runs/gt_validation_20261224` on the machine that ran it.
+## Verified provenance (read from every shard `run.json` and episode row)
+
+| field | mp3d_gt_blip | mp3d_gt_vlm |
+|---|---|---|
+| simulator | 0.2.4 | 0.2.4 |
+| starts validated | True | True |
+| target closing / STOP | legacy | legacy |
+| frontier model | blip2_image_text_matching/pretrain | qwen3-vl:8b-instruct |
+| frontier prompt | boxed-blip2-itc-v1 | boxed-frontier-v2 |
+| LLM backend | blip2 | ollama |
+| reasoning model | None | qwen3-vl:8b-instruct |
+| detector | habitat-sim semantic sensor (Matterport3D .house annotations, mpcat40 goal classes) | habitat-sim semantic sensor (Matterport3D .house annotations, mpcat40 goal classes) |
+| shards | 222 | 222 |
+| model calls | frontier scoring 48302 (mean 31 ms) | frontier scoring 46961 (mean 483 ms) |
+| other LLM roles called | none | none |
+
+`legacy` target closing is our RPT* approach and STOP, not ASCENT's actor or PointNav: GT perception never loads the ASCENT pipeline. The perception is the simulator's semantic sensor, so no detector or segmenter model ran in any arm. In the BLIP-2 arms `config.policy.frontier_search.prompt` still reads `boxed-frontier-v2`; that is the policy's default label, not what ran. `config.method` and the per-call latency in the table show which scorer answered. The Qwen3-VL arms record Qwen3-VL as the reasoning model too, but no room or other LLM role was ever called.
+
+The baseline also ran habitat-sim 0.2.4 with validated starts (its `run.json`). The arms kept lean records only: per-episode rows and console logs, no step logs or recordings. They stay in `/home/user1/GIT/TheAgency/runs/gt_validation_20261224` on the machine that ran it; re-run an episode with `--episode-ids ... --record-log-only` to inspect it.

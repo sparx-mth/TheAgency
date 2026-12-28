@@ -19,6 +19,7 @@ runs from the frozen snapshot ``<root>/source``, so neither this checkout nor a 
 from __future__ import annotations
 
 import argparse
+import collections
 import csv
 import gzip
 import json
@@ -258,6 +259,51 @@ def paired(a, b, key):
     return len(common), mean_ci([key(a[i]) - key(b[i]) for i in common])
 
 
+def dig(value, path):
+    """``value[a][b]...`` for the dotted ``path``, or ``None`` when a key is missing."""
+    for key in path.split('.'):
+        value = value.get(key) if isinstance(value, dict) else None
+    return value
+
+
+PROVENANCE = (('simulator', 'runtime.habitat-sim'), ('starts validated', 'reference_habitat_sim_version_match'),
+              ('target closing / STOP', 'method.target_closing.method'), ('frontier model', 'method.frontier_search.model'),
+              ('frontier prompt', 'method.frontier_search.prompt'), ('LLM backend', 'method.llm.backend'),
+              ('reasoning model', 'method.llm.reasoning_model'), ('detector', 'method.detector.model'))
+
+
+def provenance(root, arm, rs):
+    """What every shard's ``run.json`` and every episode row of ``arm`` recorded, as {label: sorted distinct values}."""
+    configs = [json.loads(p.read_text())['config'] for p in sorted((root / arm).glob('*/shard_*/run.json'))]
+    found = {label: sorted({str(dig(c, path)) for c in configs}) for label, path in PROVENANCE}
+    latency = collections.Counter()
+    for r in rs:
+        for name, entry in (dig(r, 'agent_info.policy.exploration_metrics.latency') or {}).items():
+            if isinstance(entry, dict) and entry.get('count'):
+                latency[name + '.count'] += entry['count']
+                latency[name + '.ms'] += entry['total_ms']
+    found['shards'] = [str(len(configs))]
+    found['model calls'] = ['frontier scoring %d (mean %.0f ms)' % (latency['frontier_vlm.count'], latency['frontier_vlm.ms']
+                                                                   / max(latency['frontier_vlm.count'], 1))]
+    found['other LLM roles called'] = sorted({n.rsplit('.', 1)[0] for n in latency} & {'room_llm', 'llm', 'node_oracle'}) or ['none']
+    return found
+
+
+def provenance_lines(root, arms):
+    """The summary's verified-provenance table, one column per arm, read from the raw shards."""
+    found = {arm: provenance(root, arm, rs) for arm, rs in arms.items()}
+    lines = ['## Verified provenance (read from every shard `run.json` and episode row)', '',
+             '| field | ' + ' | '.join(arms) + ' |', '|---|' + '---|' * len(arms)]
+    for label in [label for label, _ in PROVENANCE] + ['shards', 'model calls', 'other LLM roles called']:
+        lines.append('| %s | %s |' % (label, ' | '.join(', '.join(found[arm][label]) for arm in arms)))
+    return lines + ['', '`legacy` target closing is our RPT* approach and STOP, not ASCENT\'s actor or PointNav: GT perception '
+                    'never loads the ASCENT pipeline. The perception is the simulator\'s semantic sensor, so no detector '
+                    'or segmenter model ran in any arm. In the BLIP-2 arms `config.policy.frontier_search.prompt` still '
+                    'reads `boxed-frontier-v2`; that is the policy\'s default label, not what ran. `config.method` and '
+                    'the per-call latency in the table show which scorer answered. The Qwen3-VL arms record '
+                    'Qwen3-VL as the reasoning model too, but no room or other LLM role was ever called.', '']
+
+
 def report(root):
     """Write the results directories and return their paths (relative to the repository)."""
     written = []
@@ -306,7 +352,11 @@ def report(root):
                 cr = [r for r in rs if r['target_category'] == cat]
                 cells.append('%.3f' % (sum(bool(r['success']) for r in cr) / len(cr)) if cr else '-')
             lines.append('| %s | %d | %.3f | %s |' % (cat, len(bc), sum(r['success'] for r in bc) / len(bc), ' | '.join(cells)))
-        lines += ['', 'Both arms and the baseline run habitat-sim 0.2.4 with validated starts. Rows, step logs and console logs stay in `%s` on the machine that ran it.' % root, '']
+        lines += [''] + provenance_lines(root, arms)
+        lines += ['The baseline also ran habitat-sim 0.2.4 with validated starts (its `run.json`). The arms kept lean '
+                  'records only: per-episode rows and console logs, no step logs or recordings. They stay in `%s` on '
+                  'the machine that ran it; re-run an episode with `--episode-ids ... --record-log-only` to inspect it.'
+                  % root, '']
         (dest / 'summary.md').write_text('\n'.join(lines))
         fields = ['arm', 'episode_id', 'scene_id', 'target_category', 'success', 'spl', 'soft_spl',
                   'distance_to_goal_m', 'shortest_path_m', 'path_length_m', 'steps', 'termination', 'agent_error', 'wall_s']
