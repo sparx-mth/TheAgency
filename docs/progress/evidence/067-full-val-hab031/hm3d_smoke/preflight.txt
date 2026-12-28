@@ -1,0 +1,5 @@
+  "ready": false,
+  "issues": [
+    "Only 0 of 2 checked starts reproduce the publisher's own geodesic distance within 1 mm (median off by 0.513 m, worst 0.513 m): more than the 3 starts a scene may have a hair off a view point, or one off by more than 0.25 m. That is the same quantity as l, so this is most likely the wrong navmesh, and every SPL would be wrong with it. Investigate, or pass --allow-geodesic-mismatch to record the deviation and continue."
+  ]
+}

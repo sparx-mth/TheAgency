@@ -1,0 +1,22 @@
+{
+  "dataset": "hm3d",
+  "detector": "yolo_world",
+  "detector_python": "~/miniconda3/envs/ascent_detector",
+  "expected_episodes": 2000,
+  "habitat": {
+    "habitat_lab": "0.3.1",
+    "habitat_sim": "0.3.1",
+    "interpreter": "~/miniconda3/envs/ascent_nav/bin/python",
+    "python": "3.9.23"
+  },
+  "manifest": "367f8577c5bed4ca5fd016207ce7b069010734f599fd717d8833444373a9a318",
+  "method": "hm3d committed defaults",
+  "mode": "smoke",
+  "model": "qwen3-vl:8b-instruct",
+  "ollama": "ollama version is 0.40.16",
+  "pruning": false,
+  "revision": "fb0536f3ea4199177fbef2256b076f1c6c711613",
+  "seed": 17,
+  "source": "e678ad04dbf47f33f95b0c722723175e57d1c8cfb72822af353d0d885f14d5a9",
+  "split": "val"
+}
