@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Added (MP3D diagnostics)
+- Added opt-in component I/O journals, live video summaries and offline comparison of ZSON recordings and original ASCENT observer traces.
+
 ### Changed (frontiers)
 - Separated reusable `exploration.frontier` geometry from `object_search.frontier_search` orchestration and visual scoring. Previous public imports remain supported.
 

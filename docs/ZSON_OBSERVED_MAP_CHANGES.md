@@ -6,6 +6,18 @@ Update this file with each change on this branch. Record the reason, affected co
 
 ## 2026-12-28
 
+### `c3fef4d3` — paired diagnostic
+
+Both actors succeeded independently on chair 8194nk5LbLH/000113. Forced runs matched all 34 and 46 sensor steps respectively; proposals first differed at step 13. Forced runs are not scored.
+
+### `12ed8caa` — strict frontier VLM replay
+
+Added `ReplayClient`, its manifest factory and a separate MP3D diagnostic launcher. No live inference on cache misses. Seven new tests within 119 passing regressions. Strict replay of pairs 1, 9 and 13 matched 104 requests across 797 steps.
+
+### `7502771a` — component-level parity evidence
+
+Added opt-in MP3D call tracing, JSONL, video panels and ASCENT comparison. All 20 live pairs completed at `67b856f4`; pair 15 remains unresolved. See [usage](ZSON_SOFTWARE_DESIGN.md#component-io-and-regression-review) and [tests](../tests/test_zson_component_trace.py).
+
 ### `359759ed` — Frontier package separation
 
 Verified a clean tracked baseline at `9b5d7749`. Moved extraction, clusters, node settings and per-floor tracking into `exploration/frontier`. Moved search and scoring lifecycle into `object_search/frontier_search`; retained image selection and prompting in `frontier_views`. Legacy public imports remain available. [Four new tests](../tests/test_zson_frontier_packages.py) cover import isolation, extraction through tracking, unreachable representatives and compatibility. **367 passed, 2 skipped** (Open3D and external replay data unavailable).

@@ -100,6 +100,8 @@ classDiagram
     }
     RPTSearchPolicy --> VisualReasoner : vlm_client
     VerifiedLLMClient ..|> VisualReasoner
+    ReplayClient ..|> VisualReasoner
+    ReplayClient --> LLMAnswerStore : read only
     VerifiedClient <|-- VerifiedLLMClient
     VerifiedClient --> LLMClient : wraps
     LLMClient --> ModelBackend : delegates
@@ -201,6 +203,14 @@ classDiagram
 4. **Send:** [Ollama](../sparx_agency/core/inference/backends/ollama_backend.py) uses `/api/chat`; [OpenAI-compatible](../sparx_agency/core/inference/backends/openai_backend.py) uses `/chat/completions`. Each builds its own image payload and decodes its response. [HttpTransport](../sparx_agency/core/inference/backends/http_transport.py) handles authentication and retries a failed completion once, except on timeout.
 
 For example, the same marked doorway JPEG travels in an `images` array with Ollama and as a data URL with OpenAI-compatible servers. Neither the frontier scorer nor the ledger needs to know which representation was used. [Offline tests](../tests/test_zson_inference.py) cover both formats and the shared services.
+
+### Strict replay for regression tests
+
+[`ReplayClient`](../sparx_agency/core/inference/replay_client.py) implements the single-JPEG `VisualReasoner` contract without a model server. Unlike the normal answer cache, a miss never falls through to inference. `create_replay()` reads the original `run.json`, selects its recorded answer directory and checks model and backend identity. `VLM_MODEL_DIGEST`, if provided to the launcher, must match the source manifest. The digest is a provenance check, not part of the historical shard key.
+
+Use [`mp3d.replay_run`](../sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/replay_run.py) instead of `mp3d.run` with `--reference-run /path/to/parent/run.json`, the same episode, model configuration and seed, and a fresh output directory. Unset `LLM_ANSWERS_RECORD` and `LLM_ANSWERS_REPLAY`. This is a single-process diagnostic, not a publishable benchmark. Habitat and the target stack still run normally.
+
+For F7, the episode scope, prompts, JPEG fingerprint and backend-specific generation parameters must reproduce the recorded key. A hit returns the original JSON; a miss or invalid probability raises a fatal diagnostic error. Matching is by key, not call order. Compare the step traces separately to detect skipped or reordered requests. [Offline tests](../tests/test_zson_replay_client.py) disable HTTP session construction during replay.
 
 ## Policy package
 
@@ -519,6 +529,28 @@ flowchart TD
 The [map callback](../sparx_agency/core/planning/object_search/world_model/observed_map.py#L128) projects one forward step along the current heading. A second contact within `repeat_bump_m` (default 0.5 m) adds a barrier perpendicular to that heading, excluding cells where the agent’s center previously stood. The exported grid keeps the barrier occupied despite clear depth rays. `sticky_bump_actions=0` keeps it for the episode; a positive value limits how long the override lasts. Expiry removes the override, not the underlying occupancy evidence.
 
 **Collision test:** The same clear view eventually removes a single mark but cannot erase the repeated-contact barrier. The agent’s current cell remains free.
+
+## Component I/O and regression review
+
+Use [`mp3d.component_run`](../sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/component_run.py) instead of `mp3d.run` for a **single-process, anchored RPT** diagnostic run with the same runtime environment, services, episode and policy arguments. It enables action tracing, frontier geometry and recording. Use a fresh output directory. This launcher temporarily installs instrumentation in its own process; do not run other agents in that interpreter. Standard benchmark launches are unchanged.
+
+Each `recordings/<key>/components.jsonl` line represents one decision. `components` groups **observed boundary snapshots** by name, with `input` and `output` fields. A retained route or score is not proof of a new invocation. `calls` contains the actual monitored calls, including grid fingerprints, clusters, selected windows, VLM image hashes, solver cost matrices and orders, planner requests and tracking commands. Large arrays are identified by shape, type and digest. The log contains prompts and responses; review before sharing. Ground-truth distance is evaluator-only, not a policy input.
+
+The footer in `latest.jpg` and `video.mp4` summarizes map changes, frontier scores, visit order, detections, masks, verification frame and score, range, PointNav activity and emitted action. `issues` flags inconsistent steps, invalid probabilities, duplicate IDs, verification timing, service failures and STOP inconsistencies. No flags does not prove semantic correctness.
+
+### Comparing two runs
+
+From the repository root, give the comparator two `components.jsonl` files and a new destination. For archived runs, it also accepts single-episode ZSON output directories, or an original ASCENT observer directory on the left (`identity.json`, `decisions.jsonl`, `outcomes.jsonl`, `http.jsonl`).
+
+```bash
+runtime=sparx_agency.tasks.planning.objnav_benchmark_runtime
+python -m "$runtime.component_compare" "$LEFT" "$RIGHT" "$NEW_OUTPUT"
+python -m "$runtime.component_review" "$PAIRED_BATCH" --video --follow
+```
+
+The first command writes `left.jsonl`, `right.jsonl` and `diff.json`. For ZSON pairs, inspect the first different **input** before blaming a component for a different **output**. For original ASCENT, only shared actions and available BLIP scores are compared. After the first different action, the agents may see different scenes. Identical prior actions do not prove identical sensor inputs.
+
+The second command reads the paired runner’s `sample.json`, `comparison.json`, source videos and episode journals. Open `component_io/index.html` for synchronized videos and per-pair logs. Backfilled snapshots cannot recover unrecorded calls. A `DIFF` label means the recorded component evidence differs, not necessarily the action. The final banner repeats the last decision; no extra action is logged.
 
 ## When control changes
 
