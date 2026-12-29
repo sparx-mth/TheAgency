@@ -161,9 +161,13 @@ def records(root, ids=None, data=None):
         cfg = meta['config']
         require(meta.get('finished_utc'), 'Unfinished worker: ' + str(folder))
         protocol = signature(cfg, scene, receipt)
-        if receipt and receipt.get('selection') == 'full' and targets is None:
-            targets = released_targets(cfg)
         mandatory = cfg['method']['ascent_closing'].get('stop_on_last_step', False)
+        if receipt and receipt.get('selection') == 'full':
+            require(mandatory and receipt['development_note'].strip(), 'Missing STOP flag or disclosure')
+            if targets is None:
+                targets = released_targets(cfg)
+                require(digest(targets) == receipt['targets_sha256'] and targets == read(root.parent / 'targets.json'),
+                        'Published target selection changed after launch')
         if data and last_scene != scene:
             audit = (load_goals(data / 'objectnav/mp3d/v1' / cfg['split'], scene),
                      house_boxes(data / 'scene_datasets/mp3d', scene))

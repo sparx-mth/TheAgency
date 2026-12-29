@@ -17,7 +17,7 @@ import time
 
 CAMPAIGN = Path(__file__).resolve().parent
 CLONE = CAMPAIGN / 'publish'
-BRANCH = 'exp/beat-ascent-150ep-loop'
+BRANCH = 'archive/ascent-custom-closing-nadav'
 EVIDENCE = Path('docs/progress/evidence/067-full-val-hab031')
 ASCENT_MP3D = dict(successes=977, spl=0.155)
 EPISODE_FIELDS = ('episode_id', 'scene_id', 'target_category', 'success', 'spl', 'soft_spl', 'steps',
