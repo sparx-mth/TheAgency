@@ -23,7 +23,7 @@ class CameraSensor(BaseSensor):
         seen = set()
         height, width = true_map.shape
 
-        base_angle = DIRECTIONS.index(facing) * 90
+        base_angle = 90 - DIRECTIONS.index(facing) * 90
         half_fov = self.fov_deg / 2
         angles = np.linspace(base_angle - half_fov, base_angle + half_fov, self.num_rays)
 
@@ -33,8 +33,8 @@ class CameraSensor(BaseSensor):
             dy = -np.sin(rad)
 
             for dist in range(1, self.max_range + 1):
-                x = int(pos[0] + dx * dist)
-                y = int(pos[1] + dy * dist)
+                x = int(round(pos[0] + dx * dist))
+                y = int(round(pos[1] + dy * dist))
 
                 if not (0 <= x < width and 0 <= y < height):
                     break

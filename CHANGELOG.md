@@ -6,6 +6,12 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Added (2026-12-29, SLAM simulator agents)
+- [`slam_simulator`](sparx_agency/tasks/planning/slam_simulator/README.md#agents) gains random, frontier, hybrid and DQN agents, a DQN trainer and a coverage reward, recovered from the 2025 `gym_wrapper_pygame` and `RL-Planner` branches. The frontier agent completes all 12 house maps; no DQN result is claimed.
+
+### Fixed (2026-12-29, SLAM simulator)
+- The camera looks where the drone faces (north used to look east), and walls hidden behind other walls no longer count as reachable, which made some maps impossible to finish.
+
 ### Changed (2026-12-22, InternVLA-N1 Hospital presentation)
 - The updated InternNav agent uses notifications instead of half-second polling. The opt-in RTX 4090 path keeps all three verified TensorRT stages and Euler updates on GPU, with a paired parity benchmark.
 - The Hospital recorder preserves camera aspect ratio, measures sensor timestamps and closes FFV1 at frame boundaries. Offline editing produces a bilingual RGB/PCM master and fully decoded 1080p30 MP4 at real flight speed.
