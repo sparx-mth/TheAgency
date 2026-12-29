@@ -610,6 +610,98 @@ not vendor the simulator or the model server:
   at `127.0.0.1:8087`; start it yourself (conda env `internnav`) or hand the
   script `N1_SERVER_CMD='<command>'` to start it. `~/GIT/InternNav` is not assumed.
 
+### Record the RTX 4090 presentation
+
+This is **SJTU Hospital + InternVLA-N1**, not ZSON. The final edit plays the
+accepted Hebrew speech, reveals both finals with measured latencies, then shows
+the sensor view, pixel goal, route, map, bilingual footer and live head timings.
+It is not a desktop capture: title holds are editorial, loading is omitted and
+the flight is not scripted. No external screen recorder or Intel GPU is needed.
+Use a recording you have permission to share. The accepted command is saved.
+
+**Office prerequisites** (not installed by the scripts):
+
+* Idle desktop RTX 4090 as GPU 0, `nvidia-smi`, at least 21 GiB free VRAM and
+  26 GiB available host RAM at admission. These are guardrails, not measured peaks.
+  Use a clean ROS domain, no existing SJTU world, inference job or server on 8087.
+* Host ROS 2 Jazzy (`ROS_DISTRO` override), Docker, X display (`DISPLAY` must
+  work even without gzclient), and the [SJTU setup](../../../robots/SJTU/README.md)
+  built ahead of time at `SJTU_PROJECT_DIR` (default `~/GIT/sjtu_project`).
+  Gazebo cameras render on CPU. Do not set `SJTU_SIM_GPU`, `SKIP_GPU_CHECK`,
+  `N1_SERVER_CMD`, `CONFIG_FILE`, `INSTRUCTION` or `SUPERVISE` overrides.
+* [Patched InternNav](../vlas/internvla_n1/upstream/README.md) at `INTERNNAV_HOME`
+  (`~/trt/internnav/code`), local DualVLN shards and depth weights. `N1_PYTHON`
+  (`~/miniconda3/envs/internnav/bin/python`) needs the patched server environment,
+  BF16 CUDA Torch, FlashAttention 2, TensorRT and the [adapter build dependencies](../vlas/internvla_n1/trt/README.md).
+  S2 uses the native autoregressive KV-cache path, **not** ordinary TensorRT.
+  The laptop NF4 flag and host token offload are disabled. All three S1 engines
+  must match the device, SM89 and exact TRT version. Never copy SM120 plans.
+* [Offline speech assets](../../../core/audio/README.md) and CUDA-capable
+  faster-whisper/CTranslate2 in `VOICE_PYTHON` (default `.venv/bin/python`).
+  Whisper uses GPU 0, translation retains the existing command/CPU path, then
+  the audio process exits before N1 loads. ALSA `arecord` for microphone input.
+* System Python: OpenCV with FFV1, Pillow with libraqm, DejaVu Sans. FFmpeg
+  with libx264/AAC and ffprobe on PATH. Allow at least 10 GiB per 90 s take;
+  leave `BAG_IMAGES` off. The run folder is unique under `~/Videos/TheAgency`
+  (or `SJTU_N1_LOG_DIR` as parent). Keep this folder outside the checkout.
+
+From the repository root, use absolute paths for overrides and the command WAV:
+
+```bash
+demo=sparx_agency/tasks/planning/sjtu_internvla_n1/scripts
+# For a missing, incompatible or unverified selection, build on this machine:
+bash "$demo/prepare_4090.sh"
+# Rehearse with one mono 16 kHz PCM16 command (omit the path for microphone):
+RECORD_SECONDS=30 bash "$demo/run_sjtu_n1.sh" --demo-4090 /absolute/path/command.wav
+# Optional measured schedule trial and full take:
+N1_STEPS=auto RECORD_SECONDS=90 bash "$demo/run_sjtu_n1.sh" --demo-4090 /absolute/path/command.wav
+```
+
+Preparation profiles, exports, validates CPU parity and races gated plans in
+`N1_ENGINE_DIR` (default `../vlas/internvla_n1/trt/engines/nvidiageforcertx_sm89`
+relative to this package). Review `~/trt/internnav/4090/` and `n1_server.log`;
+`precision_verified=False` requires investigation before claiming a precision.
+The server exercises full-history S2 → S1 before starting the world. The watchdog
+checks GPU ownership and memory until shutdown. Ctrl-C preserves raw artifacts;
+only a completed timed run attempts the final edit.
+
+**Quality first:** the default is ten flow steps, 32 candidates, FP32 conditioning,
+unchanged history, VAD and safety filters. `N1_STEPS=auto` benchmarks the existing
+step sweep on the selected engines against ten-step FP32 Torch (16 scenarios,
+`steps.json`). Only eight may replace ten: passing action gates, mean endpoint
+error ≤2 cm, mean relative trajectory error ≤2%, lower median and no worse p99.
+A failed ten-step gate aborts. These are synthetic tests, not flight validation.
+Repeat the same WAV and spawn; keep ten if the route or full-pipeline rate suffers.
+
+**Review:** `command.wav`, `voice.json`, `flight.mkv` (lossless 15 Hz target),
+`flight.mkv.json`, bag and logs remain beside `presentation.mp4` (1080p H.264,
+30 fps delivery with repeated frames, AAC). The edit requires a committed curve,
+live TRT and S2 telemetry, sufficient duration, ≥13.5 recorded frames/s and ≥5
+camera messages/s on average. This does not prove motion or task success. Inspect
+the video for frozen frames, timing and goal alignment; check odometry, not planned
+metres. To retry only the edit after a media failure:
+
+```bash
+/usr/bin/python3 "$demo/presentation.py" /absolute/path/to/take --seconds 90
+```
+
+#### Prompt for the office operator
+
+> Check out `feat/4090-voice-demo-nadav` and follow “Record the RTX 4090
+> presentation” in `sparx_agency/tasks/planning/sjtu_internvla_n1/README.md`.
+> Work only in SJTU Hospital simulation. Verify the idle card, disk, ROS/Docker/X,
+> patched InternNav, checkpoints, offline speech assets, CUDA audio, FlashAttention,
+> TRT and video codecs. Respect active jobs; do not bypass checks. Stage missing
+> prerequisites with approval where needed. Build or refresh the SM89 engines
+> locally, inspect parity and precision evidence, and run the CPU dispatch test.
+> Use an approved Hebrew WAV translating to “Enter the hospital room.” or ask
+> for a microphone take, then reuse command.wav. Compare stock ten steps against
+> auto on the same input, inspect the actual S2 goal, TRT curve and observed motion,
+> and record the best validated 90 s take. Decode the entire MP4 and listen to
+> the intro. Report absolute paths to the final and master, translation, selected
+> engines, steps, quality gates, measured head timings, capture rate, free-memory
+> minimum and any remaining bottleneck. Do not commit recordings or model artifacts.
+
 ### Record the laptop demo
 
 From the repo root, on the prepared RTX 5070 Laptop + Intel UHD machine:

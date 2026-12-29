@@ -1,4 +1,4 @@
-"""Serve the existing InternNav agent with NF4 S2 and the selected nextdit_async TRT S1."""
+"""Serve InternNav with selected TRT S1 and laptop NF4 or RTX 4090 BF16 S2."""
 
 import argparse
 import json
@@ -15,7 +15,7 @@ from sparx_agency.core.planning.vlas.internvla_n1.trt.policy import (
 from sparx_agency.core.planning.vlas.internvla_n1.trt.postprocess import mean_path
 
 
-def selected_plans(directory):
+def selected_plans(directory, runtime=None):
     """Require the blessed plan AND its build metadata before loading any GPU weights."""
     directory = Path(directory).resolve(strict=True)
     selection = json.loads((directory / 'selected.json').read_text())['engines']
@@ -26,7 +26,32 @@ def selected_plans(directory):
         meta = json.loads(Path(str(plan) + '.json').read_text())
         if meta['engine_key'] != key or not meta['trt_version'] or not meta['sm']:
             raise ValueError(f'Missing build identity for {plan}')
+        if runtime and (meta.get('gpu_name'), meta['sm'], meta['trt_version']) != runtime:
+            raise ValueError(f'Rebuild {plan} for {runtime}')
+        if runtime:
+            precision = meta.get('precision')
+            if not precision or (key == CONDITION_KEY and precision != 'fp32'):
+                raise ValueError(f'Invalid precision for {plan}; conditioning must stay FP32')
+            verified = meta.get('verification', {}).get('verified') is True
+            print(f'[TRT] {key} {runtime} {precision} precision_verified={verified}', flush=True)
     return directory
+
+
+def measured_steps(report):
+    if report is None:
+        return 10
+    rows = {r['steps']: r for r in json.loads(report.read_text())}
+    base, trial = rows[10], rows[8]
+    if base['passed'] is not True:
+        raise ValueError('10-step baseline failed; rebuild and validate the selected plans')
+    # The adapter gates actions, but this demo flies the curve. Limit mean endpoint
+    # error to two centimetres and relative trajectory error to two percent too.
+    if (trial['passed'] is True and 0 <= trial['metrics']['endpoint_err_m'] <= 0.02
+            and 0 <= trial['metrics']['traj_rel_l2'] <= 0.02
+            and 0 < trial['p50_ms'] < base['p50_ms']
+            and 0 < trial['p99_ms'] <= base['p99_ms']):
+        return 8
+    return 10
 
 
 def _host_lookup(table):
@@ -44,25 +69,35 @@ def _host_lookup(table):
     return HostLookup()
 
 
-def install_fast_head(agent, directory):
+def install_fast_head(agent, directory, workstation=False, steps=10):
     """Replace S1 on this instance only; leave S2 latents, cadence and discrete turns alone."""
     import torch
     from internnav.model.utils.vln_utils import S1Output
 
     model = agent.policy.model
-    if not (model.is_loaded_in_4bit and model.get_system1_type() == 'nextdit_async'
+    if not (model.get_system1_type() == 'nextdit_async'
             and agent.policy.continuous_traj and agent.mode == 'partial_async'):
-        raise ValueError('Laptop profile requires NF4, nextdit_async, partial_async and continuous trajectories')
+        raise ValueError('Expected nextdit_async, partial_async and continuous trajectories')
     trunk = model.get_model()
-    if model.config.tie_word_embeddings or trunk.embed_tokens.weight is model.lm_head.weight:
-        raise ValueError('Cannot move a shared input/output embedding to RAM')
-    trunk.embed_tokens = _host_lookup(trunk.embed_tokens)
+    if workstation:
+        if (getattr(model, 'is_loaded_in_4bit', False) or model.dtype != torch.bfloat16
+                or getattr(model.config, '_attn_implementation', None) != 'flash_attention_2'
+                or any(not p.is_cuda for p in model.parameters())):
+            raise ValueError('4090 requires GPU-resident BF16 and FlashAttention 2')
+    else:
+        if not model.is_loaded_in_4bit:
+            raise ValueError('Laptop profile requires NF4')
+        if model.config.tie_word_embeddings or trunk.embed_tokens.weight is model.lm_head.weight:
+            raise ValueError('Cannot move a shared input/output embedding to RAM')
+        trunk.embed_tokens = _host_lookup(trunk.embed_tokens)
     # Do NOT remove latent_queries: S2 uses it to produce the real conditioning tensor.
     for name in ('traj_dit', 'action_encoder', 'action_decoder', 'cond_projector', 'rgb_model',
                  'memory_encoder', 'rgb_resampler'):
         delattr(trunk, name)
     torch.cuda.empty_cache()
-    engines = InternVLAN1System1TRT(directory)
+    engines = InternVLAN1System1TRT(directory, steps=steps)
+    print(f'[S1] TensorRT, {steps} steps; [S2] {model.dtype}, '
+          f'attention={getattr(model.config, "_attn_implementation", None)}', flush=True)
 
     def step(rgb, depth, latent):
         started = time.monotonic()
@@ -108,14 +143,27 @@ def main(argv=None):
     parser.add_argument('--checkout', type=Path, required=True)
     parser.add_argument('--engine-dir', type=Path, required=True)
     parser.add_argument('--port', type=int, default=8087)
+    parser.add_argument('--rtx4090', action='store_true')
+    parser.add_argument('--step-report', type=Path)
     args = parser.parse_args(argv)
-    directory = selected_plans(args.engine_dir)
+    if os.environ.get('CUDA_VISIBLE_DEVICES') != '0':
+        parser.error('Requires CUDA_VISIBLE_DEVICES=0')
+    import torch
+    runtime = None
+    if args.rtx4090:
+        import tensorrt as trt
+        name = torch.cuda.get_device_name(0)
+        if (os.environ.get('INTERNVLA_N1_4BIT') or name != 'NVIDIA GeForce RTX 4090'
+                or torch.cuda.get_device_capability(0) != (8, 9)):
+            parser.error('Requires desktop RTX 4090 and unset INTERNVLA_N1_4BIT')
+        runtime = (name, 89, trt.__version__)
+    elif os.environ.get('INTERNVLA_N1_4BIT') != '1' or args.step_report:
+        parser.error('Laptop requires INTERNVLA_N1_4BIT=1 and stock step count')
+    steps = measured_steps(args.step_report)
+    directory = selected_plans(args.engine_dir, runtime)
     os.chdir(args.checkout)
     sys.path[:0] = [os.getcwd(), str(Path.cwd() / 'third_party/diffusion-policy')]
-    if os.environ.get('INTERNVLA_N1_4BIT') != '1' or os.environ.get('CUDA_VISIBLE_DEVICES') != '0':
-        parser.error('This profile requires INTERNVLA_N1_4BIT=1 and CUDA_VISIBLE_DEVICES=0')
 
-    import torch
     from fastapi import HTTPException
     from internnav.agent.internvla_n1_agent import InternVLAN1Agent
     from internnav.configs.agent import InitRequest
@@ -124,7 +172,7 @@ def main(argv=None):
     # Reserve space OUTSIDE Torch's allocator for the driver, TRT contexts, and a safety margin.
     # Exhausting the cap fails the model init rather than consuming the desktop's last memory.
     free, total = torch.cuda.mem_get_info()
-    ceiling = min(6200 * 2**20, free - 1024 * 2**20)
+    ceiling = free - 2048 * 2**20 if args.rtx4090 else min(6200 * 2**20, free - 1024 * 2**20)
     if ceiling <= 0:
         raise RuntimeError('No CUDA allocator headroom')
     torch.cuda.set_per_process_memory_fraction(ceiling / total, 0)
@@ -148,7 +196,7 @@ def main(argv=None):
                 raise HTTPException(409, 'Laptop server permits only one N1 agent')
             self.attempted = True
             agent = LaptopAgent(cfg)
-            install_fast_head(agent, directory)
+            install_fast_head(agent, directory, args.rtx4090, steps)
             _exercise_heads(agent)
             agent.reset()
             self.agent_instances[cfg.model_name] = agent
