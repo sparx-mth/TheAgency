@@ -49,6 +49,20 @@ Each run writes `~/falcon_fleet_runs/<time>_sharing-<on|off>/`: `config.yaml`,
 `drone_dN.jsonl`, `radio.jsonl`, one log per process and `summary.json`.
 `--gui` shows Gazebo; drop `--skip-build` on a fresh `sjtu_project` checkout.
 
+## Search report
+
+For an object-search campaign (`progress.txt` plus `logs/<run>/`, as the Sphera queue writes them):
+
+```bash
+python -m sparx_agency.tasks.planning.falcon_fleet.search_report CAMPAIGN_DIR \
+    --zones config/sphera_town_3_zones.yaml --json CAMPAIGN_DIR/search_report.json
+```
+
+Per target: found share, time to find as a Kaplan-Meier curve (unfound runs are censored at their end),
+median and 90th percentile, fleet metres to the find, and who saw it from how far. Then where the search time
+went: no-gain streaks (replayed from the logs, an estimate of the no-gain escape), stuck events, and time within
+6 m of each zone landmark. Crashed runs are listed and left out.
+
 ## Results so far
 
 See `docs/progress/entries/052-falcon-fleet-sharing.md`. In short: the loop
