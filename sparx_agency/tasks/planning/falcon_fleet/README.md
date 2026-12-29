@@ -63,6 +63,24 @@ median and 90th percentile, fleet metres to the find, and who saw it from how fa
 went: no-gain streaks (replayed from the logs, an estimate of the no-gain escape), stuck events, and time within
 6 m of each zone landmark. Crashed runs are listed and left out.
 
+## Scan simulator
+
+The search without ROS or Sphera, about 5x faster than real time: the fleet code from the run's config, depth
+ray cast through the packed Voxel Mapper scan (`scan_depth.load_packed_scan`), the same ground-truth sighting,
+and a drone that answers commands like a Rooster under the shim (speed and yaw reach 0.95 and 0.98 of a held
+command after a 0.5 s lag, measured on the 28.12 logs; a move into the scan's geometry is refused).
+
+```bash
+python -m sparx_agency.tasks.planning.falcon_fleet.scan_sim_run --scan scan_map_2026-12-28_13-07-51.npz \
+    --zones config/sphera_town_3_zones.yaml --config config/fleet_sphera_town_3_streets_search_lean.yaml \
+    --starts BASELINE_DIR --out OUT_DIR --seeds 20 [--targets Target_Crew,Toilet_2_2]
+```
+
+Seed k starts each drone where the baseline's k-th run of that target started, jittered by up to 0.2 m and
+0.2 rad. Output folders and `progress.txt` follow the Sphera queue's format, so `search_report` reads them the
+same way. Depth renders at 1/4 scale with the map's stride set to 1: the same rays as Sphera's full frame at
+stride 4. The odom z the explorer gets is the camera height, as the shim gives it.
+
 ## Results so far
 
 See `docs/progress/entries/052-falcon-fleet-sharing.md`. In short: the loop

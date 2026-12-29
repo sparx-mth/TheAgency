@@ -50,6 +50,16 @@ def load_scan(scan_dir: str) -> VoxelScan:
     return from_occupancy(occupied, corner, voxel)
 
 
+def load_packed_scan(npz_path: str) -> VoxelScan:
+    """A scan packed as bits (falcon_fleet's pack_scan.py): occupied_bits, shape (z, y, x), corner, voxel_m."""
+    with np.load(npz_path) as packed:
+        shape = tuple(int(v) for v in packed["shape"])
+        bits = np.unpackbits(packed["occupied_bits"], count=int(np.prod(shape)))
+        corner = tuple(float(v) for v in packed["corner"])
+        voxel_m = float(packed["voxel_m"])
+    return from_occupancy(bits.reshape(shape).astype(bool), corner, voxel_m)
+
+
 def from_occupancy(occupied: np.ndarray, corner: Tuple[float, float, float], voxel_m: float) -> VoxelScan:
     clearance = (distance_transform_edt(~occupied) * voxel_m).astype(np.float32)
     return VoxelScan(occupied, clearance, corner, voxel_m)
