@@ -68,13 +68,15 @@ def compute_reachable_mask(grid: np.ndarray, start_points: List[Tuple[int, int]]
                 if tile not in (TileType.WALL, TileType.DOOR_CLOSED, TileType.OUT_OF_BOUNDS):
                     queue.append((nx, ny))
 
-    # Mark visible walls/doors as reachable (can be observed)
+    # Mark walls/doors beside a reachable cell. Test against the walkable cells only, or a
+    # marked wall would mark the wall hidden behind it, which no drone can ever see.
+    walkable = reachable.copy()
     for y in range(height):
         for x in range(width):
             if grid[y, x] in (TileType.WALL, TileType.DOOR_CLOSED):
                 for dx, dy in [(0, 1), (0, -1), (1, 0), (-1, 0)]:
                     nx, ny = x + dx, y + dy
-                    if 0 <= nx < width and 0 <= ny < height and reachable[ny, nx]:
+                    if 0 <= nx < width and 0 <= ny < height and walkable[ny, nx]:
                         reachable[y, x] = True
                         break
 

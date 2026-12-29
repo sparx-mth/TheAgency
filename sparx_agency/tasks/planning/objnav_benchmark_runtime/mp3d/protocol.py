@@ -280,6 +280,11 @@ class MP3DProtocol:
                 else name + "-" + split)
         return replace(self, split=split, protocol_id=name + separator + revision)
 
+    def with_ascent_runtime(self) -> "MP3DProtocol":
+        """Use native Lab poses, actions and sensors. Depth-hole settings remain search-only."""
+        return replace(self, protocol_id=self.protocol_id.partition('/')[0] + '/ascent-lab-0.3.1',
+                       reference_habitat_sim_version='0.3.1', reference_habitat_lab_version='0.3.1')
+
     def with_success_distance(self, metres: float) -> "MP3DProtocol":
         """The same protocol under a different, explicitly named success radius.
 

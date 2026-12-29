@@ -40,8 +40,13 @@ slam_simulator/
 │   ├── __init__.py
 │   ├── base.py          # Abstract sensor interface
 │   └── camera.py        # Camera sensor (FOV-based raycasting)
+├── agents/              # random, frontier, hybrid and DQN agents
+├── maps/                # Two house maps for training and testing
+├── train_dqn.py         # DQN training and baseline comparison
+├── tests/
 └── wrappers/
     ├── __init__.py
+    ├── coverage_reward.py  # Normalised coverage objective
     ├── discrete_action.py  # MultiDiscrete → Discrete conversion
     └── curriculum.py       # Progressive difficulty wrapper
 ```
@@ -134,6 +139,10 @@ Returned by `step()` and `reset()`:
     'discovered_cells': int,
     'total_reachable': int,
     'collisions': [int],   # Per-drone collision counts
+    'agent_rewards': array,  # This step's reward per drone; each gets the completion bonus
+    'collided': array,       # Which drones collided this step
+    'new_cells': int,        # Cells discovered this step
+    'redundant_cells': int,  # Already-known cells observed this step
 }
 ```
 
@@ -200,3 +209,30 @@ env.set_hidden_size(16)  # Now 16x16 hidden
 | `hidden_size` | int | 8 | Size of hidden square |
 | `random_position` | bool | False | Randomize hidden area position |
 | `fixed_position` | tuple | None | Fixed (x, y) for hidden area |
+
+### CoverageRewardWrapper
+
+Replaces the reward with normalised coverage gain minus time, repeated observation and
+collision penalties, plus bonuses for spreading out and finishing. The formula is in
+[`coverage_reward.py`](wrappers/coverage_reward.py). It returns a team reward;
+`train_dqn.py` learns from `agent_rewards` instead.
+
+## Agents
+
+An agent's `act(obs)` returns one action per drone, using only the observation.
+
+| Agent | Behaviour |
+|-------|-----------|
+| `RandomAgent` | Forward-biased random walk |
+| `FrontierAgent` | Each drone goes to its nearest unclaimed frontier |
+| `HybridAgent` | Part of the fleet follows frontiers, the rest walks randomly |
+| `DQNAgent` | One Q-network shared by all drones; maps up to 44x44; needs `torch` |
+
+```bash
+python -m sparx_agency.tasks.planning.slam_simulator.train_dqn compare
+python -m sparx_agency.tasks.planning.slam_simulator.train_dqn train --output runs/slam_dqn
+python -m sparx_agency.tasks.planning.slam_simulator.train_dqn compare --model runs/slam_dqn/best.pt
+```
+
+Training runs on the CPU unless `--device cuda` is given. No trained model or DQN result is
+published; only the training code has been checked.

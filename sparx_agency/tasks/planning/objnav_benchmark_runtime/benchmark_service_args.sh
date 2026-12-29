@@ -51,7 +51,7 @@ objnav_detector_args() {
     yolo_world)
       DETECTOR_ARGS+=(--model "$YOLO_WEIGHTS")
       if [[ -f "$CLIP_WEIGHTS" ]]; then DETECTOR_ARGS+=(--clip-model "$CLIP_WEIGHTS"); fi ;;
-    closed_open|ascent)
+    closed_open)
       [[ -n "$DFINE_MODEL" ]] || die "DETECTOR_BACKEND=$DETECTOR_BACKEND requires DFINE_MODEL"
       DETECTOR_ARGS+=(--dfine-model "$DFINE_MODEL" --open-backend "$OPEN_BACKEND")
       if [[ -n "$DFINE_CONF" ]]; then DETECTOR_ARGS+=(--dfine-conf "$DFINE_CONF"); fi
@@ -72,7 +72,7 @@ objnav_detector_args() {
       DETECTOR_ARGS=(--config "$PIGEON_DETECTOR_CONFIG" --device "$DETECTOR_DEVICE" --host "$DETECTOR_HOST"
                      --port "$DETECTOR_PORT" --torch-threads "$DETECTOR_THREADS" --classes "$VOCAB")
       if [[ "$DETECTOR_DEVICE" == cpu ]]; then DETECTOR_ARGS+=(--dtype float32); fi ;;
-    *) die "unsupported DETECTOR_BACKEND=$DETECTOR_BACKEND (expected yolo_world, closed_open, ascent, grounding_dino, llmdet, or pigeon)" ;;
+    *) die "unsupported standalone DETECTOR_BACKEND=$DETECTOR_BACKEND (expected yolo_world, closed_open, grounding_dino, llmdet, or pigeon)" ;;
   esac
   if [[ "$DETECTOR_DEVICE" == cuda* && "$ALLOW_SHARED_GPU" == 1 ]]; then
     DETECTOR_ARGS+=(--allow-shared-gpu)

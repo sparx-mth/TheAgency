@@ -31,8 +31,40 @@
 
 source "$(dirname -- "${BASH_SOURCE[0]}")/benchmark_service_args.sh"
 
+objnav_ascent_up() {
+  [[ "$HABITAT_RENDER" == gpu && "$GPU_DEVICE" == 0 ]] || die "ASCENT requires the CUDA EGL renderer on logical GPU 0"
+  if ! curl -fsS --max-time 5 "$DETECTOR_URL/health" > /dev/null 2>&1; then
+    [[ "$DETECTOR_HOST" == 127.0.0.1 || "$DETECTOR_HOST" == localhost ]] || die "Remote ASCENT host unavailable: $DETECTOR_URL"
+    [[ "$OBJNAV_YOLO_DEVICE" == gpu ]] || die "The GPU plan must fit the ASCENT models; CPU fallback is not supported"
+    local flags=()
+    [[ "${MP3D_ACTION_TRACE:-0}" == 1 ]] && flags+=(--audit-inputs)
+    say "starting ASCENT D-FINE, GroundingDINO, MobileSAM, RAM++ and BLIP-2 at $DETECTOR_URL" | tee -a "$LOG"
+    CUDA_VISIBLE_DEVICES="$DETECTOR_CUDA_VISIBLE_DEVICES" "$HAB_PY" -u -m \
+      sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.serve \
+      --port "$DETECTOR_PORT" "${flags[@]}" > "$SERVICE_DIR/detector.log" 2>&1 &
+    DETECTOR_PID=$!
+    objnav_wait_for_url "$DETECTOR_URL/health" 300 "ASCENT (see $SERVICE_DIR/detector.log)"
+  fi
+  # The Python preflight also verifies the actual gitlinks, package pins, weights and wire identity.
+  curl -fsS --max-time 10 "$DETECTOR_URL/health" | "$HAB_PY" -c '
+import json, sys
+data = json.load(sys.stdin)
+if data.get("blip2", {}).get("match_head") != "itc":
+    sys.exit("Not an ASCENT model_api host")
+print(",".join(data["detector"]["metadata"]["preprocessing"]["open_prompts"]))' > "$SERVICE_DIR/vocabulary.txt" \
+    || die "Expected native ASCENT at $DETECTOR_URL, not a scoped detector"
+  SEGMENTER_FLAGS=(--segmentation)
+  say "ASCENT model_api at $DETECTOR_URL; one BLIP-2 for frontiers and targets" | tee -a "$LOG"
+}
+
 objnav_services_up() {
-  objnav_model_defaults
+  local native_blip=0
+  if [[ "$PERCEPTION" == service && "$DETECTOR_BACKEND" == ascent ]]; then
+    native_blip=1
+    export GPU_PLAN_LLM=cpu LLM_VRAM_MIB=0 LLM_MODEL=blip2_image_text_matching/pretrain
+  else
+    objnav_model_defaults
+  fi
   [[ -n "${RUN_MODULE:-}" ]] || die "benchmark_services.sh: the launcher must set RUN_MODULE before objnav_services_up"
   [[ -n "${SERVICE_DIR:-}" && -n "${LOG:-}" ]] || die "benchmark_services.sh: the launcher must set SERVICE_DIR and LOG before objnav_services_up"
 
@@ -42,7 +74,16 @@ objnav_services_up() {
     export GPU_PLAN_LLM="${GPU_PLAN_LLM:-cpu}" LLM_VRAM_MIB="${LLM_VRAM_MIB:-0}"
   fi
   case "$PERCEPTION" in
-    service) ;;
+    service)
+      if [[ "$DETECTOR_BACKEND" == ascent ]]; then
+        # Use the planner's existing vision slot. A live service is already in the measured usage.
+        if curl -fsS --max-time 5 "http://$DETECTOR_HOST:$DETECTOR_PORT/health" > /dev/null 2>&1; then
+          export YOLO_VRAM_MIB=0
+        else
+          export YOLO_VRAM_MIB="${YOLO_VRAM_MIB:-8192}"
+        fi
+        export HABITAT_VRAM_MIB="${HABITAT_VRAM_MIB:-2048}"
+      fi ;;
     ground-truth)
       # No detector process exists: nothing of YOLO's goes on the card or into the budget.
       export GPU_PLAN_YOLO="${GPU_PLAN_YOLO:-cpu}" YOLO_VRAM_MIB="${YOLO_VRAM_MIB:-0}"
@@ -52,7 +93,7 @@ objnav_services_up() {
   # /api/tags says a server exists, not that the requested vision model is in VRAM.
   # Budget a cold model even on a live server, but never change an existing server's layer placement.
   LLM_SERVER_UP=0
-  if [[ "$AGENT" != falcon-yolo ]]; then
+  if [[ "$AGENT" != falcon-yolo && "$native_blip" == 0 ]]; then
     if [[ "$LLM_BACKEND" == openai || "$LLM_BACKEND" == openai-compat ]]; then
       # Externally managed (e.g. local vLLM): already reserved, or not on this card. Factory probes /models + images.
       [[ "${LLM_SERVERS:-1}" == 1 ]] || die "--llm-servers starts native Ollama replicas, not OpenAI-compatible servers"
@@ -138,7 +179,9 @@ PY
     RESOURCE_MONITOR_PID=$!
   fi
 
-  if [[ "$AGENT" == falcon-yolo ]]; then
+  if [[ "$native_blip" == 1 ]]; then
+    say 'Frontier scoring uses native BLIP-2; no chat server' | tee -a "$LOG"
+  elif [[ "$AGENT" == falcon-yolo ]]; then
     say "LLM: none (--agent falcon-yolo: goal-free FALCON + YOLO + the same closing; Ollama is neither started nor checked)" | tee -a "$LOG"
   elif [[ "$LLM_BACKEND" != ollama ]]; then
     say "Frontier VLM: external $LLM_BACKEND server, model $LLM_MODEL (left running)" | tee -a "$LOG"
@@ -179,9 +222,11 @@ PY
   fi
 
   DETECTOR_URL="http://$DETECTOR_HOST:$DETECTOR_PORT"
-  VOCAB="$(OMP_NUM_THREADS=2 "$HAB_PY" -m "$RUN_MODULE" --agent "$AGENT" --print-vocabulary 2>/dev/null | tail -1)"
-  [[ -n "$VOCAB" ]] || die "$RUN_MODULE --print-vocabulary printed nothing (does $HAB_PY import the repo?)"
-  printf '%s\n' "$VOCAB" > "$SERVICE_DIR/vocabulary.txt"
+  if [[ "$PERCEPTION" != service || "$DETECTOR_BACKEND" != ascent ]]; then
+    VOCAB="$(OMP_NUM_THREADS=2 "$HAB_PY" -m "$RUN_MODULE" --agent "$AGENT" --print-vocabulary 2>/dev/null | tail -1)"
+    [[ -n "$VOCAB" ]] || die "$RUN_MODULE --print-vocabulary printed nothing (does $HAB_PY import the repo?)"
+    printf '%s\n' "$VOCAB" > "$SERVICE_DIR/vocabulary.txt"
+  fi
   PERCEPTION_FLAGS=()
   SEGMENTER_FLAGS=()
   if [[ "$PERCEPTION" == ground-truth ]]; then
@@ -192,6 +237,8 @@ PY
     [[ -n "$GT_MIN_PIXELS" ]] && PERCEPTION_FLAGS+=(--ground-truth-min-pixels "$GT_MIN_PIXELS")
     [[ -n "$GT_ON_OBJECT_M" ]] && PERCEPTION_FLAGS+=(--ground-truth-on-object-m "$GT_ON_OBJECT_M")
     say "perception: GROUND TRUTH -- habitat-sim's semantic sensor stands in for YOLO-World and SAM (no detector or segmenter started; the run is non-publishable)" | tee -a "$LOG"
+  elif [[ "$DETECTOR_BACKEND" == ascent ]]; then
+    objnav_ascent_up
   else
   if curl -fsS --max-time 5 "$DETECTOR_URL/health" > /dev/null 2>&1; then
     # A detector is pinned to its class list in that order (HttpDetector refuses another), so one started for
@@ -201,13 +248,8 @@ PY
     say "detector already up at $DETECTOR_URL with this benchmark's vocabulary (left running)" | tee -a "$LOG"
   else
     objnav_detector_args
-    local detector_py="$DETECT_PY"
-    if [[ "$DETECTOR_BACKEND" == ascent ]]; then
-      detector_py="${ASCENT_PY:-$MODELS/native-vision/env-ascent/bin/python}"
-      [[ -x "$detector_py" ]] || die "No native ASCENT detector interpreter at $detector_py (set ASCENT_PY; see serve/README.md)"
-    fi
     say "starting the $DETECTOR_BACKEND detector on $DETECTOR_DEVICE at $DETECTOR_URL" | tee -a "$LOG"
-    CUDA_VISIBLE_DEVICES="$DETECTOR_CUDA_VISIBLE_DEVICES" "$detector_py" -u -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \
+    CUDA_VISIBLE_DEVICES="$DETECTOR_CUDA_VISIBLE_DEVICES" "$DETECT_PY" -u -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \
       "${DETECTOR_ARGS[@]}" > "$SERVICE_DIR/detector.log" 2>&1 &
     DETECTOR_PID=$!
     objnav_wait_for_url "$DETECTOR_URL/health" 300 "the detector"

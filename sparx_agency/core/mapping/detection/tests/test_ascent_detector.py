@@ -4,6 +4,7 @@ import pytest
 
 from sparx_agency.core.common.types.perception import Detection2D
 from sparx_agency.core.mapping.detection.ascent import AscentDetector
+from sparx_agency.core.mapping.detection.ascent_dfine import proposals
 from sparx_agency.core.mapping.detection.ascent_grounding import BOX_GATE, TEXT_GATE, phrase_boxes
 from sparx_agency.core.mapping.detection.ascent_vocabulary import CAPTION, COCO, GOALS, LABELS
 from sparx_agency.core.mapping.detection.closed_open import ClosedOpenConfig
@@ -38,11 +39,23 @@ RGB = np.zeros((10, 10, 3), np.uint8)
 
 def test_native_phrase_scores_and_query_order_not_category_mean_top_k():
     assert (BOX_GATE, TEXT_GATE) == (0.35, 0.25)
-    boxes = [[-1., 2., 8., 11.]] * 4
-    found = phrase_boxes(["coffee table", "chair. table", "framed photograph.", "stair"],
+    boxes = [[-1., 2.51, 8., 11.]] * 4
+    found = phrase_boxes(["coffee table", "chair. table", "framed photograph", "stair"],
                          [.41, .99, .45, .90], boxes, (*LABELS, "stair"), 10, 10)
     assert [(d.label, d.score) for d in found] == [("coffee table", .41), ("framed photograph", .45), ("stair", .90)]
-    assert all(d.bbox_xyxy == (0, 2, 8, 10) for d in found)
+    assert all(d.bbox_xyxy == (-1., 2.51, 8., 11.) for d in found)
+
+
+def test_dfine_server_floor_is_strict_and_round_trips_normalized_float32_boxes():
+    labels = np.array([[56, 56, 56, 60]])
+    scores = np.array([[.40, .78174, .80, .89]], np.float32)
+    boxes = np.array([[[-1.8, 2.3, 400.5, 481.1]] * 4], np.float32)
+    result = proposals(labels, boxes, scores, 640, 480)
+    assert [d.label for d in result] == ['chair', 'chair', 'dining table']
+    assert [d.score for d in result] == scores[0, 1:].tolist()
+    scale = np.array([640, 480, 640, 480])
+    expected = (boxes[0, 0] / scale.astype(np.float32)) * scale
+    assert result[0].bbox_xyxy == tuple(expected)
 
 
 @pytest.mark.parametrize("category", CATEGORIES)
@@ -73,59 +86,42 @@ def test_closed_miss_is_not_replaced_by_an_open_box_except_for_mixed_table():
     assert detector.detect(RGB) == []
 
 
-def test_photograph_is_a_picture_not_a_substring_rule():
+def test_only_exact_pinned_picture_phrase_is_a_goal():
     phrases = ["photograph.", "framed photograph", "framed", "shower photograph", "photograph. seating", "seat", "chair stool"]
-    log, cues = {}, []
+    log = {}
     detections = phrase_boxes(phrases, [.4] * len(phrases), [(1, 1, 8, 8)] * len(phrases), LABELS, 10, 10,
-                              log=log, picture_hints=cues)
-    assert [d.label for d in detections] == ["framed photograph"] * 2
-    assert log["photograph_alias"] == 1 and sum(log["rejected_labels"].values()) == 5
-    assert cues == [(1, 1, 8, 8)]
+                              log=log)
+    assert [d.label for d in detections] == ["framed photograph"]
+    assert sum(log["rejected_labels"].values()) == 6
     detector, _, opened = pair()
     opened.detect = lambda rgb: detections
     detector.set_prompts(("picture", "stairs"))
-    assert [d.label for d in detector.detect(RGB)] == ["picture"] * 2
+    assert [d.label for d in detector.detect(RGB)] == ["picture"]
 
 
-@pytest.mark.parametrize("category,expected", [("picture", ["picture", "stairs"]), ("shower", ["stairs"]),
-                                               ("seating", ["stairs"])])
-def test_only_picture_retries_a_local_cue_and_never_reroutes_stairs(category, expected):
+@pytest.mark.parametrize("category", ["picture", "shower", "seating"])
+def test_weak_cue_does_not_trigger_an_extra_query(category):
     detector, _, opened = pair()
     def detect(rgb):
         opened.calls.append(opened.names)
-        if opened.names == ("picture",):
-            rows = [("picture", .4, (1, 1, 5, 5)), ("picture", .3999, (1, 1, 5, 5)),
-                    ("picture", .91, (6, 6, 10, 10)), ("stair", .99, (1, 1, 5, 5))]
-        else:
-            rows = [("framed photograph", .38, (1, 1, 5, 5)), ("stair", .60, (0, 0, 8, 8)),
-                    ("chair", .99, (6, 6, 10, 10)), ("bathtub", .98, (6, 6, 10, 10))]
+        rows = [("framed photograph", .38, (1, 1, 5, 5)), ("stair", .60, (0, 0, 8, 8)),
+                ("chair", .99, (6, 6, 10, 10)), ("bathtub", .98, (6, 6, 10, 10))]
         return [Detection2D(*row, 10, 10) for row in rows]
     opened.detect = detect
     detector.set_prompts((category, "stairs"))
-    assert [d.label for d in detector.detect(RGB)] == expected
-    assert opened.calls == [(*LABELS, "stair")] + ([("picture",)] if category == "picture" else [])
+    assert [d.label for d in detector.detect(RGB)] == ['stairs']
+    assert opened.calls == [(*LABELS, "stair")]
     assert opened.names == (*LABELS, "stair")
-    if category == "picture":
-        retry = detector.diagnostics()["picture_retry"]
-        assert retry["below"] == retry["accepted"] == retry["off_cue"] == 1
 
 
-@pytest.mark.parametrize('distractor', ['shower', 'seating'])
-def test_target_only_picture_retry_cannot_overrule_competing_object(distractor):
-    detector, _, opened = pair(closed=0.)
-    box = (1, 1, 9, 9)
-    def detect(rgb):
-        if opened.names == ('picture',):
-            return [Detection2D('picture', .99, box, 10, 10)]
-        opened.picture_hints = [box]  # native decoder saw 'framed' here
-        return [Detection2D(distractor, .4, box, 10, 10)]
-    opened.detect = detect
-    detector.set_prompts(('picture', 'stairs'))
-    assert detector.detect(RGB) == []
-    assert detector.diagnostics()['picture_retry']['competing'] == 1
+@pytest.mark.parametrize('category,expected', [('chair', .8), ('stool', .99), ('seating', .99)])
+def test_overlapping_open_stool_is_not_a_veto_or_a_chair_alias(category, expected):
+    detector, _, _ = pair(closed=.8, opened=.99)
+    detector.set_prompts((category,))
+    assert [(d.label, d.score) for d in detector.detect(RGB)] == [(category, expected)]
 
 
-def test_archived_native_picture_proposal_survives_without_promoting_weak_or_mixed_phrases():
+def test_archived_native_picture_proposal_requires_the_full_phrase_even_at_high_confidence():
     # Full-caption audit replay, oLBMNvg9in8/000120 step 1 (IoU .890). This tests decoding,
     # not a new inference or a recovered episode. Z6MFQCViBuw/000124's photograph was only .26.
     box = (212.17735, 282.35538, 299.84756, 430.31497)
@@ -134,4 +130,4 @@ def test_archived_native_picture_proposal_survives_without_promoting_weak_or_mix
     detector, _, branch = pair()
     branch.detect = lambda rgb: opened
     detector.set_prompts(('picture', 'stairs'))
-    assert [(d.label, d.bbox_xyxy) for d in detector.detect(RGB)] == [('picture', (212, 282, 300, 430))]
+    assert detector.detect(RGB) == []

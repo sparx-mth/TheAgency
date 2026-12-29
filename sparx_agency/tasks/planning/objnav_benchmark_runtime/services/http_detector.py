@@ -21,7 +21,7 @@ import requests
 
 from sparx_agency.core.planning.object_search.interfaces import DetectorFrameError, detection_from_wire
 from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
-from sparx_agency.tasks.mapping.scene_graph.serve.contract import detections_from_json, encode_frame
+from sparx_agency.tasks.mapping.scene_graph.serve.contract import ASCENT_JPEG, detections_from_json, encode_frame
 
 
 class HttpDetector:
@@ -70,6 +70,10 @@ class HttpDetector:
         self._episode_prompts = tuple(prompts)
 
     def _frame(self, rgb):
+        if self._identity['metadata'].get('backend') == 'ascent':
+            if self._identity['metadata'].get('wire') != ASCENT_JPEG:
+                raise ObjNavInternalError('ASCENT probe requires the direct-array JPEG service')
+            return encode_frame(rgb), {'Content-Type': 'image/jpeg'}
         native = bool(self._identity["metadata"].get("native_reference"))
         return encode_frame(np.ascontiguousarray(rgb[..., ::-1]), lossless=native), {
             "Content-Type": "image/png" if native else "image/jpeg"}

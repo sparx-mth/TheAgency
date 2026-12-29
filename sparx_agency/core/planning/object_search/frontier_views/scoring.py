@@ -42,6 +42,9 @@ def ask_frontier(client: VisualReasoner, target: str, marked: Sequence[np.ndarra
     if not 1 <= len(marked) <= VIEW_TARGET:
         raise ValueError("a frontier request needs one to three marked views")
     sheet = marked[0] if len(marked) == 1 else np.concatenate(marked, axis=1)
+    scorer = getattr(client, 'score_frontier', None)
+    if callable(scorer):
+        return scorer(target, sheet)
     query = "Target object: %s" % target
     if depth_limit_m is not None and math.isfinite(depth_limit_m):
         query += "\nMetric depth ends at %g m; the pictures are not clipped there." % depth_limit_m

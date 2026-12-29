@@ -26,6 +26,7 @@ from __future__ import annotations
 import json
 import os
 import signal
+import subprocess
 import threading
 import time
 from dataclasses import replace
@@ -90,6 +91,7 @@ from sparx_agency.tasks.planning.sjtu_internvla_n1.recording import (
     TopDownRenderer,
     compose,
     draw_camera_panel,
+    presentation_camera,
 )
 
 # <repo>/sparx_agency/tasks/planning/sjtu_internvla_n1/ros2/<this file>
@@ -165,10 +167,23 @@ class N1RunRecorderNode(Node):
 
         self._panel_w = int(rec.get("panel_width", 640))
         self._panel_h = int(rec.get("panel_height", 480))
+        self._presentation = os.environ.get('SJTU_PRESENTATION') == '4090'
+        if self._presentation:
+            self._panel_w, self._panel_h = 960, 912
+            cv2.setNumThreads(2)
+            self._timeline = []
+            self._edit_start = None
+            self._camera_stamp = None
+            self._first_frame = None
+            self._live_s1 = self._live_s2 = False
+            self._camera_frames = 0
         caption_file = self.declare_parameter("caption_file", "").value
         self._caption = caption_strip(caption_file, 2 * self._panel_w) if caption_file else None
         video_height = self._panel_h + (len(self._caption) if self._caption is not None else 0)
         self._record_fps = float(rec.get("fps", 10.0))
+        self._sensor_driven = self._presentation and os.environ.get('N1_CAPTURE_HZ') == '60'
+        if self._presentation:
+            self._record_fps = 60.0 if self._sensor_driven else 30.0
         output = self.get_parameter("output").value or rec.get(
             "output", "/tmp/sjtu_n1/run.mp4")
         os.makedirs(os.path.dirname(output) or ".", exist_ok=True)
@@ -201,11 +216,21 @@ class N1RunRecorderNode(Node):
         self._last_coverage_log_s = 0.0
         self._coverage_checked = False
 
-        fourcc = cv2.VideoWriter_fourcc(*"mp4v")
-        self._writer = cv2.VideoWriter(output, fourcc, self._record_fps,
-                                       (self._panel_w * 2, video_height), True)
-        if not self._writer.isOpened():
-            raise RuntimeError("could not open VideoWriter at %s" % (output,))
+        if self._presentation:
+            clock = ['-use_wallclock_as_timestamps', '1', '-framerate', '1000'] if self._sensor_driven else [
+                '-framerate', str(self._record_fps)]
+            self._writer = subprocess.Popen([
+                'ffmpeg', '-nostdin', '-v', 'error', '-xerror', '-n', '-thread_queue_size', '12',
+                '-f', 'rawvideo', '-pixel_format', 'bgr24', '-video_size', f'1920x{video_height}',
+                *clock, '-i', 'pipe:0', '-fps_mode', 'passthrough', '-c:v', 'ffv1', '-level', '3',
+                '-threads', '8', '-slices', '16', '-pix_fmt', 'bgr0', output],
+                stdin=subprocess.PIPE, start_new_session=True)
+        else:
+            fourcc = cv2.VideoWriter_fourcc(*'mp4v')
+            self._writer = cv2.VideoWriter(output, fourcc, self._record_fps,
+                                           (self._panel_w * 2, video_height), True)
+            if not self._writer.isOpened():
+                raise RuntimeError("could not open VideoWriter at %s" % (output,))
         self._frames_written = 0
         self._goal_fresh_s = float(rec.get("goal_fresh_s", 1.0))
         self._record_seconds = float(self.get_parameter("record_seconds").value or 0.0)
@@ -224,7 +249,7 @@ class N1RunRecorderNode(Node):
         self.create_subscription(Path, full_topic, self._on_full, latched)
         self.create_subscription(String, info_topic, self._on_info, latched)
 
-        self.create_timer(1.0 / max(1e-3, self._record_fps), self._record)
+        self.create_timer(0.1 if self._sensor_driven else 1.0 / max(1e-3, self._record_fps), self._record)
         self.get_logger().info(
             "recording drone camera + N1 route to %s (%dx%d @ %.0f fps)"
             % (output, self._panel_w * 2, video_height, self._record_fps))
@@ -267,7 +292,7 @@ class N1RunRecorderNode(Node):
         # numbers for one question, and the one on screen the wrong one. Read
         # only: the supervisor owns the file, this just starts where it is.
         state_file = self._cfg.get("supervisor", {}).get("state_file", "")
-        if state_file and not self._preview:
+        if state_file and not self._preview and not self._presentation:
             if not os.path.isabs(state_file):
                 state_file = os.path.join(_REPO_ROOT, state_file)
             try:
@@ -322,8 +347,15 @@ class N1RunRecorderNode(Node):
                 frame = _imgmsg_to_bgr(msg)
             with self._lock:
                 self._frame = frame
+                if self._presentation:
+                    self._camera_frames += 1
+                    stamp = msg.header.stamp
+                    self._camera_stamp = stamp.sec * 10**9 + stamp.nanosec
         except Exception as exc:  # noqa: BLE001
             self.get_logger().error("rgb decode failed: %s" % (exc,))
+            return
+        if self._sensor_driven:
+            self._record()
 
     def _on_odom(self, msg):
         p = msg.pose.pose
@@ -358,12 +390,15 @@ class N1RunRecorderNode(Node):
         gw = d.get("goal_world")
         with self._lock:
             self._goal_world = tuple(float(c) for c in gw) if gw else None
+            if self._presentation:
+                self._trt_curve = d.get('s1_backend') == 'tensorrt' and bool(d.get('from_curve'))
             self._info = OverlayInfo(
                 instruction=d.get("instruction", ""),
                 action=d.get("action") or "",
                 status="STOP" if d.get("stop") else "navigating",
                 s1_fps=d.get("s1_fps"), s2_fps=d.get("s2_fps"),
-                s1_ms=d.get("s1_ms"), s2_ms=d.get("s2_ms"),
+                s1_ms=d.get("s1_ms") or (self._info.s1_ms if self._presentation else None),
+                s2_ms=d.get("s2_ms") or (self._info.s2_ms if self._presentation else None),
                 pixel_goal=(int(pg[0]), int(pg[1])) if pg else None,
                 pixel_goal_frame=(int(pgf[0]), int(pgf[1])) if pgf else None,
                 from_curve=bool(d.get("from_curve")),
@@ -388,6 +423,9 @@ class N1RunRecorderNode(Node):
             self.get_logger().info("recorded %.0f s; closing" % self._record_seconds)
             self.close_video()
             os._exit(0)
+        if self._sensor_driven and (self._camera_stamp is None or
+                                    (self._timeline and self._timeline[-1][1] == self._camera_stamp)):
+            return
         with self._lock:
             frame = None if self._frame is None else self._frame.copy()
             pose = self._pose
@@ -395,6 +433,7 @@ class N1RunRecorderNode(Node):
             full = None if self._full is None else self._full.copy()
             info = self._info
             goal_world = self._goal_world
+            trt_curve = getattr(self, '_trt_curve', False)
         if frame is None:
             return
         # AFTER the frame test, deliberately, though be clear about what that
@@ -424,7 +463,8 @@ class N1RunRecorderNode(Node):
         if info.pixel_goal_fresh and info.decision_time is not None:
             if (time.time() - float(info.decision_time)) > self._goal_fresh_s:
                 info = replace(info, pixel_goal_fresh=False)
-        left = draw_camera_panel(frame, info, (self._panel_w, self._panel_h))
+        camera = presentation_camera if self._presentation else draw_camera_panel
+        left = camera(frame, info, (self._panel_w, self._panel_h))
         # The renderer's pose is (x, y, yaw) and always has been; z is this
         # node's own business, for re-projecting the goal.
         flat = None if pose is None else (pose[0], pose[1], pose[3])
@@ -433,7 +473,17 @@ class N1RunRecorderNode(Node):
         panel = compose(left, right)
         if self._caption is not None:
             panel = np.vstack((panel, self._caption))
-        self._writer.write(panel)
+        if self._presentation:
+            now = time.monotonic()
+            self._first_frame = self._first_frame or now
+            if self._edit_start is None and info.decision_time and info.s2_ms:
+                self._edit_start = max(0.0, now - self._first_frame - 1.5)
+            self._live_s1 |= trt_curve and (info.s1_ms or 0) > 0
+            self._live_s2 |= (info.s2_ms or 0) > 0
+            self._writer.stdin.write(memoryview(panel).cast('B'))
+            self._timeline.append((now - self._first_frame, self._camera_stamp))
+        else:
+            self._writer.write(panel)
         if self._preview:
             cv2.imshow("Hospital | drone camera and N1 trajectory", panel)
             cv2.waitKey(1)
@@ -482,7 +532,20 @@ class N1RunRecorderNode(Node):
         if writer is None:
             return
         self._writer = None
-        writer.release()
+        if self._presentation:
+            elapsed = time.monotonic() - self._first_frame if self._first_frame else 0
+            writer.stdin.close()
+            if writer.wait() != 0:
+                raise RuntimeError('Lossless FFV1 encoding failed')
+        else:
+            writer.release()
+        if self._presentation and self._first_frame is not None:
+            with open(self._output + '.json', 'w', encoding='utf-8') as handle:
+                json.dump(dict(s1_trt=self._live_s1, s2=self._live_s2, frames=self._frames_written,
+                               camera_frames=self._camera_frames,
+                               fps=self._record_fps, timeline=self._timeline,
+                               edit_start=self._edit_start or 0.0,
+                               elapsed=elapsed), handle)
         if self._preview and self._frames_written:
             cv2.destroyAllWindows()
         self.get_logger().info(
@@ -497,14 +560,14 @@ class N1RunRecorderNode(Node):
     def destroy_node(self):
         try:
             self.close_video()
-        except Exception:  # noqa: BLE001
-            pass
-        super().destroy_node()
+        finally:
+            super().destroy_node()
 
 
 def main(args=None):
     rclpy.init(args=args)
     node = N1RunRecorderNode()
+    stopping = False
 
     # `ros2 launch` stops its children with SIGINT and then, if they linger,
     # SIGTERM. Python turns SIGINT into KeyboardInterrupt but SIGTERM kills the
@@ -512,6 +575,12 @@ def main(args=None):
     # slightly slow shutdown loses the video even though the code below looks
     # like it covers everything.
     def _finish(_signum, _frame):
+        nonlocal stopping
+        if node._presentation:
+            # Launch can send SIGINT twice, including mid-pipe-write. Return
+            # normally so Python retries interrupted writes and counts the frame.
+            stopping = True
+            return
         # Close the file, then leave immediately. Raising KeyboardInterrupt out
         # of the handler is not enough: rclpy.spin blocks in C, so the exception
         # is only delivered when a callback next returns to Python, and
@@ -527,7 +596,11 @@ def main(args=None):
     signal.signal(signal.SIGTERM, _finish)
     signal.signal(signal.SIGINT, _finish)
     try:
-        rclpy.spin(node)
+        if node._presentation:
+            while not stopping and rclpy.ok():
+                rclpy.spin_once(node, timeout_sec=0.1)
+        else:
+            rclpy.spin(node)
     except KeyboardInterrupt:
         pass
     finally:

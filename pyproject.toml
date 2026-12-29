@@ -51,6 +51,7 @@ pysilero-vad = "3.4.1"
 optional = true
 
 [tool.poetry.group.hebrew-mt.dependencies]
+llama-cpp-python = "0.3.38"
 ctranslate2 = ">=4,<5"
 sentencepiece = ">=0.1.99,<1"
 tokenizers = ">=0.13,<1"

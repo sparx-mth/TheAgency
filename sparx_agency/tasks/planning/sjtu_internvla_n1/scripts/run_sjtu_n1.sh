@@ -6,6 +6,7 @@
 #   ./run_sjtu_n1.sh no_roof_small_warehouse "go to the far shelf and stop"
 #   VOICE_INPUT=mic ./run_sjtu_n1.sh hospital     # or VOICE_INPUT=/path/to/command.wav
 #   ./run_sjtu_n1.sh --demo-laptop [command.wav]  # microphone if no WAV, Intel GUI + RTX NF4/TRT
+#   ./run_sjtu_n1.sh --demo-4090 [command.wav]    # BF16/TRT, lossless master + narrated MP4
 #
 # The whole point of this deployment: EVERYTHING runs on the CPU except the
 # InternVLA-N1 model server, which owns the GPU (~8 GB) alone. This script
@@ -32,14 +33,17 @@ REPO_ROOT="$(cd "${SCRIPT_DIR}/../../../../.." && pwd)"
 say() { echo "[sjtu_n1] $*"; }
 die() { echo "[sjtu_n1] ERROR: $*" >&2; exit 1; }
 
-DEMO_LAPTOP=false
+DEMO='' PREVIEW=false
+unset SJTU_PRESENTATION
 COLD_BUDGET=cold
-if [[ "${1:-}" == --demo-laptop ]]; then
+if [[ "${1:-}" == --demo-laptop || "${1:-}" == --demo-4090 ]]; then
+    DEMO=${1#--demo-}
+    if [[ $DEMO == laptop ]]; then PREVIEW=true; fi
     shift
-    (( $# <= 1 )) || die "usage: $0 --demo-laptop [command.wav]"
+    (( $# <= 1 )) || die "usage: $0 --demo-$DEMO [command.wav]"
     source "${SCRIPT_DIR}/laptop_demo.sh"
     demo_configure
-    DEMO_LAPTOP=true COLD_BUDGET=laptop-cold VOICE_INPUT="${1:-${VOICE_INPUT:-mic}}"
+    COLD_BUDGET=$DEMO-cold VOICE_INPUT="${1:-${VOICE_INPUT:-mic}}"
     set -- hospital
 fi
 WORLD="${1:-no_roof_small_warehouse}"
@@ -154,14 +158,20 @@ if [[ -n "${VOICE_INPUT}" ]]; then
     [[ -z "${INSTRUCTION}" && "${SUPERVISE}" == 0 ]] || die "voice input conflicts with a typed instruction or SUPERVISE"
     [[ "${SJTU_SIM_GPU:-0}" == 0 && "${SKIP_GPU_CHECK:-0}" == 0 ]] || die "voice mode requires CPU rendering and GPU preflight"
     python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget "$COLD_BUDGET" || die "voice run refused before simulator startup"
-    [[ "$DEMO_LAPTOP" == true || -n "${N1_SERVER_CMD:-}" ]] || die "voice mode needs N1_SERVER_CMD for a fresh local NF4 server (see runbook)"
+    [[ -n $DEMO || -n "${N1_SERVER_CMD:-}" ]] || die "voice mode needs N1_SERVER_CMD for a fresh local NF4 server (see runbook)"
     # cv_bridge is built for the distro's numpy ABI. Venv audio dependencies
     # must not shadow it in `ros2 launch`'s `python3 -m` children.
     export PATH="/opt/ros/${ROS_DISTRO}/bin:/usr/bin:${PATH}"
     VOICE_PYTHON="${VOICE_PYTHON:-${REPO_ROOT}/.venv/bin/python}"
     [[ -x "${VOICE_PYTHON}" ]] || die "point VOICE_PYTHON at the offline Hebrew ASR interpreter"
+    audio_gpu=''
     audio_args=(--one-instruction --device cpu)
-    if [[ "$DEMO_LAPTOP" == true ]]; then
+    if [[ $DEMO == 4090 ]]; then
+        demo_check_media
+        audio_gpu=0
+        audio_args=(--one-instruction --device cuda --command-audio "$LOG_DIR/command.wav")
+    fi
+    if [[ -n $DEMO ]]; then
         local_caption="${LOG_DIR}/voice.json"
         audio_args+=(--caption-file "$local_caption")
         caption_args+=(caption_file:="$local_caption")
@@ -170,7 +180,7 @@ if [[ -n "${VOICE_INPUT}" ]]; then
         [[ -r "${VOICE_INPUT}" && -f "${VOICE_INPUT}" ]] || die "unreadable voice WAV: ${VOICE_INPUT}"
         audio_args+=(--wav "${VOICE_INPUT}")
     fi
-    INSTRUCTION="$(CUDA_VISIBLE_DEVICES='' HF_HUB_OFFLINE=1 PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}" \
+    INSTRUCTION="$(CUDA_VISIBLE_DEVICES="$audio_gpu" HF_HUB_OFFLINE=1 PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}" \
         timeout --kill-after=5 120 "${VOICE_PYTHON}" -m scripts.hebrew_asr "${audio_args[@]}")" \
         || die "no usable final voice instruction (or capture timed out); not starting Gazebo"
     [[ -n "${INSTRUCTION//[[:space:]]/}" ]] || die "empty final voice instruction"
@@ -244,7 +254,8 @@ sim_up() { docker ps --filter 'name=^/sjtu_drone_' --format '{{.Names}}' 2>/dev/
 world_ready() { grep -qa "drone plugin finished loading" "${LOG_DIR}/gazebo.log" 2>/dev/null; }
 start_world() {
     local options=() render=CPU
-    if [[ "$DEMO_LAPTOP" == true ]]; then options=(--gui --intel-render --name "$DEMO_CONTAINER"); render='Intel GPU'; fi
+    if [[ $DEMO == laptop ]]; then options=(--gui --intel-render --name "$DEMO_CONTAINER"); render='Intel GPU'; fi
+    if [[ $DEMO == 4090 ]]; then options=(--headless --name "$DEMO_CONTAINER"); fi
     if sim_up; then
         [[ -z "${VOICE_INPUT}" ]] || die "voice smoke needs a fresh CPU Hospital world; stop the previous SJTU sim first"
         say "SJTU sim already running: $(docker ps --filter 'name=^/sjtu_drone_' --format '{{.Names}}' | head -n1)"
@@ -255,7 +266,7 @@ start_world() {
             "${options[@]}" --skip-build --domain "${ROS_DOMAIN_ID}" --rmw "${SIM_RMW}" "${WORLD}" \
             > "${LOG_DIR}/gazebo.log" 2>&1 &
         local world_pid=$!
-        if [[ "$DEMO_LAPTOP" == true ]]; then DEMO_WORLD_PID=$world_pid; fi
+        if [[ -n $DEMO ]]; then DEMO_WORLD_PID=$world_pid; fi
         say "waiting for the world to publish (odom + camera)..."
         for _ in $(seq 1 90); do world_ready && break; kill -0 "$world_pid" 2>/dev/null || break; sleep 2; done
         world_ready || die "the SJTU sim did not come up. See ${LOG_DIR}/gazebo.log"
@@ -271,7 +282,7 @@ if [[ -z "${VOICE_INPUT}" ]]; then start_world; fi
 if n1_healthy; then
     [[ -z "${VOICE_INPUT}" ]] || die "another N1 server started; not using it for the cold voice smoke"
     say "InternVLA-N1 server healthy at ${N1_HOST}:${N1_PORT}"
-elif [[ "$DEMO_LAPTOP" == true ]]; then
+elif [[ -n $DEMO ]]; then
     demo_start_server
 elif [[ -n "${N1_SERVER_CMD:-}" ]]; then
     say "starting the InternVLA-N1 server: ${N1_SERVER_CMD} (log: ${LOG_DIR}/n1_server.log)"
@@ -296,7 +307,7 @@ else
 fi
 say "waiting for the InternVLA-N1 server to answer..."
 for _ in $(seq 1 "${N1_WAIT_TRIES:-120}"); do
-    if [[ "$DEMO_LAPTOP" == true ]]; then kill -0 "$DEMO_SERVER_PID" 2>/dev/null || die "TRT server exited: $LOG_DIR/n1_server.log"; fi
+    if [[ -n $DEMO ]]; then kill -0 "$DEMO_SERVER_PID" 2>/dev/null || die "TRT server exited: $LOG_DIR/n1_server.log"; fi
     n1_healthy && break; sleep 2
 done
 n1_healthy || die "InternVLA-N1 server never became healthy at ${N1_HOST}:${N1_PORT}."
@@ -325,15 +336,15 @@ export PYTHONPATH="${REPO_ROOT}:${PYTHONPATH:-}"
 if [[ -n "${VOICE_INPUT}" ]]; then
     python3 -m sparx_agency.tasks.planning.sjtu_internvla_n1.scripts.prewarm_server \
         --config-file "${CONFIG_FILE}" --timeout 90 || die "N1 checkpoint prewarm failed; not starting Gazebo"
-    if [[ "$DEMO_LAPTOP" == true ]]; then
-        python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget laptop-scene --server-pid "$DEMO_SERVER_PID" \
+    if [[ -n $DEMO ]]; then
+        python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget "$DEMO-scene" --server-pid "$DEMO_SERVER_PID" \
             || die "insufficient headroom after full-history prewarm; not starting Gazebo"
         demo_watch & DEMO_WATCH_PID=$!
     else
         python3 "${SCRIPT_DIR}/check_gpu_free.py" --voice-budget scene || die "insufficient headroom after N1 load; not starting Gazebo"
     fi
     start_world
-    if [[ "$DEMO_LAPTOP" == true ]]; then
+    if [[ $DEMO == laptop ]]; then
         timeout 5 docker exec "$DEMO_CONTAINER" gz camera -w world -c gzclient_camera -f /simple_drone \
             || say "viewer auto-follow unavailable; use the live camera/trajectory panel"
     fi
@@ -358,7 +369,7 @@ setsid bash -c 'echo $$ > "$1"; shift; exec env --default-signal=INT "$@"' _ "${
     ros2 launch "${PKG_DIR}/launch/sjtu_internvla_n1.launch.py" \
     config_file:="${CONFIG_FILE}" \
     wait_for_instruction:="${WAIT_FOR_INSTRUCTION}" \
-    preview:="${DEMO_LAPTOP}" \
+    preview:="${PREVIEW}" \
     "${caption_args[@]}" \
     record:="$([[ "${RECORD}" == "1" ]] && echo true || echo false)" \
     record_output:="${RECORD_OUTPUT}" \
@@ -427,7 +438,7 @@ cleanup() {
               tr '\0' '\n' < "/proc/${p}/environ" 2>/dev/null \
                   | grep -qx "ROS_DOMAIN_ID=${ROS_DOMAIN_ID}" && printf '%s ' "${p}"
           done)"
-    if [[ "$DEMO_LAPTOP" != true && -n "${strays// /}" ]]; then
+    if [[ -z $DEMO && -n "${strays// /}" ]]; then
         say "killing stray nodes from this run: ${strays}"
         # shellcheck disable=SC2086
         kill -9 ${strays} 2>/dev/null || true
@@ -449,13 +460,15 @@ cleanup() {
 # (`setsid`), so a closed terminal or a dropped ssh does NOT reach them: without
 # EXIT/HUP here the script dies and the follower keeps flying the aircraft with
 # nobody left to stop it. `CLEANED` makes the handler re-entrant.
-if [[ "$DEMO_LAPTOP" == true ]]; then
+if [[ -n $DEMO ]]; then
     trap 'cleanup; demo_release' EXIT
     # Signal handlers exit; the EXIT trap lands and cleans up exactly once.
     trap 'exit 130' INT
     trap 'exit 143' TERM HUP
-    python3 -m sparx_agency.tasks.planning.sjtu_internvla_n1.ros2.demo_observer \
-        --config-file "$CONFIG_FILE" --container "$DEMO_CONTAINER" & DEMO_OBSERVER_PID=$!
+    if [[ $DEMO == laptop ]]; then
+        python3 -m sparx_agency.tasks.planning.sjtu_internvla_n1.ros2.demo_observer \
+            --config-file "$CONFIG_FILE" --container "$DEMO_CONTAINER" & DEMO_OBSERVER_PID=$!
+    fi
 else
     trap cleanup EXIT INT TERM HUP
 fi
@@ -529,7 +542,7 @@ report() {
     else
         say "measured FPS: none yet (no N1 step logged — check the server & camera)."
     fi
-    if [[ "$DEMO_LAPTOP" != true ]]; then
+    if [[ -z $DEMO ]]; then
         say "reference (this machine, ~/trt/internnav/REPORT.md):"
         say "  System 1: 6.77 Hz torch -> 22.99 Hz TensorRT   System 2: ~1.4 Hz (dual-system 1.41 Hz)"
     fi
@@ -620,7 +633,7 @@ say "flying. N1 route -> /simple_drone/n1/trajectory ; cmd -> /simple_drone/cmd_
 say "logs: ${LOG_DIR}/nodes.log  (gazebo: ${LOG_DIR}/gazebo.log)"
 if [[ "${RECORD_SECONDS}" -gt 0 ]]; then
     say "recording for ${RECORD_SECONDS}s, then tearing down..."
-    if [[ "$DEMO_LAPTOP" == true ]]; then
+    if [[ -n $DEMO ]]; then
         # A trap cannot interrupt bash's wait on a foreground sleep; the watchdog must be prompt.
         for ((sec=0; sec<RECORD_SECONDS; sec++)); do
             kill -0 "$NODES_PID" 2>/dev/null || die "flight nodes exited early: $LOG_DIR/nodes.log"
@@ -636,7 +649,12 @@ else
     cleanup
 fi
 report
-if [[ "$DEMO_LAPTOP" == true ]] && ! grep -qa 'committed #.*\[curve\]' "${LOG_DIR}/nodes.log"; then
+if [[ -n $DEMO ]] && ! grep -qa 'committed #.*\[curve\]' "${LOG_DIR}/nodes.log"; then
     die "No continuous S1 route was committed in this recording; not a full dual-head demonstration."
+fi
+if [[ $DEMO == 4090 ]]; then
+    demo_release
+    trap - EXIT INT TERM HUP
+    python3 "$SCRIPT_DIR/presentation.py" "$LOG_DIR" --seconds "$RECORD_SECONDS" || die "edit failed; inspect $LOG_DIR"
 fi
 
