@@ -1,6 +1,7 @@
 # Search zones in rooster-town-3 (28.12): a landmark cluster on the street leading to each target, ~30 m of
 # street from the spawns and out of their sight. GT bridge frame (Sphera state with x and y negated), metres,
-# yaw rad; a target's radius_m is half its width (people are 0.6 m wide in the scan). Sphera never saves
+# yaw rad; a target's radius_m is half its width in the scan: 0.6 m for a person, 1.0 m for one holding a rifle
+# (29.12: at 0.3 m the rifle's voxels blocked the line, and drones passed 0.7 m from the armed man unseen). Sphera never saves
 # spawned actors, so run_fleet_sphera.sh --zones spawns them before every run.
 # Placed against the 100 x 100 m scan map_2026-12-28_12-06-57; map_2026-12-28_13-07-51 has them in it.
 
@@ -9,9 +10,10 @@ objects:
   - {name: Zone_SA22, type: SA22, xy: [26.05, 17.05], yaw: 1.571, segmentation_id: 200}
   - {name: Zone_Jeep_A, type: Jeep, xy: [20.28, 11.50], yaw: 0.611, segmentation_id: 201}
   - {name: Target_Soldier, type: Soldier, preset: Soldier3, xy: [26.0, 25.0], segmentation_id: 202,
-     target: {label: soldier, z: 0.94, radius_m: 0.3}}
+     target: {label: soldier, z: 0.94, radius_m: 0.55}}
   # B, launch site; a Lancet3 was tried here first, but it has no collision and never showed in the scan
   - {name: Zone_Iskander, type: Iskander, preset: Desert, xy: [-0.25, 29.15], yaw: 1.571, segmentation_id: 203}
+  # Target_Crew left no voxels in map_2026-12-28_13-07-51: nothing of its own blocks the line to it
   - {name: Target_Crew, type: Soldier, preset: Soldier2, xy: [0.0, 39.0], segmentation_id: 204,
      target: {label: soldier, z: 0.90, radius_m: 0.3}}
   # C, weapons cache
@@ -19,7 +21,7 @@ objects:
   - {name: Zone_Crate_C2, type: StaticObject_WoodenCrate, xy: [-21.10, 22.80], yaw: 2.356, segmentation_id: 206}
   - {name: Zone_Crate_C3, type: StaticObject_WoodenCrate, xy: [-20.05, 21.05], yaw: 2.356, segmentation_id: 207}
   - {name: Target_Enemy, type: Enemy, preset: Enemy2, xy: [-28.0, 26.0], segmentation_id: 208,
-     target: {label: armed man, z: 0.90, radius_m: 0.3}}
+     target: {label: armed man, z: 0.90, radius_m: 0.55}}
   # D, civilian street
   - {name: Zone_Truck, type: Truck, preset: White, xy: [-21.75, -0.85], yaw: -2.356, segmentation_id: 209}
   - {name: Zone_Van, type: Van, xy: [-20.35, 7.91], yaw: -2.634, segmentation_id: 210}

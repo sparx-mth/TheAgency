@@ -63,7 +63,7 @@ def test_with_target_hunts_the_named_object_at_its_centre():
     config = parse(with_target(raw, load_zones(ZONES), "Target_Enemy"))
     assert config.search.label == "armed man"
     assert config.search.target == (-28.0, 26.0, 0.9)
-    assert config.search.radius_m == 0.3
+    assert config.search.radius_m == 0.55
     assert config.search.max_range_m == 6.0
 
 
