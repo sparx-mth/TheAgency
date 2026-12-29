@@ -44,6 +44,7 @@ import numpy as np
 
 DEFAULT_PORT = 8092
 JPEG_QUALITY = 90
+ASCENT_JPEG = {"encoding": "JPEG", "quality": JPEG_QUALITY, "decoder": "OpenCV IMREAD_ANYCOLOR, no reversals"}
 
 # Ported VERBATIM from sjtu_project
 # perception_docker/semantic_mapper/semantic_mapper/yolo_detector.py
@@ -126,8 +127,8 @@ def encode_frame(bgr: np.ndarray, *, lossless: bool = False) -> bytes:
     return buf.tobytes()
 
 
-def decode_frame(data: bytes) -> np.ndarray:
-    """Decode JPEG bytes back to a BGR uint8 frame.
+def decode_frame(data: bytes, *, ascent=False) -> np.ndarray:
+    """Decode a BGR frame, or the unchanged OpenCV array for ASCENT probes.
 
     Args:
         data: JPEG bytes as produced by :func:`encode_frame`.
@@ -139,8 +140,8 @@ def decode_frame(data: bytes) -> np.ndarray:
         ValueError: If the bytes do not decode to a color image.
     """
     buf = np.frombuffer(data, dtype=np.uint8)
-    img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
-    if img is None:
+    img = cv2.imdecode(buf, cv2.IMREAD_ANYCOLOR if ascent else cv2.IMREAD_COLOR)
+    if img is None or img.ndim != 3 or img.shape[2] != 3:
         raise ValueError("decode_frame: bytes are not a decodable image")
     return img
 

@@ -54,12 +54,18 @@ def common_config(cfg, plan, arm, scene, ids):
     require(m['target_closing'].pop('method') == m['adaptation']['target_closing'].pop('method') == tc,
             f'{arm}: wrong closing method')
     det, mask = m['detector']['metadata'], m['segmenter']['metadata']
+    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import FRONTIER_MODEL
+    if plan['model'] == FRONTIER_MODEL:
+        require(m['llm']['backend'] == 'blip2' and m['llm']['base_url'] == m['detector_url'] and
+                m['blip2']['weights']['blip2_pretrained.pth'] == plan['model_digest'], 'Wrong shared BLIP-2 host')
+    else:
+        require(m['llm']['num_ctx'] == 8192 and m['llm']['seed'] == plan['seed'] and
+                m['llm']['temperature'] == 0, 'Historical VLM settings changed')
     require(det['backend'] == 'ascent' and all(det['components'][k]['checkpoint_sha256'] == r.sha256
             for k, r in RELEASES.items()) and mask['checkpoint_sha256'] == plan['mask_sha256'] and
             det['preprocessing'].get('picture_retry') == plan['picture_retry'] and
             m['segmentation']['enabled'] and not m['ground_truth_semantics'] and not m.get('llm_answers') and
             m['llm_identity']['digest'] == plan['model_digest'] and m['llm']['model'] == plan['model'] and
-            m['llm']['num_ctx'] == 8192 and m['llm']['seed'] == plan['seed'] and m['llm']['temperature'] == 0 and
             m['adaptation']['multifloor'] == plan['multifloor'] and m['allow_stair_traversal'] == plan['stairs'] and
             m['pipeline_variant'] == 'rpt', f'{arm}: wrong detector, masks, VLM or policy')
     require(cfg['recording']['enabled'] and not cfg['recording']['video'], 'need log-only recordings')

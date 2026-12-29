@@ -35,12 +35,18 @@ def finish_recording(recorder, env, row):
                    for k, v in env.evaluation_diagnostics().items()}
     write_atomically(directory / 'evaluation.json', strict_json(dict(diagnostics, episode_id=row.episode_id),
                                                                  'evaluator diagnostics'))
+    error = infrastructure_error(row)
+    if os.environ.get('MP3D_ACTION_TRACE') == '1':
+        from .inference_trace import seal_steps
+        for name in ('episode.json', 'trajectory.csv', 'map_journal.npz', 'metrics.json', 'floor_panels.json'):
+            if not (directory / name).stat().st_size:
+                raise ValueError('Missing recording: %s/%s' % (directory, name))
+        error = seal_steps(directory, row) or error
     for path in directory.iterdir():
         if path.is_file():
             sync_path(path)
     sync_path(directory)
     sync_path(directory.parent)
-    error = infrastructure_error(row)
     if error:
         attempts = recorder.root / 'failed_attempts'
         attempts.mkdir(exist_ok=True)

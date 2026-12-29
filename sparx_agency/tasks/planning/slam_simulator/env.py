@@ -57,6 +57,7 @@ class SLAMEnv(gym.Env):
         self.reachable_mask: Optional[np.ndarray] = None
         self.total_reachable: int = 0
         self.current_step: int = 0
+        self._step_stats: Dict[str, Any] = {}
         self.renderer: Optional[Renderer] = None
 
         # Spaces
@@ -107,6 +108,7 @@ class SLAMEnv(gym.Env):
         self.total_reachable = int(np.sum(self.reachable_mask))
 
         self.current_step = 0
+        self._step_stats = self._empty_step_stats()
 
         # Initial sensing
         for drone in self.drones:
@@ -131,6 +133,7 @@ class SLAMEnv(gym.Env):
         self.current_step += 1
         total_reward = 0.0
         total_discoveries = 0
+        stats = self._empty_step_stats()
 
         for i, drone in enumerate(self.drones):
             if not drone.active:
@@ -138,6 +141,7 @@ class SLAMEnv(gym.Env):
 
             action = Action(actions[i])
             total_reward += self.rewards['step']
+            stats['agent_rewards'][i] += self.rewards['step']
             collision = False
 
             if action == Action.TURN_LEFT:
@@ -161,6 +165,8 @@ class SLAMEnv(gym.Env):
 
                 if collision:
                     total_reward += self.rewards['collision']
+                    stats['agent_rewards'][i] += self.rewards['collision']
+                    stats['collided'][i] = True
                     drone.add_collision()
                 else:
                     drone.move_to(new_pos)
@@ -173,11 +179,15 @@ class SLAMEnv(gym.Env):
                 if 0 <= x < self.width and 0 <= y < self.height:
                     if self.global_map[y, x] == TileType.UNKNOWN:
                         self.global_map[y, x] = val
+                        stats['new_cells'] += 1
                         if not collision:
                             discoveries += 1
+                    else:
+                        stats['redundant_cells'] += 1
 
             drone.add_discoveries(discoveries)
             total_discoveries += discoveries
+            stats['agent_rewards'][i] += discoveries * self.rewards['discovery']
 
         total_reward += total_discoveries * self.rewards['discovery']
 
@@ -188,8 +198,18 @@ class SLAMEnv(gym.Env):
 
         if terminated:
             total_reward += self.rewards['completion']
+            stats['agent_rewards'] += self.rewards['completion']
+        self._step_stats = stats
 
         return self._get_obs(), total_reward, terminated, truncated, self._get_info()
+
+    def _empty_step_stats(self) -> Dict[str, Any]:
+        return {
+            'agent_rewards': np.zeros(self.num_agents),
+            'collided': np.zeros(self.num_agents, dtype=bool),
+            'new_cells': 0,
+            'redundant_cells': 0,
+        }
 
     def _get_obs(self) -> Dict:
         positions = np.array([d.pos for d in self.drones], dtype=np.int32)
@@ -210,6 +230,7 @@ class SLAMEnv(gym.Env):
             'discovered_cells': discovered,
             'total_reachable': self.total_reachable,
             'collisions': [d.collision_count for d in self.drones],
+            **self._step_stats,
         }
 
     def render(self) -> Optional[np.ndarray]:

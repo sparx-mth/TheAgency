@@ -11,6 +11,27 @@ Format per entry:
 
 ---
 
+## 2026-12-22 — Hospital 4090 capture and head attribution
+
+- **Symptom** — FFV1 file present, but no timing sidecar; FFmpeg reports a corrupt final raw packet.
+- **Root cause** — ROS launch can signal the recorder twice, including during a multi-megabyte pipe write. Closing the pipe inside the handler truncated a frame.
+- **Fix** — Request shutdown in the handler, finish the callback, close stdin, wait for a clean encoder exit and verify source packet count before editing. Never fabricate the missing sidecar.
+- **Symptom** — Resident S1 takes ~14 ms in isolation but ~199 ms after a live pixel goal.
+- **Root cause** — The S2 worker returned before its CUDA latent was ready; the first dependent operation waited inside the S1 timer.
+- **Fix** — Complete the producer stream at the cross-thread handoff and log total decision wall time too. Reciprocal inference latency is not robot control cadence.
+
+## 2026-12-15 — A stair-spawn survey can hold frontier nodes from an earlier map
+
+**Symptom:** `2azQ1b91cZZ/000150`, OFF, failed before commit at action 30 with
+`invalid entry in coordinates array` in the recorder. **Cause:** the inventory
+remained at action 10 while spawn recovery continued to update the observed world.
+The display tried to flatten those old node cells against a different current grid.
+**Fix:** keep the validated inventory geometry in the recorder, require identical
+node objects during the pause, and mark the source step. A fresh inventory still
+uses the strict geometry check. Never clip, wrap or invent live cells. Verify the
+pre-incident journal hashes and the entire application diff before using the
+evaluator's audited recorder-only resume facility; do not rerun failed STOPs.
+
 ## 2026-12-09 — A journal can exist before its worker manifest
 
 **Symptom:** a healthy cohort run lost its workers during a progress heartbeat (`FileNotFoundError: run.json`). **Cause:** the logger claims `episodes.jsonl` by exclusive creation before installing the manifest atomically. **Fix:** treat only the empty, unfinished worker as pending; if a row or finish marker appears, read its manifest again and verify it. Never fabricate zeros or suppress malformed manifests on finished workers.

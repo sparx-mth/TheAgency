@@ -48,6 +48,17 @@ def add_perception_options(parser):
                              "puts it inside the annotation's own box inflated by M metres; an instance mostly off its "
                              "box is not reported (the semantic mesh leaks ids through walls). Default 0.25; 0 turns "
                              "the filter off")
+    parser.add_argument("--frontier-scorer", choices=FRONTIER_SCORERS, default=FRONTIER_SCORER_VLM,
+                        help="With --perception ground-truth: vlm (default) scores frontiers with the chat VLM "
+                             "(LLM_* env); blip2 keeps the ASCENT preset's BLIP-2 ITC scorer on --frontier-blip-url")
+    parser.add_argument("--frontier-blip-url", default=None, metavar="URL",
+                        help="With --frontier-scorer blip2: the native ASCENT model host serving /frontier_itc")
+
+
+#: ``--frontier-scorer``: which model values frontier views under ground-truth perception.
+FRONTIER_SCORER_VLM = "vlm"
+FRONTIER_SCORER_BLIP2 = "blip2"
+FRONTIER_SCORERS = (FRONTIER_SCORER_VLM, FRONTIER_SCORER_BLIP2)
 
 
 def detector_flags(args):
@@ -69,6 +80,10 @@ def perception_flags(args):
         flags += ["--ground-truth-min-pixels", str(args.ground_truth_min_pixels)]
     if getattr(args, "ground_truth_on_object_m", None) is not None:
         flags += ["--ground-truth-on-object-m", str(args.ground_truth_on_object_m)]
+    if getattr(args, "frontier_scorer", FRONTIER_SCORER_VLM) != FRONTIER_SCORER_VLM:
+        flags += ["--frontier-scorer", args.frontier_scorer]
+    if getattr(args, "frontier_blip_url", None):
+        flags += ["--frontier-blip-url", args.frontier_blip_url]
     return flags
 
 

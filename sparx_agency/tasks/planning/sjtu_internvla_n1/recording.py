@@ -134,6 +134,25 @@ def _label_beside(img, text, x, y, gap, scale, color, thick):
     org_x = x + gap if x + gap + tw <= img.shape[1] - 4 else x - gap - tw
     _put(img, text, (max(4, org_x), y), scale, color, thick)
 
+def presentation_camera(frame, info, size):
+    """Keep markers inside the true image; put telemetry in separate margins."""
+    w, h = size
+    panel = np.full((h, w, 3), (36, 25, 16), np.uint8)
+    scale = min(w / frame.shape[1], (h - 112) / frame.shape[0])
+    iw, ih = round(frame.shape[1] * scale), round(frame.shape[0] * scale)
+    x, y = (w - iw) // 2, 48 + (h - 112 - ih) // 2
+    view = panel[y:y+ih, x:x+iw]
+    cv2.resize(frame, (iw, ih), dst=view, interpolation=cv2.INTER_LINEAR)
+    _draw_goal(view, info, iw, ih)
+    _put(panel, 'DRONE CAMERA', (24, 31), 0.68, (206, 224, 98))
+    _draw_phase(panel, info, w)
+    for col, label, fps, ms in [(24, 'FAST', info.s1_fps, info.s1_ms),
+                                (w//2, 'SLOW', info.s2_fps, info.s2_ms)]:
+        value = 'waiting' if not fps or not ms else f'{ms:.1f} ms   /   {fps:.1f} Hz'
+        _put(panel, label + '    ' + value, (col, h-24), 0.72, (240, 243, 245))
+    return panel
+
+
 def draw_camera_panel(frame_bgr, info, size):
     # type: (np.ndarray, OverlayInfo, Tuple[int, int]) -> np.ndarray
     """The left panel: the drone camera with the run's telemetry drawn on it.

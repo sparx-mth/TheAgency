@@ -128,7 +128,12 @@ objects, not beliefs about where a target is; they are still tables a paper
 must name.
 
 ## MP3D ASCENT closing
-The optional `ascent` closing keeps a masked cloud and a crop with its scene context per candidate on the observed floor. A short missed detection is not a lost view; a new instance is not a verified one. Its step trace links the verification capture, steering goal and measured terminal point to the selected ID. `ascent-legacy-closing` uses the same detector and masks but not this logic. See the [preset contract](../../../tasks/planning/objnav_benchmark_runtime/presets/README.md#ascent-and-ascent-legacy-closing).
+The `ascent` arm runs the pinned ASCENT target actor in the benchmark runtime. `closing/ascent_handoff.py`
+delivers its original actions and records the action actually taken when it yields to `_explore`, including
+on the rejection step. The actor owns its per-floor goal clouds, previous-frame BLIP-2 verification and
+PointNav state. There is no candidate crop, instance lock or local target route. Frontier scoring still
+reads the original frame log, never ASCENT's annotated images. `ascent-legacy-closing` consumes the same
+native perception but uses `TargetClosing`. See the [preset contract](../../../tasks/planning/objnav_benchmark_runtime/presets/README.md#ascent-and-ascent-legacy-closing).
 
 ## No privileged geometry
 Since 2026-11-15 the agent is given nothing of the scene but its observations.

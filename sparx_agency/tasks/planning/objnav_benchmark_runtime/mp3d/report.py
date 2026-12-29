@@ -39,6 +39,8 @@ def _read_run(directory):
     if version not in PUBLISHED_VAL or not str(protocol.get("benchmark", "")).startswith("mp3d"):
         raise ValueError("Not an MP3D ObjectNav run: %s" % directory)
     expected = protocol_for(version).with_split(protocol.get("split", "val"))
+    if config.get('method', {}).get('ascent_runtime'):
+        expected = expected.with_ascent_runtime()
     if protocol != asdict(expected):
         raise ValueError(
             "%s ran a different MP3D protocol than this module defines; compare "
@@ -92,6 +94,7 @@ def _audit(config, protocol, records, summary):
     unreachable = config.get("excluded_unreachable_episode_ids") or []
     return {
         "full_split_completed": complete,
+        "publishable": bool(config.get('publishable', True)),
         "split": protocol.split,
         "published_benchmark_split": bool(expected),
         "episodes_scored": len(records),
@@ -129,15 +132,23 @@ def write_report(directory):
     audit["apexnav_radius_extra_successes"] = gained
     audit["apexnav_radius_success_rate"] = loose_summary.overall.success_rate
 
+    native = config['method'].get('ascent_runtime')
+    diagnostic = native and not audit['publishable']
     title = ("Full MP3D ObjectNav %s %s validation" % (protocol.dataset_version, protocol.split)
-             if audit["full_split_completed"] else
+             if audit["full_split_completed"] and not diagnostic else
              "NOT a full benchmark result (subset, incomplete, or diagnostic)")
     text = "# %s\n\n" % title
+    if native:
+        text += ("ASCENT %s, Habitat-Sim %s, profile `%s`. Exploration is RPT*, not ASCENT. "
+                 "These scores alone do not demonstrate target parity.\n\n" % (
+                     native['source']['ascent'][:8], native['simulator']['version'], native['packages']['profile']))
     text += ("Scored under habitat-lab's own ObjectNav rule: STOP, with the "
              "geodesic distance to the nearest goal **view point** below "
              "%.2f m. SR, SPL, SoftSPL and DTG are means over every scored "
              "episode, failures included.\n\n" % protocol.success_distance_m)
-    if audit["published_benchmark_split"]:
+    if diagnostic:
+        text += "**Diagnostic runtime, not a release benchmark.**\n\n" + comparison_table(summary, ())
+    elif audit["published_benchmark_split"]:
         text += comparison_table(summary, reported_results(protocol.benchmark, protocol.split))
     else:
         text += ("This run is on the **%s** split, which no compared paper "
@@ -154,7 +165,7 @@ def write_report(directory):
     text += comparison_table(
         loose_summary,
         reported_results(protocol.benchmark, protocol.split)
-        if audit["published_benchmark_split"] else (),
+        if audit["published_benchmark_split"] and not diagnostic else (),
         our_label=records[0].agent + " @0.2 m")
     text += ("\n\n**Comparison caveats.** The published rows are transcribed "
              "reference values, not paired re-evaluations, and the papers do "

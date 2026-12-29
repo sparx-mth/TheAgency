@@ -66,12 +66,15 @@ class InternVLAN1Agent(Agent):
         self._last_s2_ms = None
 
         def _timed(fn, attr):
-            import time as _time
-
             def _wrapper(*args, **kwargs):
-                _t0 = _time.time()
+                _t0 = time.monotonic()
                 out = fn(*args, **kwargs)
-                setattr(self, attr, (_time.time() - _t0) * 1000.0)
+                latent = getattr(out, 'output_latent', None)
+                if getattr(self, 'rgb_only_trt', False) and getattr(latent, 'is_cuda', False):
+                    # This is the cross-thread handoff. Do not bill unfinished
+                    # S2 prefill to the first S1 consumer of the latent.
+                    torch.cuda.current_stream(latent.device).synchronize()
+                setattr(self, attr, (time.monotonic() - _t0) * 1000.0)
                 return out
 
             return _wrapper
@@ -108,6 +111,8 @@ class InternVLAN1Agent(Agent):
         self.s2_input_lock = threading.Lock()
         self.s2_output_lock = threading.Lock()
         self.s2_agent_lock = threading.Lock()
+        self._requested = threading.Condition(self.s2_input_lock)
+        self._completed = threading.Condition(self.s2_output_lock)
 
         # Start S2 thread
         self._start_s2_thread()
@@ -178,24 +183,10 @@ class InternVLAN1Agent(Agent):
     def _start_s2_thread(self):
         def s2_thread_func():
             while True:
-                # Check if inference is needed
-                should_infer = self.s2_input.should_infer
-                if should_infer:
-                    with self.s2_input_lock:
-                        self.s2_input.should_infer = False
-                        s2_infer_idx = self.s2_input.idx
-                else:
-                    time.sleep(0.5)  # Sleep briefly if inference is not needed
-                    continue
-
-                # # Check if currently inferring
-                # if self.mode == "sync":
-                #     if not self.s2_output.is_infering:
-                #         with self.s2_output_lock:
-                #             self.s2_output.is_infering = True
-                #     else:
-                #         time.sleep(0.5)  # Sleep briefly if already inferring
-                #         continue
+                with self._requested:
+                    self._requested.wait_for(lambda: self.s2_input.should_infer)
+                    self.s2_input.should_infer = False
+                    s2_infer_idx = self.s2_input.idx
 
                 # Execute inference
                 success = True
@@ -211,7 +202,6 @@ class InternVLAN1Agent(Agent):
                         )
                 except Exception as e:
                     print(f"s2 infer error: {e}")
-                    self.s2_output.is_infering = False
                     self.policy.reset()
                     success = False
                 if not success:
@@ -226,12 +216,8 @@ class InternVLAN1Agent(Agent):
                         )
                     except Exception as e:
                         print(f"s2 infer error: {e}")
-                        self.s2_output.is_infering = False
                         self.policy.reset()
-                        self.s2_output.output_pixel = None
-                        self.s2_output.output_action = [0]  # finish the inference
-                        self.s2_output.output_latent = None
-                        continue
+                        current_s2_output = S2Output(output_action=[0])
 
                 print("s2 infer finish!!")
                 # Update output state
@@ -246,7 +232,7 @@ class InternVLAN1Agent(Agent):
                     self.s2_output.rgb_memory = self.s2_input.rgb
                     self.s2_output.depth_memory = self.s2_input.depth
                     self.s2_output.is_infering = False
-                time.sleep(0.01)  # Sleep briefly after completing inference
+                    self._completed.notify_all()
 
         self.s2_thread = threading.Thread(target=s2_thread_func)
         self.s2_thread.daemon = True
@@ -295,6 +281,7 @@ class InternVLAN1Agent(Agent):
         pose = np.array([[1, 0, 0, 0], [0, 1, 0, 0], [0, 0, 1, 0], [0, 0, 0, 1]])
 
         # S2 inference is done in a separate thread
+        self._last_s1_ms = self._last_s2_ms = None
         _s2_invoked = False  # PATCH 3/4: track whether S2 was invoked this step
         if self.should_infer_s2(mode) or self.look_down:  # The look down frame must be inferred
             _s2_invoked = True
@@ -307,18 +294,19 @@ class InternVLAN1Agent(Agent):
                 self.s2_input.instruction = instruction
                 self.s2_input.should_infer = True
                 self.s2_input.look_down = self.look_down
-                self.s2_output.is_infering = True  # for async
+                with self._completed:
+                    self.s2_output.is_infering = True
+                self._requested.notify()
 
             self.dual_forward_step = 0
         else:
             # Even if this frame doesn't do s2 inference, rgb needs to be provided to ensure history is correct
             self.policy.step_no_infer(rgb, depth, pose)
         # S1 inference is done in the main thread
-        while self.s2_output.is_infering:
-            time.sleep(0.5)
-
-        while not self.s2_output.validate():
-            time.sleep(0.2)
+        with self._completed:
+            self._completed.wait_for(lambda: not self.s2_output.is_infering)
+            if not self.s2_output.validate() or (_s2_invoked and self.s2_output.idx != self.episode_step):
+                raise RuntimeError('Missing or stale S2 decision')
 
         # PATCH 3/4 continued: Update pixel goal after S2 completes
         # Capture IMMEDIATELY before S1 processing can clear output_pixel (line ~369)
@@ -395,7 +383,13 @@ class InternVLAN1Agent(Agent):
                 self.output_pixel = copy.deepcopy(self.s2_output.output_pixel)
                 print(self.output_pixel)
 
-                if mode != 'sync':
+                if mode != 'sync' and getattr(self, 'rgb_only_trt', False):
+                    # nextdit_async consumes RGB only. The flight depth checks run independently.
+                    pair = np.stack([np.asarray(Image.fromarray(im).resize((224, 224)))
+                                     for im in (self.s2_output.rgb_memory, rgb)])
+                    rgbs = torch.from_numpy(pair.astype(np.float32) / 255.0).unsqueeze(0)
+                    self.s1_output = self.policy.s1_step_latent(rgbs, None, self.s2_output.output_latent)
+                elif mode != 'sync':
                     processed_pixel_rgb = (
                         np.array(Image.fromarray(self.s2_output.rgb_memory).resize((224, 224))) / 255.0
                     )

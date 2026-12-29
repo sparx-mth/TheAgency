@@ -168,6 +168,7 @@ class EpisodeRecorder:
 		self.episode = episode
 		self.started = time.monotonic()
 		self.last_snapshot = None
+		self._inventory_frame = None
 		self.trail = [(observation.pose.x, observation.pose.y)]
 		self.floor_trails = {}
 		if hasattr(self.policy, "settings"):
@@ -208,6 +209,22 @@ class EpisodeRecorder:
 			wall_s=time.monotonic() - self.started))
 		self.csv_file.flush()
 
+	def _geometry_at(self, step):
+		"""A stair-spawn survey retains its previous inventory, not the latest map's indices."""
+		search = self.policy.frontiers
+		inventory_step = search.inventory_step
+		if getattr(self.policy, '_spawn_paused', False) and search.nodes and inventory_step < step:
+			if self._inventory_frame is None:
+				raise ValueError('No recorded frame for held frontier inventory')
+			owner, captured, nodes, geometry = self._inventory_frame
+			if (owner is not search or captured != inventory_step or nodes.keys() != search.nodes.keys()
+					or any(search.nodes[i] is not node for i, node in nodes.items())):
+				raise ValueError('Held inventory identity changed without a refresh')
+			return dict(geometry, held_from_step=captured, held_reason='spawn_recovery')
+		geometry = frontier_cluster_geometry(self.policy)
+		self._inventory_frame = (search, inventory_step, dict(search.nodes), geometry)
+		return geometry
+
 	def decision(self, observation, decision, command):
 		if not self.enabled:
 			return
@@ -220,7 +237,9 @@ class EpisodeRecorder:
 			row = {"step": int(observation.step), "pose": asdict(observation.pose), "decision": detail, "method": snapshot,
 				"command": asdict(command) if command is not None else None}
 			if self.frontier_clusters:
-				row["frontier_geometry"] = frontier_cluster_geometry(self.policy)
+				row["frontier_geometry"] = self._geometry_at(int(observation.step))
+			if getattr(self, 'action_trace', None) is not None:
+				row['audit'] = self.action_trace
 			if self.panels is not None:
 				self.panels.capture(self.policy, observation)
 				row["display_floor_panels"] = self.panels.metadata()
@@ -278,8 +297,13 @@ class EpisodeRecorder:
 		xyz = closing.get("xyz")
 		range_text = "N/A" if xyz is None else "%.2f m" % math.hypot(xyz[0] - observation.pose.x, xyz[1] - observation.pose.y)
 		elapsed = max(time.monotonic() - self.started, 1e-6)
-		lock_text = "PERSISTENT LOCK: %s | visible: %s | %s | target range: %s | elapsed: %.1fs | FPS: %.2f" % (
-			closing.get("persistent_lock", False), closing.get("visible", False), closing.get("phase", "SEARCH"),
+		status = "PERSISTENT LOCK: %s" % closing.get("persistent_lock", False)
+		if closing.get("method") == "ascent":
+			status = "BLIP-2 CONFIRMED: %s" % closing["confirmed"]
+			distance = closing.get("range_m")
+			range_text = "N/A" if distance is None else "%.2f m" % distance
+		lock_text = "%s | visible: %s | %s | target range: %s | elapsed: %.1fs | FPS: %.2f" % (
+			status, closing.get("visible", False), closing.get("phase", "SEARCH"),
 			range_text, elapsed, observation.step / elapsed)
 		cv2.putText(frame, lock_text, (12, 891), cv2.FONT_HERSHEY_SIMPLEX, 0.55,
 			(80, 230, 255), 1, cv2.LINE_AA)
@@ -355,7 +379,13 @@ class RecordingAgent(ObjNavAgent):
 		self.agent.reset(episode)
 
 	def act(self, observation):
-		decision = self.agent.act(observation)
+		if os.environ.get('MP3D_ACTION_TRACE') == '1':
+			from .inference_trace import trace_action
+			with trace_action(self.recorder.policy) as trace:
+				decision = self.agent.act(observation)
+			self.recorder.action_trace = trace
+		else:
+			decision = self.agent.act(observation)
 		self.recorder.decision(observation, decision, self.probe.command)
 		return decision
 
