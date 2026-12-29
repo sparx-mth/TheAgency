@@ -1,0 +1,457 @@
+{
+  "frames": 34,
+  "seconds": 8.5,
+  "checks": [
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 0,
+      "native": 0,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        null,
+        1.87,
+        31.64
+      ]
+    },
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 1,
+      "native": 1,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        32.87,
+        1.85,
+        37.96
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 1,
+      "native": 0,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        32.72,
+        2.46,
+        38.09
+      ]
+    },
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 2,
+      "native": 2,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        37.2,
+        5.09,
+        16.76
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 2,
+      "native": 1,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        38.99,
+        2.58,
+        42.41
+      ]
+    },
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 3,
+      "native": 3,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        16.25,
+        5.37,
+        17.45
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 3,
+      "native": 2,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        42.91,
+        2.97,
+        43.73
+      ]
+    },
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 4,
+      "native": 4,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        16.89,
+        4.88,
+        19.78
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 4,
+      "native": 3,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        43.39,
+        2.62,
+        35.75
+      ]
+    },
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 5,
+      "native": 5,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        18.99,
+        1.78,
+        44.62
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 5,
+      "native": 4,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        35.71,
+        2.24,
+        46.7
+      ]
+    },
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 6,
+      "native": 6,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        44.98,
+        1.74,
+        21.66
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 6,
+      "native": 5,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        46.18,
+        2.52,
+        53.43
+      ]
+    },
+    {
+      "side": "ObjectNav  /  pruning OFF",
+      "t": 7,
+      "native": 7,
+      "action": "STOP",
+      "mae_prev_current_next": [
+        22.16,
+        1.73,
+        null
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 7,
+      "native": 6,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        53.68,
+        2.98,
+        57.54
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 8,
+      "native": 7,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        57.28,
+        3.32,
+        48.43
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 9,
+      "native": 8,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        49.09,
+        2.78,
+        36.19
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 10,
+      "native": 9,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        36.87,
+        2.42,
+        28.85
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 11,
+      "native": 10,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        29.03,
+        2.41,
+        27.66
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 12,
+      "native": 11,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        27.56,
+        2.41,
+        32.05
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 13,
+      "native": 12,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        32.67,
+        2.43,
+        38.08
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 14,
+      "native": 13,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        39.0,
+        2.54,
+        42.43
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 15,
+      "native": 14,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        42.86,
+        2.97,
+        24.42
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 16,
+      "native": 15,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        24.72,
+        2.88,
+        44.01
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 17,
+      "native": 16,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        43.43,
+        2.58,
+        40.67
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 18,
+      "native": 17,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        40.53,
+        2.33,
+        16.11
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 19,
+      "native": 18,
+      "action": "TURN_RIGHT",
+      "mae_prev_current_next": [
+        15.95,
+        2.48,
+        45.15
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 20,
+      "native": 19,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        45.4,
+        2.64,
+        22.1
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 21,
+      "native": 20,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        22.3,
+        2.6,
+        23.28
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 22,
+      "native": 21,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        23.49,
+        2.56,
+        23.2
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 23,
+      "native": 22,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        23.2,
+        2.43,
+        53.92
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 24,
+      "native": 23,
+      "action": "TURN_LEFT",
+      "mae_prev_current_next": [
+        53.46,
+        2.62,
+        58.6
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 25,
+      "native": 24,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        58.48,
+        2.46,
+        19.27
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 26,
+      "native": 25,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        19.38,
+        2.63,
+        24.84
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 27,
+      "native": 26,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        25.05,
+        2.76,
+        31.88
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 28,
+      "native": 27,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        31.89,
+        3.06,
+        28.78
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 29,
+      "native": 28,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        28.94,
+        3.0,
+        30.78
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 30,
+      "native": 29,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        31.18,
+        2.89,
+        34.41
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 31,
+      "native": 30,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        34.39,
+        2.95,
+        36.74
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 32,
+      "native": 31,
+      "action": "MOVE_FORWARD",
+      "mae_prev_current_next": [
+        36.75,
+        2.84,
+        38.24
+      ]
+    },
+    {
+      "side": "ASCENT  /  end-to-end",
+      "t": 33,
+      "native": 32,
+      "action": "STOP",
+      "mae_prev_current_next": [
+        38.16,
+        2.84,
+        null
+      ]
+    }
+  ]
+}

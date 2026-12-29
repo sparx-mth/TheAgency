@@ -1,0 +1,7 @@
+# MP3D CSV comparison — 2026-12-16
+
+`paired.csv` contains four local ASCENT wins selected using the CSV and a separate carried toilet win. ObjectNav (pruning off) failed three and succeeded twice. This is a selected diagnostic, not a validation estimate. The CSV YOLO column is not the latest policy. The separate 150-start panel lives on `exp/mp3d-target150`.
+
+The workstation run root is `runs/mp3d_ascent_csv5_20261216/`. Keep `ascent/{batch02,carried}`, `latest/paired03`, `continuation03/aligned` and their relative paths together. Videos, native logs, PNGs and model weights are not in Git. The archived renderer expects to live one directory below that root; use a fresh output directory. `full_dashboards04/videos.sha256` identifies the existing five MP4s. The JSON checks compare native RGB to adjacent replay decisions.
+
+The previous latest/batch02 launch failed because durable recording requires log-only mode. The paired03 launcher used `--record` with `OBJNAV_DURABLE_RECORDINGS=0` in memory. Those native logs lack the durable trace summary. The original audit script requires that summary and five losses; it is not a one-command recreation of this mixed-outcome run. Replay used the underlying step and pose checks without the missing durable checksum. ASCENT native frame 0 corresponds to decision 1; decision 0 uses the saved observation or pose replay. ObjectNav excludes two terminal frames. No policy changes were made for rendering.

@@ -6,6 +6,7 @@ entry under `entries/` when work actually starts on it.
 ## Now
 - [x] Beat CSV ASCENT on both paired SR and SPL → [entry 066](entries/066-ascent150-loop.md)
 - [ ] Attribute MP3D ASCENT recoveries and regressions on 150 fixed starts → [entry 064](entries/064-mp3d-target150.md)
+- [ ] Compare five MP3D failures to full upstream ASCENT at matching decisions → [entry 065](entries/065-mp3d-ascent-csv5.md)
 - [ ] Improve MP3D ASCENT ObjectNav success **and** SPL under the official protocol → [entry 063](entries/063-mp3d-ascent-conversion.md)
 - [ ] MP3D household ObjectNav: recover visible boxes and close on the verified instance; measure paired gains **and losses** → [entry 058](entries/058-mp3d-ascent-instance-closing.md)
 - [ ] Full stable ZSON validation, four fresh VLM arms on MP3D followed by four on HM3D → [entry 054](entries/054-zson-weekend-validation.md)

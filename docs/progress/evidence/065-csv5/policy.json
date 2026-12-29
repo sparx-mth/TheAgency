@@ -1,0 +1,10 @@
+{
+  "frontier_lifecycle": {
+    "micro_frontier_pruning": false,
+    "partition": "cognav_cc"
+  },
+  "segmentation": true,
+  "target_closing": {
+    "method": "ascent"
+  }
+}
