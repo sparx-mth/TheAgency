@@ -13,7 +13,7 @@ from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
 from sparx_agency.tasks.planning.falcon_fleet.scan_sim import DroneResponse, LaggedDrone, ScanWorld
 from sparx_agency.tasks.planning.falcon_fleet.scan_sim_run import CALIB_YAML, SimSettings, run_search, sim_config
 from sparx_agency.tasks.planning.falcon_fleet.search_report import report
-from sparx_agency.tasks.planning.falcon_fleet.sphera_zones import load_zones, with_target
+from sparx_agency.tasks.planning.falcon_fleet.sphera_zones import ZoneObject, load_zones, with_target
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 CONFIG = os.path.join(HERE, "..", "config", "fleet_sphera_town_3_streets_search_lean.yaml")
@@ -110,3 +110,19 @@ def test_a_run_that_sees_its_target_writes_what_search_report_reads(tmp_path):
     result = report(str(tmp_path), ZONES)
     assert result["targets"]["Target_Crew"]["found"] == 1
     assert result["runs"][0]["seen_by"] == ["R1"]
+
+
+def test_a_landmark_in_view_is_reported_once(tmp_path):
+    raw = raw_config()
+    raw["search"]["target"] = [-8.0, 8.0, 0.9]   # out of sight: the run ends on time, not on a find
+    raw["search"]["prior_labels"] = ["Van"]
+    world = world_for(box_world(), raw)
+    van = ZoneObject("Zone_Van", "Van", (6.0, 0.0), zone="D")
+    starts = {"R1": BodyPose(0.0, 0.0, 1.41, 0.0), "R2": BodyPose(0.0, 2.0, 1.41, math.pi),
+              "R3": BodyPose(0.0, -2.0, 1.41, math.pi)}
+    run_dir = tmp_path / "run"
+    found = run_search(raw, world, starts, str(run_dir), SimSettings(duration_s=3.0, takeoff_s=0.5),
+                       DroneResponse(), landmarks=[van])
+    assert not found
+    reports = (run_dir / "landmarks_R1.jsonl").read_text().splitlines()
+    assert len(reports) == 1 and "Zone_Van" in reports[0]

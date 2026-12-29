@@ -20,6 +20,7 @@ from sparx_agency.core.planning.exploration.fleet.gt_sighting import SearchTarge
 from sparx_agency.core.planning.exploration.fleet.messages import Capabilities
 from sparx_agency.core.planning.exploration.fleet.own_map import FleetMapSettings, OwnMap
 from sparx_agency.core.planning.exploration.fleet.radio import RadioSettings
+from sparx_agency.core.planning.exploration.fleet.search_prior import PriorSettings
 from sparx_agency.core.planning.planners.astar.params import WeightedAStarParams
 from sparx_agency.core.planning.trackers.multi_axis_follower.params import MultiAxisFollowerParams
 
@@ -46,8 +47,12 @@ class SearchSettings:
     min_range_m: float = 0.5
     max_range_m: float = 6.0
     radius_m: float = 0.1   # half the object's width
+    prior_labels: Tuple[str, ...] = ()   # landmark types that point to the target; empty: no prior
+    prior_discount: float = 0.3
+    prior_radius_m: float = 15.0
 
     def __post_init__(self):
+        self.prior()
         if len(self.target) != 3:
             raise ValueError("search target must be [x, y, z]")
         SearchTarget(self.label, *self.target)
@@ -58,6 +63,9 @@ class SearchSettings:
 
     def search_target(self) -> SearchTarget:
         return SearchTarget(self.label, *self.target)
+
+    def prior(self) -> PriorSettings:
+        return PriorSettings(tuple(self.prior_labels), self.prior_discount, self.prior_radius_m)
 
 
 @dataclass(frozen=True)
@@ -91,7 +99,8 @@ class FleetConfig:
             raise KeyError("drone %r is not in the config (%s)" % (drone_id, ", ".join(self.drones)))
         step = FleetFalconStep(self.falcon, self.cost, self.map.body_radius_m)
         settings = dataclasses.replace(self.explorer, sharing=sharing,
-                                       search_label=self.search.label if self.search else "")
+                                       search_label=self.search.label if self.search else "",
+                                       prior=self.search.prior() if self.search else PriorSettings())
         return FleetExplorer(self.capabilities_for(drone_id), OwnMap(drone_id, self.map), step, settings,
                              self.follower, self.claims)
 

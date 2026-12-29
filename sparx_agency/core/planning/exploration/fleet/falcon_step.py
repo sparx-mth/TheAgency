@@ -120,13 +120,14 @@ class FleetFalconStep:
              claimed: Sequence[Tuple[Point, float]], peer_rejected: Sequence[Tuple[Point, float]],
              step: int, prefer_global: bool = False, avoid: Sequence[Point] = (),
              flown: Optional[np.ndarray] = None, edge_band_m: float = 0.0,
-             explore_box: Optional[Box] = None) -> StepResult:
+             explore_box: Optional[Box] = None, prior_scale: Optional[np.ndarray] = None) -> StepResult:
         """prefer_global skips the local disc: the caller's way out of a run of in-place viewpoints.
         avoid: peers' current positions, kept PEER_CLEARANCE_M clear; a frontier a peer is
         clearly closer to is left to it when relocating. flown: cells our centre has passed
         through, kept passable at FLOWN_COST however the map's margins have grown since.
         edge_band_m: no target this close to the map's border; flying through it costs ESCAPE_COST.
-        explore_box: outside it, unknown space is planned as wall and known space as the edge band."""
+        explore_box: outside it, unknown space is planned as wall and known space as the edge band.
+        prior_scale: per-cell multiplier on a relocation's path distance (search_prior); None picks the nearest."""
         claimed = tuple(claimed) + tuple(self.blocked_regions)
         outside = _outside(world, explore_box)
         world = _walled_off(self._without_specks(world), outside)
@@ -146,7 +147,7 @@ class FleetFalconStep:
         dead_end = local.status in LOCAL_DEAD_ENDS or (start_off_limits and local.status == "start_not_safe")
         if local.status != "planned" and (prefer_global or dead_end):
             far = self._nearest_frontier(world, cost, (pose.x, pose.y), claimed, peer_rejected,
-                                         self._peer_distances(world, map_cost, avoid), off_limits)
+                                         self._peer_distances(world, map_cost, avoid), off_limits, prior_scale)
             if far is not None:
                 return StepResult("relocating", far, local.diagnostics)
             return StepResult("exhausted", None, local.diagnostics)
@@ -191,7 +192,8 @@ class FleetFalconStep:
 
     def _nearest_frontier(self, world, cost, start, claimed, peer_rejected,
                           peer_distances: Optional[np.ndarray] = None,
-                          off_limits: Optional[np.ndarray] = None) -> Optional[Target]:
+                          off_limits: Optional[np.ndarray] = None,
+                          prior_scale: Optional[np.ndarray] = None) -> Optional[Target]:
         edges = self._frontier_edges(world)
         # The safe cost keeps the body off unknown space, so the goal is the nearest
         # safe free cell within a body radius of a frontier, not the frontier cell.
@@ -215,7 +217,8 @@ class FleetFalconStep:
             ours = reachable & ~(peer_distances < PEER_YIELD_RATIO * distances)
             if ours.any():   # with every frontier nearer a peer, still fly to one rather than hover idle
                 reachable = ours
-        gy_goal, gx_goal = np.unravel_index(np.argmin(np.where(reachable, distances, np.inf)), distances.shape)
+        score = distances if prior_scale is None else distances * prior_scale
+        gy_goal, gx_goal = np.unravel_index(np.argmin(np.where(reachable, score, np.inf)), distances.shape)
         cells = [tuple(c) for c in mcp.traceback((int(gy_goal), int(gx_goal)))]
         kept = _thin(cells, cost, spacing_cells=1.0 / world.resolution)
         path = tuple(world.grid_to_world(c[1], c[0]) for c in kept)

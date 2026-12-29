@@ -8,7 +8,7 @@ import yaml
 
 from sparx_agency.tasks.planning.falcon_fleet.config import parse
 from sparx_agency.tasks.planning.falcon_fleet.sphera_zones import (
-    ZoneObject, load_zones, parse_zones, spawn_commands, spawn_request, with_target)
+    ZoneObject, landmark_types, load_zones, parse_zones, spawn_commands, spawn_request, with_target)
 
 CONFIG_DIR = os.path.join(os.path.dirname(__file__), "..", "config")
 ZONES = os.path.join(CONFIG_DIR, "sphera_town_3_zones.yaml")
@@ -80,3 +80,20 @@ def test_every_target_lies_inside_the_streets_explore_box():
     targets = [o for o in load_zones(ZONES) if o.target]
     assert len(targets) == 5
     assert all(x0 < o.xy[0] < x1 and y0 < o.xy[1] < y1 for o in targets)
+
+
+def test_the_oracle_prior_names_the_landmark_types_of_the_target_zone():
+    objects = load_zones(ZONES)
+    by_name = {o.name: o for o in objects}
+    assert landmark_types(objects, by_name["Target_Citizen"]) == ["Truck", "Van"]
+    assert landmark_types(objects, by_name["Target_Enemy"]) == ["StaticObject_WoodenCrate"]
+    assert landmark_types(objects, by_name["Toilet_2_2"]) == []
+    with open(STREETS) as f:
+        config = parse(with_target(yaml.safe_load(f), objects, "Target_Soldier", prior=True))
+    assert config.search.prior().labels == ("Jeep", "SA22")
+
+
+def test_a_decoy_shares_its_types_with_a_real_zone():
+    objects = load_zones(ZONES)
+    decoy_types = {o.type for o in objects if o.zone == "E"}
+    assert decoy_types == {"StaticObject_WoodenCrate", "Jeep"}

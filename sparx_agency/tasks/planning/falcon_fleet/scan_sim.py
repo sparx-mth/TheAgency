@@ -15,11 +15,17 @@ import numpy as np
 
 from sparx_agency.core.common.types import Intrinsics
 from sparx_agency.core.planning.exploration.fleet.explorer import VelocityCommand
-from sparx_agency.core.planning.exploration.fleet.gt_sighting import GtSighting
+from sparx_agency.core.planning.exploration.fleet.gt_sighting import GtSighting, SearchTarget
 from sparx_agency.core.planning.exploration.fleet.own_map import BodyPose
+from sparx_agency.core.planning.exploration.fleet.search_prior import landmark_label
 from sparx_agency.robots.ROBOTICAN import scan_depth
 from sparx_agency.robots.ROBOTICAN.fleet_shim import Pinhole, snap_floor
 from sparx_agency.tasks.planning.falcon_fleet.config import FleetConfig
+from sparx_agency.tasks.planning.falcon_fleet.sphera_zones import ZoneObject
+
+LANDMARK_RANGE_M = 15.0
+LANDMARK_CENTRE_Z_M = 1.0
+LANDMARK_MARGIN_M = 3.0   # a vehicle's own voxels would block the line to its centre
 
 
 @dataclass(frozen=True)
@@ -101,16 +107,24 @@ class ScanWorld:
 
     def sighting(self, cfg: FleetConfig, drone_id: str) -> GtSighting:
         """As falcon_fleet_node._gt_sighting: the line stops at the target's surface plus one voxel."""
-        margin_m = cfg.search.radius_m + self.scan.voxel_m
+        s = cfg.search
+        return self._sighting(s.search_target(), cfg.capabilities_for(drone_id).camera_hfov_rad,
+                              s.min_range_m, s.max_range_m, s.radius_m + self.scan.voxel_m)
 
-        def line_clear(camera, target) -> bool:
+    def landmark_sighting(self, landmark: ZoneObject, cfg: FleetConfig, drone_id: str) -> GtSighting:
+        """A landmark is seen farther than depth reaches: RGB, not the 4 m depth range, decides."""
+        target = SearchTarget(landmark_label(landmark.type), landmark.xy[0], landmark.xy[1], LANDMARK_CENTRE_Z_M)
+        return self._sighting(target, cfg.capabilities_for(drone_id).camera_hfov_rad, 0.5, LANDMARK_RANGE_M,
+                              LANDMARK_MARGIN_M)
+
+    def _sighting(self, target: SearchTarget, hfov_rad: float, min_range_m: float, max_range_m: float,
+                  margin_m: float) -> GtSighting:
+        def line_clear(camera, point) -> bool:
             start = scan_depth.bridge_to_scan(*camera, 0.0)[:3]
-            end = scan_depth.bridge_to_scan(*target, 0.0)[:3]
+            end = scan_depth.bridge_to_scan(*point, 0.0)[:3]
             return scan_depth.segment_clear(self.scan, start, end, margin_m)
 
-        s = cfg.search
-        return GtSighting(s.search_target(), cfg.capabilities_for(drone_id).camera_hfov_rad,
-                          s.min_range_m, s.max_range_m, line_clear)
+        return GtSighting(target, hfov_rad, min_range_m, max_range_m, line_clear)
 
     def camera_position(self, body: BodyPose) -> Tuple[float, float, float]:
         """Where falcon_fleet_node looks for the target from: the body z, forward_m ahead."""

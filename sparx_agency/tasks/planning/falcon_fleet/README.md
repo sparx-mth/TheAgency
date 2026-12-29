@@ -77,9 +77,20 @@ python -m sparx_agency.tasks.planning.falcon_fleet.scan_sim_run --scan scan_map_
 ```
 
 Seed k starts each drone where the baseline's k-th run of that target started, jittered by up to 0.2 m and
-0.2 rad. Output folders and `progress.txt` follow the Sphera queue's format, so `search_report` reads them the
+0.2 rad. `--first-seed K --seeds N` flies seeds K to K+N-1, to split one target across processes or resume a
+campaign cut short (delete the cut run's folder first: a run never overwrites one). Output folders and `progress.txt` follow the Sphera queue's format, so `search_report` reads them the
 same way. Depth renders at 1/4 scale with the map's stride set to 1: the same rays as Sphera's full frame at
 stride 4. The odom z the explorer gets is the camera height, as the shim gives it.
+
+### Oracle search prior
+
+`--prior oracle` gives the search the landmark types of the target's zone (`zone:` in the zones file;
+`with_target(..., prior=True)` writes them as `search.prior_labels`). A drone that sees one of them, within 15 m
+and with a clear line through the scan, reports it once as a `landmark:<type>` Detection, which every drone hears
+in every sharing arm. From then on a relocation counts frontiers within `prior_radius_m` (15 m) of any sighted
+landmark as `prior_discount` (0.3) times as far (`core/.../fleet/search_prior.py`). The association is by type,
+so the decoy zone E attracts the Jeep and crate searches too: a ceiling for what VLM guidance could buy, not
+knowledge of where the target is. Local FALCON coverage is unchanged. Each run writes `landmarks_<id>.jsonl`.
 
 ## Results so far
 

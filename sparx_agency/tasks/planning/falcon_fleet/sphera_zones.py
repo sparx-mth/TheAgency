@@ -45,6 +45,7 @@ class ZoneObject:
     segmentation_id: Optional[int] = None
     spawn: bool = True
     target: Optional[ZoneTarget] = None
+    zone: Optional[str] = None   # the landmark cluster on the street to a target; E is a decoy
     options: Dict = field(default_factory=dict)
 
     def sphera_pose(self) -> Tuple[float, float, float]:
@@ -106,14 +107,24 @@ def spawn_commands(objects: List[ZoneObject], operator: str) -> List[str]:
     return lines
 
 
-def with_target(raw_config: dict, objects: List[ZoneObject], name: str) -> dict:
-    """A copy of the config hunting object `name`; the search range stays the config's camera range."""
+def landmark_types(objects: List[ZoneObject], target: ZoneObject) -> List[str]:
+    """The types of the landmarks in the target's zone: what an oracle prior says points to it."""
+    if target.zone is None:
+        return []
+    return sorted({o.type for o in objects if o.zone == target.zone and o.target is None})
+
+
+def with_target(raw_config: dict, objects: List[ZoneObject], name: str, prior: bool = False) -> dict:
+    """A copy of the config hunting object `name`; the search range stays the config's camera range.
+    prior: also name the target zone's landmark types, for the oracle prior."""
     matches = [o for o in objects if o.name == name]
     if not matches or matches[0].target is None:
         raise ValueError("%r is not a target; targets: %s" % (name, [o.name for o in objects if o.target]))
     obj = matches[0]
     search = dict(raw_config.get("search") or {})
     search.update(label=obj.target.label, target=[obj.xy[0], obj.xy[1], obj.target.z], radius_m=obj.target.radius_m)
+    if prior:
+        search["prior_labels"] = landmark_types(objects, obj)
     search.setdefault("max_range_m", float((raw_config.get("capabilities") or {}).get("camera_range_m", 6.0)))
     updated = dict(raw_config, search=search)
     parse(updated)

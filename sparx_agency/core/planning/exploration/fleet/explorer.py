@@ -21,6 +21,7 @@ from sparx_agency.core.planning.exploration.fleet.fleet_state import FleetState
 from sparx_agency.core.planning.exploration.fleet.messages import (
     Capabilities, Detection, FailedViewpoint, Intent, PoseReport, Status)
 from sparx_agency.core.planning.exploration.fleet.own_map import BodyPose, OwnMap
+from sparx_agency.core.planning.exploration.fleet.search_prior import PriorSettings, attractors, prior_scale
 from sparx_agency.core.planning.objnav.types.camera import CameraSpec
 from sparx_agency.core.planning.objnav.types.pose import AgentPose
 from sparx_agency.core.planning.trackers.multi_axis_follower.follower import MultiAxisFollower
@@ -65,6 +66,7 @@ class ExplorerSettings:
     backoff_s: float = 2.0
     sharing: bool = True
     search_label: str = ""
+    prior: PriorSettings = PriorSettings()
 
 
 @dataclass(frozen=True)
@@ -170,10 +172,13 @@ class FleetExplorer:
         pose = AgentPose(body.x, body.y, 0.0, body.yaw, 0.0)
         claims = self.state.claims
         prefer_global = self._in_place >= self.settings.max_in_place_targets
-        result = self.step.plan(self.state.planning_grid(), pose, self._camera, self.own_map.settings.band_top_m,
+        grid, prior = self.state.planning_grid(), self.settings.prior
+        scale = prior_scale(grid, attractors(self.state.detections, prior), prior) if prior.active else None
+        result = self.step.plan(grid, pose, self._camera, self.own_map.settings.band_top_m,
                                 claims.claimed(now_s), claims.peer_rejected(now_s), self._plans, prefer_global,
                                 avoid=self._peer_positions(now_s), flown=self.state.flown,
-                                edge_band_m=self._edge_band_m(), explore_box=self.own_map.settings.explore_box)
+                                edge_band_m=self._edge_band_m(), explore_box=self.own_map.settings.explore_box,
+                                prior_scale=scale)
         if result.target is None:
             waiting = result.status == "exhausted" and claims.peer_intents(now_s)
             self._set_mode("waiting" if waiting else result.status, now_s)
