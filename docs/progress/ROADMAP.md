@@ -44,6 +44,7 @@ entry under `entries/` when work actually starts on it.
 - Visual ObjectNav: compare the eight frontier partitions (baseline, four published, three local) on paired starts, the reference `opening_visit` against the baseline first (not part of [058](entries/058-zson-frontier-partitions.md) or [059](entries/059-local-frontier-partitions.md)).
 
 ## Done
+- [x] Validate the RTX 4090 Hebrew InternVLA-N1 Hospital presentation → [entry 062](entries/062-hospital-voice-4090.md)
 - [x] Run baseline and all seven frontier clustering blocks with GT perception on the same locked 500 MP3D episodes as the detector campaign → [entry 061](entries/061-clustering-ablation-gt-500.md)
 - [x] Complete the locked 500-episode MP3D benchmark for baseline and all seven frontier clustering blocks, with checkpoint recovery and a verified final comparison → [entry 060](entries/060-clustering-ablation-500.md)
 - [x] Design local frontier partitions for the visual question, measure them on recorded maps and routes, and make them selectable beside the published ones → [entry 059](entries/059-local-frontier-partitions.md)

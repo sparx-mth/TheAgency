@@ -11,6 +11,15 @@ Format per entry:
 
 ---
 
+## 2026-12-22 — Hospital 4090 capture and head attribution
+
+- **Symptom** — FFV1 file present, but no timing sidecar; FFmpeg reports a corrupt final raw packet.
+- **Root cause** — ROS launch can signal the recorder twice, including during a multi-megabyte pipe write. Closing the pipe inside the handler truncated a frame.
+- **Fix** — Request shutdown in the handler, finish the callback, close stdin, wait for a clean encoder exit and verify source packet count before editing. Never fabricate the missing sidecar.
+- **Symptom** — Resident S1 takes ~14 ms in isolation but ~199 ms after a live pixel goal.
+- **Root cause** — The S2 worker returned before its CUDA latent was ready; the first dependent operation waited inside the S1 timer.
+- **Fix** — Complete the producer stream at the cross-thread handoff and log total decision wall time too. Reciprocal inference latency is not robot control cadence.
+
 ## 2026-12-15 — A stair-spawn survey can hold frontier nodes from an earlier map
 
 **Symptom:** `2azQ1b91cZZ/000150`, OFF, failed before commit at action 30 with

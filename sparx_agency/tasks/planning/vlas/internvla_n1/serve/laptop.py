@@ -1,6 +1,7 @@
 """Serve InternNav with selected TRT S1 and laptop NF4 or RTX 4090 BF16 S2."""
 
 import argparse
+import inspect
 import json
 import os
 import sys
@@ -96,19 +97,29 @@ def install_fast_head(agent, directory, workstation=False, steps=10):
         delattr(trunk, name)
     torch.cuda.empty_cache()
     engines = InternVLAN1System1TRT(directory, steps=steps)
+    resident = None
+    if workstation and os.environ.get('N1_RESIDENT_S1') == '1':
+        from .resident import ResidentHead
+        resident = ResidentHead(engines)
+        agent.rgb_only_trt = True
     print(f'[S1] TensorRT, {steps} steps; [S2] {model.dtype}, '
           f'attention={getattr(model.config, "_attn_implementation", None)}', flush=True)
 
     def step(rgb, depth, latent):
         started = time.monotonic()
-        images = rgb.detach().to(device='cpu', dtype=torch.float32).numpy()
-        conditioning = latent.detach().to(device='cpu', dtype=torch.float32).numpy()
-        actions, candidates = engines.predict_actions(images, conditioning)
+        if resident is not None:
+            actions, candidates = resident.predict_actions(rgb, latent)
+        else:
+            images = rgb.detach().to(device='cpu', dtype=torch.float32).numpy()
+            conditioning = latent.detach().to(device='cpu', dtype=torch.float32).numpy()
+            actions, candidates = engines.predict_actions(images, conditioning)
         path = mean_path(candidates)
         if not np.isfinite(path).all():
             raise ValueError('Non-finite TensorRT trajectory; refusing dispatch')
         agent._last_s1_ms = 1000 * (time.monotonic() - started)
         agent.trt_executed = True
+        if resident is not None:
+            print('[TRT enqueue totals]', resident.calls, flush=True)
         return S1Output(idx=actions, trajectory=path)
 
     agent.policy.s1_step_latent = step
@@ -130,8 +141,24 @@ def _exercise_heads(agent):
                                                 add_generation_prompt=True)
     inputs = policy.processor(text=[text], images=images, return_tensors='pt').to(agent.device)
     with torch.inference_mode():
-        ids = policy.model.generate(**inputs, max_new_tokens=128, do_sample=False, use_cache=True)
+        reuse = (getattr(agent, 'rgb_only_trt', False) and
+                 'visual_features' in inspect.signature(policy.model.generate_latents).parameters)
+        features = []
+        if reuse:
+            hook = policy.model.visual.register_forward_hook(lambda _m, _args, out: features.append(out))
+        try:
+            ids = policy.model.generate(**inputs, max_new_tokens=128, do_sample=False, use_cache=True)
+        finally:
+            if reuse:
+                hook.remove()
         latent = policy.model.generate_latents(ids, inputs.pixel_values, inputs.image_grid_thw)
+        if reuse:
+            if len(features) != 1:
+                raise RuntimeError('Expected one visual prefill per decision')
+            cached = policy.model.generate_latents(ids, inputs.pixel_values, inputs.image_grid_thw,
+                                                   visual_features=features[0])
+            torch.testing.assert_close(cached, latent, rtol=0, atol=0)
+            print('[prewarm] Visual prefill reuse: exact latent parity', flush=True)
         result = policy.s1_step_latent(torch.zeros(1, 2, 224, 224, 3), None, latent)
     if np.shape(result.trajectory) != (33, 2):
         raise RuntimeError('TRT warmup returned the wrong curve shape')
@@ -179,12 +206,15 @@ def main(argv=None):
 
     class LaptopAgent(InternVLAN1Agent):
         def step(self, obs):
+            started = time.monotonic()
             self.trt_executed = False
             reply = super().step(obs)
             if self.trt_executed:
                 reply[0]['s1_backend'] = 'tensorrt'
             else:
                 reply[0]['s1_ms'] = None
+            print('[decision]', json.dumps(dict(t=time.time(), wall_ms=(time.monotonic()-started)*1000,
+                                                s1_ms=reply[0]['s1_ms'], s2_ms=reply[0]['s2_ms'])), flush=True)
             return reply
 
     class LaptopServer(AgentServer):
