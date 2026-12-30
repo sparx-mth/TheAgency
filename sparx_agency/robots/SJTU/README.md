@@ -34,6 +34,13 @@ calibrations, the measured airframe plant, and the bring-up script. All of it is
 importable and testable in the plain `.venv` with no ROS 2 and no simulator —
 `pytest sparx_agency/robots/SJTU` needs neither.
 
+`setup/bringup_world.sh --gui --intel-render hospital` renders both cameras and
+the Gazebo Classic viewer on an Intel iGPU. It admits only a render node with
+PCI vendor `0x8086`, mounts the X cookie read-only, uses the `runc` runtime
+without `--privileged` or `--gpus`, and checks the **in-container** GL renderer
+before starting Gazebo. There is no fallback to NVIDIA. The ordinary launch
+still defaults to llvmpipe; `--intel-render` and `SJTU_SIM_GPU=1` are incompatible.
+
 ## The control surface is one twist and five latches
 
 `geometry_msgs/Twist` on `/simple_drone/cmd_vel`, read in the **yaw-aligned body

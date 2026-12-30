@@ -75,7 +75,9 @@ def main(argv=None):
               file=sys.stderr)
         return 2
     started = time.time()
-    ok = client.init_agent(model_name="internvla_n1", model_settings=settings)
+    # init_agent can return True on a timeout while weights are still loading.
+    # Only a successfully reset agent is ready; never retry /init here.
+    ok = client.init_agent(model_name="internvla_n1", model_settings=settings) and client.reset()
     print("[prewarm] agent %s after %.1f s"
           % ("ready" if ok else "FAILED", time.time() - started))
     return 0 if ok else 1

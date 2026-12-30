@@ -1,0 +1,31 @@
+{
+  "command": [
+    "./scripts/run_clustering_ablation.sh",
+    "--perception",
+    "ground-truth",
+    "--output",
+    "/home/user1/GIT/TheAgency.worktrees/copilot-worktree-2026-12-09T07-27-04-b4b4/runs/clustering_ablation_7blocks_gt",
+    "--manifest",
+    "/home/user1/GIT/TheAgency.worktrees/copilot-worktree-2026-12-09T07-27-04-b4b4/runs/clustering_ablation_7blocks/locked_500_episodes.json",
+    "--vlm-model",
+    "qwen2.5vl:7b",
+    "--seed",
+    "17"
+  ],
+  "env": {
+    "LLM_MODEL": "qwen2.5vl:7b",
+    "LLM_BASE_URL": "http://127.0.0.1:11450",
+    "LLM_BACKEND": "ollama",
+    "LLM_NUM_CTX": "4096",
+    "LLM_NUM_BATCH": "256",
+    "LLM_MAX_TOKENS": "32",
+    "LLM_TIMEOUT_S": "120",
+    "LLM_SEED": "0"
+  },
+  "launcher_pid": 599743,
+  "started_utc": "2026-12-13T13:44:16.028682+00:00",
+  "reference_run": "/home/user1/GIT/TheAgency.worktrees/copilot-worktree-2026-12-09T07-27-04-b4b4/runs/clustering_ablation_7blocks",
+  "perception": "ground-truth",
+  "expected_variants": 8,
+  "episodes_per_variant": 500
+}

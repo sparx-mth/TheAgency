@@ -1,0 +1,23 @@
+{
+  "easy": 128,
+  "geodesic_max_m": 4.668752670288086,
+  "geodesic_median_m": 1.8104766607284546,
+  "geodesic_min_m": 1.0024017095565796,
+  "id_overlap": 0,
+  "nearest_other_easy_spawn_m": 0.016275051459212056,
+  "nearest_prior_spawn_m": 0.27470694148492114,
+  "per_scene": {
+    "2azQ1b91cZZ": 16,
+    "8194nk5LbLH": 16,
+    "QUCTc6BB5sX": 16,
+    "TbHJrupSAjP": 16,
+    "Z6MFQCViBuw": 16,
+    "oLBMNvg9in8": 16,
+    "pLe4wQe7qrG": 16,
+    "zsNo4HB9uLZ": 16
+  },
+  "prior": 128,
+  "spawn_overlap": 0,
+  "spawn_tolerance_m": 0.01,
+  "within_easy_spawn_duplicates": 0
+}

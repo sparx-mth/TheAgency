@@ -1,12 +1,10 @@
 # InternVLA-N1 System 1 — TensorRT deployment runtime
 
-**Status: built, validated, and not yet on any flight path.** Nothing outside
-this directory's own tests imports it. System 1 is 1.1% of the checkpoint's
-parameters but only ~4% of the wall clock of a call — System 2's autoregressive
-generate is 98.5% — so converting it does not move an episode, and the ROS2 node
-still talks to the HTTP server. What is finished here is the expensive part: the
-graphs, the parity harness and the per-engine precision selection. Read the rest
-as the design, not as what the drone did last night.
+**Deployment:** the opt-in Hospital `--demo-laptop` profile uses this runtime
+inside the real InternNav HTTP server (`tasks/planning/vlas/internvla_n1/serve/laptop.py`).
+It replaces the Torch trajectory modules only on that server instance. It still
+uses the real S2 latent and the normal flight contract. S2-only replies do not
+claim to have executed TRT. The default upstream server continues to use Torch S1.
 
 What it is. Numpy-only at import, Python-3.8 clean, no torch and no diffusers:
 TensorRT and pycuda are lazy-imported by the shared

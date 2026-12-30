@@ -44,6 +44,7 @@ import numpy as np
 
 DEFAULT_PORT = 8092
 JPEG_QUALITY = 90
+ASCENT_JPEG = {"encoding": "JPEG", "quality": JPEG_QUALITY, "decoder": "OpenCV IMREAD_ANYCOLOR, no reversals"}
 
 # Ported VERBATIM from sjtu_project
 # perception_docker/semantic_mapper/semantic_mapper/yolo_detector.py
@@ -100,8 +101,8 @@ class DetectionWire:
     xyxy: Tuple[float, float, float, float]
 
 
-def encode_frame(bgr: np.ndarray) -> bytes:
-    """Encode a BGR uint8 frame to JPEG bytes at the protocol quality.
+def encode_frame(bgr: np.ndarray, *, lossless: bool = False) -> bytes:
+    """Encode a BGR uint8 frame to JPEG, or PNG for the native MP3D services.
 
     Args:
         bgr: ``HxWx3`` uint8 image in OpenCV BGR channel order.
@@ -118,14 +119,16 @@ def encode_frame(bgr: np.ndarray) -> bytes:
             "encode_frame expects HxWx3 uint8 BGR, got shape %s dtype %s"
             % (img.shape, img.dtype)
         )
-    ok, buf = cv2.imencode(".jpg", img, [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY])
+    ext, params = ((".png", [int(cv2.IMWRITE_PNG_COMPRESSION), 1]) if lossless else
+                   (".jpg", [int(cv2.IMWRITE_JPEG_QUALITY), JPEG_QUALITY]))
+    ok, buf = cv2.imencode(ext, img, params)
     if not ok:
-        raise ValueError("cv2.imencode failed to produce a JPEG")
+        raise ValueError("cv2.imencode failed to produce %s" % ext)
     return buf.tobytes()
 
 
-def decode_frame(data: bytes) -> np.ndarray:
-    """Decode JPEG bytes back to a BGR uint8 frame.
+def decode_frame(data: bytes, *, ascent=False) -> np.ndarray:
+    """Decode a BGR frame, or the unchanged OpenCV array for ASCENT probes.
 
     Args:
         data: JPEG bytes as produced by :func:`encode_frame`.
@@ -137,8 +140,8 @@ def decode_frame(data: bytes) -> np.ndarray:
         ValueError: If the bytes do not decode to a color image.
     """
     buf = np.frombuffer(data, dtype=np.uint8)
-    img = cv2.imdecode(buf, cv2.IMREAD_COLOR)
-    if img is None:
+    img = cv2.imdecode(buf, cv2.IMREAD_ANYCOLOR if ascent else cv2.IMREAD_COLOR)
+    if img is None or img.ndim != 3 or img.shape[2] != 3:
         raise ValueError("decode_frame: bytes are not a decodable image")
     return img
 

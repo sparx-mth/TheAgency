@@ -1,0 +1,725 @@
+{
+  "arms": {
+    "baseline": {
+      "episodes": 64,
+      "successes": 56,
+      "SR": 0.875,
+      "SPL": 0.4170753867329177,
+      "calls": 1607,
+      "steps": 12048,
+      "calls_per_100": 13.338313413014607,
+      "follow": 7083,
+      "drift_over_1_5m": 1663,
+      "drift_share": 0.23478751941267825,
+      "extracted_drift": 1663,
+      "extracted_drift_measured": 7083,
+      "upgrades": 0,
+      "scored_ids": 1607,
+      "all_ids": 1841,
+      "p_raised": 0,
+      "p_lowered": 0,
+      "p_unchanged": 0,
+      "upgraded_ids_later_followed": 0,
+      "follow_after_upgrade": 0,
+      "closing_actions": 3516,
+      "bad_stops": 4,
+      "retirements": {
+        "reached": 0,
+        "discovered": 0,
+        "sealed": 0,
+        "spawn_reset": 0
+      },
+      "mean_abs_delta_p": null,
+      "mean_quality_gain": null,
+      "mean_through_gain": null,
+      "weak_first": 1087,
+      "direction_decisions": 6748,
+      "direction_concordance": 0.49569106542222424,
+      "probability_tie_share": 0.6092312260377077,
+      "matched_updates": 0,
+      "update_direction_gain": null,
+      "undefined_direction": 0,
+      "failures": 0,
+      "weak_assessed": 1607,
+      "weak_unmatched": 0
+    },
+    "anchor": {
+      "episodes": 64,
+      "successes": 53,
+      "SR": 0.828125,
+      "SPL": 0.4116123106211408,
+      "calls": 2440,
+      "steps": 11599,
+      "calls_per_100": 21.03629623243383,
+      "follow": 6793,
+      "drift_over_1_5m": 0,
+      "drift_share": 0.0,
+      "extracted_drift": 397,
+      "extracted_drift_measured": 6793,
+      "upgrades": 0,
+      "scored_ids": 2440,
+      "all_ids": 3148,
+      "p_raised": 0,
+      "p_lowered": 0,
+      "p_unchanged": 0,
+      "upgraded_ids_later_followed": 0,
+      "follow_after_upgrade": 0,
+      "closing_actions": 2890,
+      "bad_stops": 4,
+      "retirements": {
+        "reached": 44,
+        "discovered": 1814,
+        "sealed": 32,
+        "spawn_reset": 4
+      },
+      "mean_abs_delta_p": null,
+      "mean_quality_gain": null,
+      "mean_through_gain": null,
+      "weak_first": 1602,
+      "direction_decisions": 6342,
+      "direction_concordance": 0.5057032861357049,
+      "probability_tie_share": 0.614885774017803,
+      "matched_updates": 0,
+      "update_direction_gain": null,
+      "undefined_direction": 0,
+      "failures": 0
+    },
+    "upgrade": {
+      "episodes": 64,
+      "successes": 52,
+      "SR": 0.8125,
+      "SPL": 0.4031614771897623,
+      "calls": 2734,
+      "steps": 11960,
+      "calls_per_100": 22.859531772575252,
+      "follow": 7217,
+      "drift_over_1_5m": 0,
+      "drift_share": 0.0,
+      "extracted_drift": 663,
+      "extracted_drift_measured": 7217,
+      "upgrades": 185,
+      "scored_ids": 2549,
+      "all_ids": 3269,
+      "p_raised": 54,
+      "p_lowered": 29,
+      "p_unchanged": 102,
+      "upgraded_ids_later_followed": 84,
+      "follow_after_upgrade": 740,
+      "closing_actions": 2868,
+      "bad_stops": 4,
+      "retirements": {
+        "reached": 46,
+        "discovered": 1884,
+        "sealed": 31,
+        "spawn_reset": 4
+      },
+      "mean_abs_delta_p": 0.09513513513513515,
+      "mean_quality_gain": 0.19993908977469405,
+      "mean_through_gain": 0.08815378019093786,
+      "weak_first": 1659,
+      "direction_decisions": 6701,
+      "direction_concordance": 0.5146906295296999,
+      "probability_tie_share": 0.5878602956998914,
+      "matched_updates": 149,
+      "update_direction_gain": -0.0041135551622128825,
+      "undefined_direction": 0,
+      "failures": 0
+    },
+    "gain008": {
+      "episodes": 64,
+      "successes": 54,
+      "SR": 0.84375,
+      "SPL": 0.41634713245527655,
+      "calls": 2702,
+      "steps": 11573,
+      "calls_per_100": 23.347446643048475,
+      "follow": 6904,
+      "drift_over_1_5m": 0,
+      "drift_share": 0.0,
+      "extracted_drift": 594,
+      "extracted_drift_measured": 6904,
+      "upgrades": 296,
+      "scored_ids": 2406,
+      "all_ids": 3137,
+      "p_raised": 79,
+      "p_lowered": 41,
+      "p_unchanged": 176,
+      "upgraded_ids_later_followed": 130,
+      "follow_after_upgrade": 1276,
+      "closing_actions": 3008,
+      "bad_stops": 4,
+      "retirements": {
+        "reached": 44,
+        "discovered": 1732,
+        "sealed": 30,
+        "spawn_reset": 4
+      },
+      "mean_abs_delta_p": 0.10719594594594592,
+      "mean_quality_gain": 0.1463593136388388,
+      "mean_through_gain": 0.05344505985461622,
+      "weak_first": 1569,
+      "direction_decisions": 6411,
+      "direction_concordance": 0.5180948576550926,
+      "probability_tie_share": 0.5702316013291538,
+      "matched_updates": 229,
+      "update_direction_gain": 0.00725242128080556,
+      "undefined_direction": 0,
+      "failures": 0
+    },
+    "routefloor010": {
+      "episodes": 64,
+      "successes": 54,
+      "SR": 0.84375,
+      "SPL": 0.4163035341998539,
+      "calls": 2674,
+      "steps": 11488,
+      "calls_per_100": 23.276462395543177,
+      "follow": 7006,
+      "drift_over_1_5m": 0,
+      "drift_share": 0.0,
+      "extracted_drift": 500,
+      "extracted_drift_measured": 7006,
+      "upgrades": 170,
+      "scored_ids": 2504,
+      "all_ids": 3240,
+      "p_raised": 56,
+      "p_lowered": 25,
+      "p_unchanged": 89,
+      "upgraded_ids_later_followed": 78,
+      "follow_after_upgrade": 557,
+      "closing_actions": 2854,
+      "bad_stops": 5,
+      "retirements": {
+        "reached": 41,
+        "discovered": 1886,
+        "sealed": 26,
+        "spawn_reset": 4
+      },
+      "mean_abs_delta_p": 0.1389411764705882,
+      "mean_quality_gain": 0.20229140866151085,
+      "mean_through_gain": 0.08671965785296198,
+      "weak_first": 1633,
+      "direction_decisions": 6547,
+      "direction_concordance": 0.5124972373645811,
+      "probability_tie_share": 0.530089789617988,
+      "matched_updates": 129,
+      "update_direction_gain": 0.008913427227380713,
+      "undefined_direction": 0,
+      "failures": 0
+    }
+  },
+  "paired": {
+    "anchor minus baseline": {
+      "delta_SR": -0.046875,
+      "delta_SPL": -0.00546307611177692,
+      "wins": 1,
+      "losses": 4,
+      "CI95_SR": [
+        -0.109375,
+        0.015625
+      ],
+      "CI95_SPL": [
+        -0.05612066382152401,
+        0.0441376728369836
+      ]
+    },
+    "upgrade minus baseline": {
+      "delta_SR": -0.0625,
+      "delta_SPL": -0.013913909543155464,
+      "wins": 1,
+      "losses": 5,
+      "CI95_SR": [
+        -0.125,
+        0.0
+      ],
+      "CI95_SPL": [
+        -0.066014052244895,
+        0.0368164365278669
+      ]
+    },
+    "upgrade minus anchor": {
+      "delta_SR": -0.015625,
+      "delta_SPL": -0.008450833431378525,
+      "wins": 0,
+      "losses": 1,
+      "CI95_SR": [
+        -0.046875,
+        0.0
+      ],
+      "CI95_SPL": [
+        -0.016057670994189078,
+        -0.00231028272070211
+      ]
+    },
+    "gain008 minus baseline": {
+      "delta_SR": -0.03125,
+      "delta_SPL": -0.0007282542776412496,
+      "wins": 1,
+      "losses": 3,
+      "CI95_SR": [
+        -0.09375,
+        0.015625
+      ],
+      "CI95_SPL": [
+        -0.04964868117271741,
+        0.04657044414180137
+      ]
+    },
+    "gain008 minus anchor": {
+      "delta_SR": 0.015625,
+      "delta_SPL": 0.004734821834135669,
+      "wins": 2,
+      "losses": 1,
+      "CI95_SR": [
+        -0.03125,
+        0.0625
+      ],
+      "CI95_SPL": [
+        -0.013206077728911681,
+        0.026069431425071538
+      ]
+    },
+    "gain008 minus upgrade": {
+      "delta_SR": 0.03125,
+      "delta_SPL": 0.013185655265514193,
+      "wins": 2,
+      "losses": 0,
+      "CI95_SR": [
+        0.0,
+        0.078125
+      ],
+      "CI95_SPL": [
+        -0.003270533914055622,
+        0.033152035650691566
+      ]
+    },
+    "routefloor010 minus baseline": {
+      "delta_SR": -0.03125,
+      "delta_SPL": -0.0007718525330638448,
+      "wins": 2,
+      "losses": 4,
+      "CI95_SR": [
+        -0.109375,
+        0.03125
+      ],
+      "CI95_SPL": [
+        -0.04953145779662642,
+        0.04630576806493426
+      ]
+    },
+    "routefloor010 minus anchor": {
+      "delta_SR": 0.015625,
+      "delta_SPL": 0.004691223578713073,
+      "wins": 3,
+      "losses": 2,
+      "CI95_SR": [
+        -0.046875,
+        0.078125
+      ],
+      "CI95_SPL": [
+        -0.03057213236786797,
+        0.03876549217467928
+      ]
+    },
+    "routefloor010 minus upgrade": {
+      "delta_SR": 0.03125,
+      "delta_SPL": 0.0131420570100916,
+      "wins": 4,
+      "losses": 2,
+      "CI95_SR": [
+        -0.03125,
+        0.109375
+      ],
+      "CI95_SPL": [
+        -0.022425760622190326,
+        0.047545613668859225
+      ]
+    },
+    "routefloor010 minus gain008": {
+      "delta_SR": 0.0,
+      "delta_SPL": -4.359825542259426e-05,
+      "wins": 2,
+      "losses": 2,
+      "CI95_SR": [
+        -0.0625,
+        0.0625
+      ],
+      "CI95_SPL": [
+        -0.033889212522181696,
+        0.03212933127064836
+      ]
+    }
+  },
+  "seed": 17,
+  "model_digest": "5ced39dfa4bac325dc183dd1e4febaa1c46b3ea28bce48896c8e69c1e79611cc",
+  "experiment": {
+    "baseline": "3b3e315adae2b70e5da31060d8bf180b8b8dfb40",
+    "candidate_head": "3b3e315adae2b70e5da31060d8bf180b8b8dfb40",
+    "candidate_files": {
+      "sparx_agency/core/planning/object_search/frontier_views/nodes.py": "bf91744f3ab06d4d269a4a3c34035bed68187caa5562170cee14c8996c3256f5",
+      "sparx_agency/core/planning/object_search/frontier_views/registry.py": "8c5086e1da69a71319aba85cb04e1e397bf7ba15391f4f2b6efa51fae8dc43c2",
+      "sparx_agency/core/planning/object_search/frontier_views/score_ledger.py": "cc207d6ed6516236a113490ab24b11f412dec84daec42f50ca69fcc8de821cf4",
+      "sparx_agency/core/planning/object_search/frontier_views/search.py": "1d4bbd2b3546e05154c7c1779289b964a8d2709cf68b175b8686bb60041b96a7",
+      "sparx_agency/core/planning/object_search/frontier_views/selection.py": "06549d13ae583a0e3752ef463a4c6a29c860aadc13da310d3fa37ed3fa800c38",
+      "sparx_agency/core/planning/object_search/frontier_views/settings.py": "df19c40d900fa3251180a58253ebb58668011f8f98b6eb24a394e0e11c4b180b",
+      "sparx_agency/core/planning/object_search/frontier_views/tests/test_anchor_topology.py": "4d552e203b480f4b739c479d3575d7ebd3bdb5b4f3df30f158c8bca4c4f4cac0",
+      "sparx_agency/core/planning/object_search/frontier_views/tests/test_live_search.py": "f9d7cd675bce56048790a0a41d6c234a1fc6dfcb56c4f2cf43f567a635de4d48",
+      "sparx_agency/core/planning/object_search/frontier_views/tests/test_nodes.py": "400d392f760de6e551bac00fc725d05a0ffe4342ac12f40b9ed5f64f846f6f06",
+      "sparx_agency/core/planning/object_search/frontier_views/tests/test_score_ledger.py": "26de4304ac84856e02f24ade46b9918fdfd8349d9bc7b19a40c2b163ee1610b2",
+      "sparx_agency/core/planning/object_search/policy.py": "a274f105c00dd39bcadb6b1afcc106b9cd091ca04020760183786f534041e1e7",
+      "sparx_agency/core/planning/object_search/settings.py": "82cf8abbe9d570a57806c38d66b4fb1598f530276850aaae8d050cca457bdeb4",
+      "sparx_agency/tasks/planning/objnav_benchmark_runtime/floor_panels.py": "aa4c64cfcdbb0317f42c43e00dfcbe224ef6dbf9f95682b266a499e6ad4adb95",
+      "sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py": "7898b4d3fb83cef192f32e086d20936cd3490bdbd10eb7ed95a2f493f5922df1",
+      "sparx_agency/tasks/planning/objnav_benchmark_runtime/visualization.py": "8cc8f78ffb4513c5760ef0ce390df9938064814a7e787034b5978b1716a3b3ff"
+    },
+    "episode_ids": [
+      "2azQ1b91cZZ/000016",
+      "2azQ1b91cZZ/000024",
+      "2azQ1b91cZZ/000026",
+      "2azQ1b91cZZ/000036",
+      "2azQ1b91cZZ/000082",
+      "2azQ1b91cZZ/000117",
+      "2azQ1b91cZZ/000181",
+      "2azQ1b91cZZ/000184",
+      "8194nk5LbLH/000051",
+      "8194nk5LbLH/000099",
+      "8194nk5LbLH/000130",
+      "8194nk5LbLH/000164",
+      "8194nk5LbLH/000167",
+      "8194nk5LbLH/000170",
+      "8194nk5LbLH/000171",
+      "8194nk5LbLH/000195",
+      "QUCTc6BB5sX/000033",
+      "QUCTc6BB5sX/000050",
+      "QUCTc6BB5sX/000058",
+      "QUCTc6BB5sX/000084",
+      "QUCTc6BB5sX/000103",
+      "QUCTc6BB5sX/000164",
+      "QUCTc6BB5sX/000184",
+      "QUCTc6BB5sX/000185",
+      "TbHJrupSAjP/000001",
+      "TbHJrupSAjP/000011",
+      "TbHJrupSAjP/000012",
+      "TbHJrupSAjP/000077",
+      "TbHJrupSAjP/000115",
+      "TbHJrupSAjP/000155",
+      "TbHJrupSAjP/000166",
+      "TbHJrupSAjP/000197",
+      "Z6MFQCViBuw/000003",
+      "Z6MFQCViBuw/000055",
+      "Z6MFQCViBuw/000131",
+      "Z6MFQCViBuw/000159",
+      "Z6MFQCViBuw/000177",
+      "Z6MFQCViBuw/000184",
+      "Z6MFQCViBuw/000187",
+      "Z6MFQCViBuw/000197",
+      "oLBMNvg9in8/000000",
+      "oLBMNvg9in8/000026",
+      "oLBMNvg9in8/000090",
+      "oLBMNvg9in8/000126",
+      "oLBMNvg9in8/000168",
+      "oLBMNvg9in8/000170",
+      "oLBMNvg9in8/000172",
+      "oLBMNvg9in8/000190",
+      "pLe4wQe7qrG/000009",
+      "pLe4wQe7qrG/000022",
+      "pLe4wQe7qrG/000023",
+      "pLe4wQe7qrG/000025",
+      "pLe4wQe7qrG/000147",
+      "pLe4wQe7qrG/000159",
+      "pLe4wQe7qrG/000176",
+      "pLe4wQe7qrG/000187",
+      "zsNo4HB9uLZ/000036",
+      "zsNo4HB9uLZ/000070",
+      "zsNo4HB9uLZ/000071",
+      "zsNo4HB9uLZ/000107",
+      "zsNo4HB9uLZ/000136",
+      "zsNo4HB9uLZ/000152",
+      "zsNo4HB9uLZ/000179",
+      "zsNo4HB9uLZ/000190"
+    ],
+    "seed": 17,
+    "tag": "qwen2.5vl:7b",
+    "levels_sha256": "570b866f22573c0ce8fe67aeedf896c01e22ee1885a92dc6905299cb2e2533b7",
+    "selection": "same flat storey, d0 >= 3 m, one draw per geodesic octile per scene",
+    "perception": "ground-truth (upper bound); segmentation identical across arms"
+  },
+  "threshold_probe": {
+    "2azQ1b91cZZ/000016": {
+      "0.15": {
+        "steps": 215,
+        "first": 46,
+        "weak": 27,
+        "upgrades": 3,
+        "inventories_compared": 215,
+        "inventories_matched": 215
+      },
+      "0.08": {
+        "steps": 215,
+        "first": 46,
+        "weak": 27,
+        "upgrades": 4,
+        "inventories_compared": 215,
+        "inventories_matched": 215
+      }
+    },
+    "8194nk5LbLH/000051": {
+      "0.15": {
+        "steps": 64,
+        "first": 12,
+        "weak": 8,
+        "upgrades": 0,
+        "inventories_compared": 64,
+        "inventories_matched": 64
+      },
+      "0.08": {
+        "steps": 64,
+        "first": 12,
+        "weak": 8,
+        "upgrades": 1,
+        "inventories_compared": 64,
+        "inventories_matched": 64
+      }
+    },
+    "QUCTc6BB5sX/000033": {
+      "0.15": {
+        "steps": 306,
+        "first": 78,
+        "weak": 38,
+        "upgrades": 4,
+        "inventories_compared": 306,
+        "inventories_matched": 306
+      },
+      "0.08": {
+        "steps": 306,
+        "first": 78,
+        "weak": 38,
+        "upgrades": 7,
+        "inventories_compared": 306,
+        "inventories_matched": 306
+      }
+    },
+    "TbHJrupSAjP/000001": {
+      "0.15": {
+        "steps": 263,
+        "first": 66,
+        "weak": 48,
+        "upgrades": 3,
+        "inventories_compared": 263,
+        "inventories_matched": 263
+      },
+      "0.08": {
+        "steps": 263,
+        "first": 66,
+        "weak": 48,
+        "upgrades": 7,
+        "inventories_compared": 263,
+        "inventories_matched": 263
+      }
+    },
+    "Z6MFQCViBuw/000003": {
+      "0.15": {
+        "steps": 88,
+        "first": 23,
+        "weak": 16,
+        "upgrades": 0,
+        "inventories_compared": 88,
+        "inventories_matched": 88
+      },
+      "0.08": {
+        "steps": 88,
+        "first": 23,
+        "weak": 16,
+        "upgrades": 2,
+        "inventories_compared": 88,
+        "inventories_matched": 88
+      }
+    },
+    "oLBMNvg9in8/000000": {
+      "0.15": {
+        "steps": 125,
+        "first": 24,
+        "weak": 21,
+        "upgrades": 4,
+        "inventories_compared": 125,
+        "inventories_matched": 125
+      },
+      "0.08": {
+        "steps": 125,
+        "first": 24,
+        "weak": 21,
+        "upgrades": 6,
+        "inventories_compared": 125,
+        "inventories_matched": 125
+      }
+    },
+    "pLe4wQe7qrG/000009": {
+      "0.15": {
+        "steps": 95,
+        "first": 24,
+        "weak": 20,
+        "upgrades": 2,
+        "inventories_compared": 95,
+        "inventories_matched": 95
+      },
+      "0.08": {
+        "steps": 95,
+        "first": 24,
+        "weak": 20,
+        "upgrades": 3,
+        "inventories_compared": 95,
+        "inventories_matched": 95
+      }
+    },
+    "zsNo4HB9uLZ/000036": {
+      "0.15": {
+        "steps": 44,
+        "first": 2,
+        "weak": 2,
+        "upgrades": 0,
+        "inventories_compared": 44,
+        "inventories_matched": 44
+      },
+      "0.08": {
+        "steps": 44,
+        "first": 2,
+        "weak": 2,
+        "upgrades": 0,
+        "inventories_compared": 44,
+        "inventories_matched": 44
+      }
+    }
+  },
+  "sources": {
+    "baseline": {
+      "head": "3b3e315adae2b70e5da31060d8bf180b8b8dfb40",
+      "modified": {},
+      "lifecycle": {}
+    },
+    "anchor": {
+      "head": "3b3e315adae2b70e5da31060d8bf180b8b8dfb40",
+      "modified": {
+        "sparx_agency/core/planning/object_search/frontier_views/nodes.py": "1bb20b9ae9d3cea080d60a020521aa8c441de441e952f78b436001bfea9c394c",
+        "sparx_agency/core/planning/object_search/frontier_views/registry.py": "8c5086e1da69a71319aba85cb04e1e397bf7ba15391f4f2b6efa51fae8dc43c2",
+        "sparx_agency/core/planning/object_search/frontier_views/score_ledger.py": "cc207d6ed6516236a113490ab24b11f412dec84daec42f50ca69fcc8de821cf4",
+        "sparx_agency/core/planning/object_search/frontier_views/search.py": "a7626f0291084cf7cbf1f5511e2625b5fe1e431a7adac82e58fc245651f96277",
+        "sparx_agency/core/planning/object_search/frontier_views/selection.py": "06549d13ae583a0e3752ef463a4c6a29c860aadc13da310d3fa37ed3fa800c38",
+        "sparx_agency/core/planning/object_search/frontier_views/settings.py": "b851d8e4aa8f530a74e9214a8af0a97e11ffbd02d110bd78908034b5dc739a22",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_anchor_topology.py": "4d552e203b480f4b739c479d3575d7ebd3bdb5b4f3df30f158c8bca4c4f4cac0",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_live_search.py": "246966235bb9e7d5a1c50873a7a1beba0e50994e3876608fa3434c5cbb4c566a",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_nodes.py": "400d392f760de6e551bac00fc725d05a0ffe4342ac12f40b9ed5f64f846f6f06",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_score_ledger.py": "26de4304ac84856e02f24ade46b9918fdfd8349d9bc7b19a40c2b163ee1610b2",
+        "sparx_agency/core/planning/object_search/policy.py": "a274f105c00dd39bcadb6b1afcc106b9cd091ca04020760183786f534041e1e7",
+        "sparx_agency/core/planning/object_search/settings.py": "82cf8abbe9d570a57806c38d66b4fb1598f530276850aaae8d050cca457bdeb4",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/floor_panels.py": "aa4c64cfcdbb0317f42c43e00dfcbe224ef6dbf9f95682b266a499e6ad4adb95",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py": "7898b4d3fb83cef192f32e086d20936cd3490bdbd10eb7ed95a2f493f5922df1",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/visualization.py": "8cc8f78ffb4513c5760ef0ce390df9938064814a7e787034b5978b1716a3b3ff"
+      },
+      "lifecycle": {
+        "discovered_share": 0.75,
+        "max_scores": 2,
+        "max_upgrade_attempts": 2,
+        "mode": "anchor",
+        "score_gain": 0.15,
+        "strip_m": 0.3,
+        "through_gain": 0.2,
+        "weak_score": 0.35,
+        "weak_through": 0.1
+      }
+    },
+    "upgrade": {
+      "head": "3b3e315adae2b70e5da31060d8bf180b8b8dfb40",
+      "modified": {
+        "sparx_agency/core/planning/object_search/frontier_views/nodes.py": "1bb20b9ae9d3cea080d60a020521aa8c441de441e952f78b436001bfea9c394c",
+        "sparx_agency/core/planning/object_search/frontier_views/registry.py": "8c5086e1da69a71319aba85cb04e1e397bf7ba15391f4f2b6efa51fae8dc43c2",
+        "sparx_agency/core/planning/object_search/frontier_views/score_ledger.py": "cc207d6ed6516236a113490ab24b11f412dec84daec42f50ca69fcc8de821cf4",
+        "sparx_agency/core/planning/object_search/frontier_views/search.py": "a7626f0291084cf7cbf1f5511e2625b5fe1e431a7adac82e58fc245651f96277",
+        "sparx_agency/core/planning/object_search/frontier_views/selection.py": "06549d13ae583a0e3752ef463a4c6a29c860aadc13da310d3fa37ed3fa800c38",
+        "sparx_agency/core/planning/object_search/frontier_views/settings.py": "b851d8e4aa8f530a74e9214a8af0a97e11ffbd02d110bd78908034b5dc739a22",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_anchor_topology.py": "4d552e203b480f4b739c479d3575d7ebd3bdb5b4f3df30f158c8bca4c4f4cac0",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_live_search.py": "246966235bb9e7d5a1c50873a7a1beba0e50994e3876608fa3434c5cbb4c566a",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_nodes.py": "400d392f760de6e551bac00fc725d05a0ffe4342ac12f40b9ed5f64f846f6f06",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_score_ledger.py": "26de4304ac84856e02f24ade46b9918fdfd8349d9bc7b19a40c2b163ee1610b2",
+        "sparx_agency/core/planning/object_search/policy.py": "a274f105c00dd39bcadb6b1afcc106b9cd091ca04020760183786f534041e1e7",
+        "sparx_agency/core/planning/object_search/settings.py": "82cf8abbe9d570a57806c38d66b4fb1598f530276850aaae8d050cca457bdeb4",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/floor_panels.py": "aa4c64cfcdbb0317f42c43e00dfcbe224ef6dbf9f95682b266a499e6ad4adb95",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py": "7898b4d3fb83cef192f32e086d20936cd3490bdbd10eb7ed95a2f493f5922df1",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/visualization.py": "8cc8f78ffb4513c5760ef0ce390df9938064814a7e787034b5978b1716a3b3ff"
+      },
+      "lifecycle": {
+        "discovered_share": 0.75,
+        "max_scores": 2,
+        "max_upgrade_attempts": 2,
+        "mode": "upgrade",
+        "score_gain": 0.15,
+        "strip_m": 0.3,
+        "through_gain": 0.2,
+        "weak_score": 0.35,
+        "weak_through": 0.1
+      }
+    },
+    "gain008": {
+      "head": "3b3e315adae2b70e5da31060d8bf180b8b8dfb40",
+      "modified": {
+        "sparx_agency/core/planning/object_search/frontier_views/nodes.py": "1bb20b9ae9d3cea080d60a020521aa8c441de441e952f78b436001bfea9c394c",
+        "sparx_agency/core/planning/object_search/frontier_views/registry.py": "8c5086e1da69a71319aba85cb04e1e397bf7ba15391f4f2b6efa51fae8dc43c2",
+        "sparx_agency/core/planning/object_search/frontier_views/score_ledger.py": "cc207d6ed6516236a113490ab24b11f412dec84daec42f50ca69fcc8de821cf4",
+        "sparx_agency/core/planning/object_search/frontier_views/search.py": "a7626f0291084cf7cbf1f5511e2625b5fe1e431a7adac82e58fc245651f96277",
+        "sparx_agency/core/planning/object_search/frontier_views/selection.py": "06549d13ae583a0e3752ef463a4c6a29c860aadc13da310d3fa37ed3fa800c38",
+        "sparx_agency/core/planning/object_search/frontier_views/settings.py": "b851d8e4aa8f530a74e9214a8af0a97e11ffbd02d110bd78908034b5dc739a22",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_anchor_topology.py": "4d552e203b480f4b739c479d3575d7ebd3bdb5b4f3df30f158c8bca4c4f4cac0",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_live_search.py": "246966235bb9e7d5a1c50873a7a1beba0e50994e3876608fa3434c5cbb4c566a",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_nodes.py": "400d392f760de6e551bac00fc725d05a0ffe4342ac12f40b9ed5f64f846f6f06",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_score_ledger.py": "26de4304ac84856e02f24ade46b9918fdfd8349d9bc7b19a40c2b163ee1610b2",
+        "sparx_agency/core/planning/object_search/policy.py": "a274f105c00dd39bcadb6b1afcc106b9cd091ca04020760183786f534041e1e7",
+        "sparx_agency/core/planning/object_search/settings.py": "82cf8abbe9d570a57806c38d66b4fb1598f530276850aaae8d050cca457bdeb4",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/floor_panels.py": "aa4c64cfcdbb0317f42c43e00dfcbe224ef6dbf9f95682b266a499e6ad4adb95",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py": "7898b4d3fb83cef192f32e086d20936cd3490bdbd10eb7ed95a2f493f5922df1",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/visualization.py": "8cc8f78ffb4513c5760ef0ce390df9938064814a7e787034b5978b1716a3b3ff"
+      },
+      "lifecycle": {
+        "discovered_share": 0.75,
+        "max_scores": 2,
+        "max_upgrade_attempts": 2,
+        "mode": "upgrade",
+        "score_gain": 0.08,
+        "strip_m": 0.3,
+        "through_gain": 0.2,
+        "weak_score": 0.35,
+        "weak_through": 0.1
+      }
+    },
+    "routefloor010": {
+      "head": "3b3e315adae2b70e5da31060d8bf180b8b8dfb40",
+      "modified": {
+        "sparx_agency/core/planning/object_search/frontier_views/nodes.py": "bf91744f3ab06d4d269a4a3c34035bed68187caa5562170cee14c8996c3256f5",
+        "sparx_agency/core/planning/object_search/frontier_views/registry.py": "8c5086e1da69a71319aba85cb04e1e397bf7ba15391f4f2b6efa51fae8dc43c2",
+        "sparx_agency/core/planning/object_search/frontier_views/score_ledger.py": "cc207d6ed6516236a113490ab24b11f412dec84daec42f50ca69fcc8de821cf4",
+        "sparx_agency/core/planning/object_search/frontier_views/search.py": "1d4bbd2b3546e05154c7c1779289b964a8d2709cf68b175b8686bb60041b96a7",
+        "sparx_agency/core/planning/object_search/frontier_views/selection.py": "06549d13ae583a0e3752ef463a4c6a29c860aadc13da310d3fa37ed3fa800c38",
+        "sparx_agency/core/planning/object_search/frontier_views/settings.py": "df19c40d900fa3251180a58253ebb58668011f8f98b6eb24a394e0e11c4b180b",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_anchor_topology.py": "4d552e203b480f4b739c479d3575d7ebd3bdb5b4f3df30f158c8bca4c4f4cac0",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_live_search.py": "f9d7cd675bce56048790a0a41d6c234a1fc6dfcb56c4f2cf43f567a635de4d48",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_nodes.py": "400d392f760de6e551bac00fc725d05a0ffe4342ac12f40b9ed5f64f846f6f06",
+        "sparx_agency/core/planning/object_search/frontier_views/tests/test_score_ledger.py": "26de4304ac84856e02f24ade46b9918fdfd8349d9bc7b19a40c2b163ee1610b2",
+        "sparx_agency/core/planning/object_search/policy.py": "a274f105c00dd39bcadb6b1afcc106b9cd091ca04020760183786f534041e1e7",
+        "sparx_agency/core/planning/object_search/settings.py": "82cf8abbe9d570a57806c38d66b4fb1598f530276850aaae8d050cca457bdeb4",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/floor_panels.py": "aa4c64cfcdbb0317f42c43e00dfcbe224ef6dbf9f95682b266a499e6ad4adb95",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py": "7898b4d3fb83cef192f32e086d20936cd3490bdbd10eb7ed95a2f493f5922df1",
+        "sparx_agency/tasks/planning/objnav_benchmark_runtime/visualization.py": "8cc8f78ffb4513c5760ef0ce390df9938064814a7e787034b5978b1716a3b3ff"
+      },
+      "lifecycle": {
+        "discovered_share": 0.75,
+        "max_scores": 2,
+        "max_upgrade_attempts": 2,
+        "mode": "upgrade",
+        "route_probability_floor": 0.1,
+        "score_gain": 0.15,
+        "strip_m": 0.3,
+        "through_gain": 0.2,
+        "weak_score": 0.35,
+        "weak_through": 0.1
+      }
+    }
+  }
+}

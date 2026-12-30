@@ -1,6 +1,6 @@
 from sparx_agency.tasks.planning.slam_simulator.env import SLAMEnv
 from sparx_agency.tasks.planning.slam_simulator.constants import TileType, Action, DIRECTIONS
-from sparx_agency.tasks.planning.slam_simulator.wrappers import DiscreteActionWrapper, CurriculumWrapper
+from sparx_agency.tasks.planning.slam_simulator.wrappers import DiscreteActionWrapper, CurriculumWrapper, CoverageRewardWrapper
 
 __all__ = [
     'SLAMEnv',
@@ -9,4 +9,5 @@ __all__ = [
     'DIRECTIONS',
     'DiscreteActionWrapper',
     'CurriculumWrapper',
+    'CoverageRewardWrapper',
 ]

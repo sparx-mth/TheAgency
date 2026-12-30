@@ -23,6 +23,9 @@ this 32-thread box, with the card reading 13 MiB before the server starts.
 `SJTU_SIM_GPU=1` gives the simulator the card back, for a machine with a second
 GPU or no VLA resident. Do not set it on this one.
 
+The opt-in [laptop demo](#record-the-laptop-demo) uses the **Intel iGPU**, not
+the NVIDIA card, for Gazebo's GUI and camera rendering. It does not change the default.
+
 ## The chain
 
 ```
@@ -606,6 +609,288 @@ not vendor the simulator or the model server:
 * **The InternVLA-N1 server** must be runnable on the GPU. The script waits for it
   at `127.0.0.1:8087`; start it yourself (conda env `internnav`) or hand the
   script `N1_SERVER_CMD='<command>'` to start it. `~/GIT/InternNav` is not assumed.
+
+### Record the RTX 4090 presentation
+
+This is **SJTU Hospital + InternVLA-N1**, not ZSON. The final edit plays the
+accepted Hebrew speech, reveals both finals with measured latencies, then shows
+the sensor view, pixel goal, route, map, bilingual footer and live head timings.
+It is not a desktop capture: title holds are editorial, loading is omitted and
+the flight is not scripted. No external screen recorder or Intel GPU is needed.
+Use a recording you have permission to share. The accepted command is saved.
+
+**Office prerequisites** (not installed by the scripts):
+
+* Idle desktop RTX 4090 as GPU 0, `nvidia-smi`, at least 21 GiB free VRAM and
+  26 GiB available host RAM at admission. These are guardrails, not measured peaks.
+  Use a clean ROS domain, no existing SJTU world, inference job or server on 8087.
+* Host ROS 2 Jazzy (`ROS_DISTRO` override), Docker, X display (`DISPLAY` must
+  work even without gzclient), and the [SJTU setup](../../../robots/SJTU/README.md)
+  built ahead of time at `SJTU_PROJECT_DIR` (default `~/GIT/sjtu_project`).
+  Gazebo cameras render on CPU. Do not set `SJTU_SIM_GPU`, `SKIP_GPU_CHECK`,
+  `N1_SERVER_CMD`, `CONFIG_FILE`, `INSTRUCTION` or `SUPERVISE` overrides.
+* [Patched InternNav](../vlas/internvla_n1/upstream/README.md) at `INTERNNAV_HOME`
+  (`~/trt/internnav/code`), local DualVLN shards and depth weights. `N1_PYTHON`
+  (`~/miniconda3/envs/internnav/bin/python`) needs the patched server environment,
+  BF16 CUDA Torch, FlashAttention 2, TensorRT and the [adapter build dependencies](../vlas/internvla_n1/trt/README.md).
+  S2 uses the native autoregressive KV-cache path, **not** ordinary TensorRT.
+  The laptop NF4 flag and host token offload are disabled. All three S1 engines
+  must match the device, SM89 and exact TRT version. Never copy SM120 plans.
+* [Offline speech assets](../../../core/audio/README.md) and CUDA-capable
+  faster-whisper/CTranslate2 in `VOICE_PYTHON` (default `.venv/bin/python`).
+  Whisper uses GPU 0, translation retains the existing command/CPU path, then
+  the audio process exits before N1 loads. ALSA `arecord` for microphone input.
+* System Python: OpenCV with FFV1, Pillow with libraqm, DejaVu Sans. FFmpeg
+  with libx264/AAC and ffprobe on PATH. Allow at least 10 GiB per 90 s take;
+  leave `BAG_IMAGES` off. The run folder is unique under `~/Videos/TheAgency`
+  (or `SJTU_N1_LOG_DIR` as parent). Keep this folder outside the checkout.
+
+From the repository root, use absolute paths for overrides and the command WAV:
+
+```bash
+demo=sparx_agency/tasks/planning/sjtu_internvla_n1/scripts
+export N1_ENGINE_DIR="$HOME/trt/internnav/4090/sm89"
+# For a missing, incompatible or unverified selection, build on this machine:
+bash "$demo/prepare_4090.sh"
+# Rehearse with one mono 16 kHz PCM16 command (omit the path for microphone):
+RECORD_SECONDS=30 bash "$demo/run_sjtu_n1.sh" --demo-4090 /absolute/path/command.wav
+# Optional measured schedule trial and full take:
+N1_STEPS=auto RECORD_SECONDS=90 bash "$demo/run_sjtu_n1.sh" --demo-4090 /absolute/path/command.wav
+```
+
+Preparation profiles, exports, validates CPU parity and races gated plans in
+`N1_ENGINE_DIR` (default `../vlas/internvla_n1/trt/engines/nvidiageforcertx_sm89`
+relative to this package). Review `~/trt/internnav/4090/` and `n1_server.log`;
+`precision_verified=False` requires investigation before claiming a precision.
+The server exercises full-history S2 → S1 before starting the world. The watchdog
+checks GPU ownership and memory until shutdown. Ctrl-C preserves raw artifacts;
+only a completed timed run attempts the final edit.
+
+**Quality first:** the default is ten flow steps, 32 candidates, FP32 conditioning,
+unchanged history, VAD and safety filters. `N1_STEPS=auto` benchmarks the existing
+step sweep on the selected engines against ten-step FP32 Torch (16 scenarios,
+`steps.json`). Only eight may replace ten: passing action gates, mean endpoint
+error ≤2 cm, mean relative trajectory error ≤2%, lower median and no worse p99.
+A failed ten-step gate aborts. These are synthetic tests, not flight validation.
+Repeat the same WAV and spawn; keep ten if the route or full-pipeline rate suffers.
+
+**Rear-door workstation profile.** The office spawn faces its door. For an order
+referring to a room *behind* the aircraft, the measured `mid_gallery_east` start
+faces west. Portal 5 is at (6.53, -9.07); check odometry for the actual initial
+heading, crossing and sustained occupancy of region 5. No such coordinates go
+to the policy. Keep the same start for the baseline and candidate.
+
+```bash
+export SJTU_DRONE_SPAWN='5.30,-9.10,0.20,3.14159'
+export PYTHONNOUSERSITE=1  # if user NumPy shadows the system ROS ABI
+# Before opting in: compare both schedules to the original selected-plan runner.
+python3 "$demo/check_gpu_free.py" --voice-budget 4090-cold && \
+  CUDA_VISIBLE_DEVICES=0 "$N1_PYTHON" -m sparx_agency.tasks.planning.vlas.internvla_n1.trt.benchmark.resident \
+  --engine-dir "$N1_ENGINE_DIR"
+# Use a short, approved single-command WAV. Omit N1_PRESENTATION_WAV to play only the accepted segment.
+export N1_PRESENTATION_WAV="$HOME/Downloads/hospital_command.wav"
+N1_RESIDENT_S1=1 N1_CAPTURE_HZ=60 RECORD_SECONDS=70 N1_STEPS=auto \
+  bash "$demo/run_sjtu_n1.sh" --demo-4090 "$N1_PRESENTATION_WAV"
+```
+
+Redeploy the updated upstream agent for the event-driven worker. With TRT 11.0.0.114
+and this InternNav 0.3.0 checkout, `diffusers==0.33.1` with the documented FFN
+multiplier and training-only gradient checkpointing disabled matches the weights.
+Use `onnxconverter-common==1.14.0` in the conversion environment if 1.16 emits
+invalid Cast types; still require full ONNX validation, the race and precision checks.
+The optional same-request visual-prefill cache requires an external `generate_latents`
+accepting `visual_features`; prewarm checks exact latent equality when present.
+
+**Review:** `command.wav`, `voice.json`, `flight.mkv` (FFV1; 30 Hz target or opt-in 60),
+`flight.mkv.json`, bag and logs remain beside `presentation.mkv` (lossless RGB/PCM)
+and `presentation.mp4` (1080p H.264, 30 fps, AAC). The source file uses nominal
+FPS; the edit follows the monotonic timeline, not the nominal clock. Inspect
+distinct camera stamps separately from timer ticks. Head Hz on screen is the
+reciprocal of smoothed call time, **not** calls per flight second. The edit requires a committed curve,
+live TRT and S2 telemetry, sufficient duration, ≥13.5 recorded frames/s and ≥5
+camera messages/s on average. This does not prove motion or task success. Inspect
+the video for frozen frames, timing and goal alignment; check odometry, not planned
+metres. To retry only the edit after a media failure:
+
+```bash
+/usr/bin/python3 "$demo/presentation.py" /absolute/path/to/take --seconds 90
+```
+
+#### Prompt for the office operator
+
+> Check out `feat/4090-voice-demo-nadav` and follow “Record the RTX 4090
+> presentation” in `sparx_agency/tasks/planning/sjtu_internvla_n1/README.md`.
+> Work only in SJTU Hospital simulation. Verify the idle card, disk, ROS/Docker/X,
+> patched InternNav, checkpoints, offline speech assets, CUDA audio, FlashAttention,
+> TRT and video codecs. Respect active jobs; do not bypass checks. Stage missing
+> prerequisites with approval where needed. Build or refresh the SM89 engines
+> locally, inspect parity and precision evidence, and run the CPU dispatch test.
+> Use an approved Hebrew WAV translating to “Enter the hospital room.” or ask
+> for a microphone take, then reuse command.wav. Compare stock ten steps against
+> auto on the same input, inspect the actual S2 goal, TRT curve and observed motion,
+> and record the best validated 90 s take. Decode the entire MP4 and listen to
+> the intro. Report absolute paths to the final and master, translation, selected
+> engines, steps, quality gates, measured head timings, capture rate, free-memory
+> minimum and any remaining bottleneck. Do not commit recordings or model artifacts.
+
+### Record the laptop demo
+
+From the repo root, on the prepared RTX 5070 Laptop + Intel UHD machine:
+
+```bash
+bash sparx_agency/tasks/planning/sjtu_internvla_n1/scripts/run_sjtu_n1.sh --demo-laptop
+```
+
+Start your desktop screen recorder **with microphone audio** before that command.
+Speak once after the prompt, then pause. Keep the terminal, the Gazebo Classic
+window and the **Hospital | drone camera and N1 trajectory** panel in the capture.
+The terminal shows `[HEBREW ASR]:` as soon as the final is decoded, then
+`[ENGLISH TRANSLATION]:`. The CPU audio process exits before loading the VLA.
+Takeoff is confirmed before sending the translated instruction. Each new decision
+prints `[SLOW HEAD -> FAST HEAD]:`: only a real TensorRT call with a continuous
+curve gets the `S1 (TRT)` caption. Turns, look-down and STOP can be legitimate
+Slow-Head-only decisions; neither motion nor room entry is scripted.
+The initial pose is the surveyed `office_door` approach, facing the opening;
+`SJTU_DRONE_SPAWN` may override it. No map-derived route is sent to either head.
+
+Gazebo's yellow line and green endpoint show the **current committed route**, using
+GUI-only markers (no collisions, nothing added to the model's sensor images).
+The separate camera/map preview shows the pixel goal, committed route and track
+even when the building occludes the drone in the external view. It keeps both final
+captions on screen using the native ROS Python's Pillow, libraqm and DejaVu Sans.
+Default duration
+is 90 s; `RECORD_SECONDS=120` changes it. Append a mono 16 kHz PCM16 WAV path to
+replay instead of using the mic. The printed run directory (under `~/Videos/TheAgency`
+by default) contains `run.mp4` (camera, route and bilingual captions, **no microphone
+audio**), `voice.json`, the bag and `memory.log`. Ctrl-C or a
+completed timed run lands the simulated aircraft and releases the owned server and GUI.
+
+This is **not a switch to waive the workstation guard**:
+
+* Only a cold, local, loopback NF4 server, three selected compatible S1 plans and
+  a separate Intel render node are allowed. The GUI container is unprivileged,
+  capped at 8 GiB RAM and checks `glxinfo -B` before Gazebo opens. Neither
+  `N1_SERVER_CMD`, `SKIP_GPU_CHECK=1` nor `SJTU_SIM_GPU=1` is supported here.
+* The dedicated [serving adapter](../vlas/internvla_n1/serve/laptop.py) removes the
+  superseded Torch S1 modules, keeps S2's learned latent queries, and moves just
+  the **untied input-token lookup** (~1.02 GiB) to CPU. The vision/language
+  transformer, decoder and logits stay on the RTX. No smaller model, shorter
+  flight history or reduced denoising step count is substituted.
+* Admission: 7,400 MiB free VRAM, no compute clients and 18 GiB available RAM
+  before and after voice capture. With Torch's allocator capped, a real S2 prefill
+  and latent generation over full history plus a look-down frame exercise all three
+  S1 engines **before Gazebo**. On this laptop that test left 1,410 MiB free.
+  Require at least 1,024 MiB free and 12 GiB available RAM after warmup. During
+  bring-up/flight the watchdog checks only the owned compute PID is present and
+  at least 512 MiB VRAM / 4 GiB RAM remain. These are safeguards, not a guarantee
+  against unrelated workloads. Do not run Ollama inference, CUDA apps, or NVIDIA
+  screen encoding alongside the demo. Use Intel or software video encoding.
+* Uses the same local checkpoints/audio bundles as the workstation instructions.
+  `N1_PYTHON`, `INTERNNAV_HOME`, `N1_ENGINE_DIR`, `VOICE_PYTHON`, `SJTU_PROJECT_DIR`
+  and `DISPLAY` can point at their staged equivalents. Missing assets or an
+  unsupported renderer are errors, never grounds to retry on the shared RTX.
+
+**Verified on this laptop (2026-12-10, 90 s replay):** the spoken command translated
+to “Enter the hospital room.” SJTU reported airborne at 1.20 m. After discrete
+turns and a look-down, N1 reported pixel `[125, 367]` and a real TRT **33-point,
+2.45 m plan**. The bag shows **1.12 m horizontal displacement** after that commit
+and a peak commanded horizontal speed of 0.30 m/s; this does not establish room
+entry. `gz marker -l` confirmed the line and endpoint. The 1280×548 captioned MP4
+decoded through its final frames. The watchdog sampled at least **1,334 MiB free
+on the RTX and 16,767 MiB available host RAM**. These measurements do not include
+an external desktop recorder. No accuracy or FPS improvement is claimed.
+
+### Hebrew voice: Hospital workstation smoke
+
+`VOICE_INPUT=mic` or `VOICE_INPUT=/path/to/command.wav` replaces the typed order
+for **one mission per run**. Speak after the prompt and pause. On the ground, the
+[offline audio CLI](../../../core/audio/README.md) runs Silero → ivrit-ai Whisper
+(Hebrew transcription) → `translate_he_to_en` (English). The audio process exits
+before simulation starts. Only the **first final** is used, never a draft. No
+speech, missing weights on a needed backend, failed translation or a 120 s
+capture timeout aborts startup; there is no fallback to the default mission.
+
+After prewarm and confirmed takeoff, the ROS sender publishes the final as a
+`String` on `topics.instruction` from the binding YAML. The policy waits for it,
+passes it as `LanguageGoal.instruction` on the RGB-D `/agent/internvla_n1/step`
+request, and reports the decision on `topics.info`. The sender waits for **that
+exact text** in a decision (45 s limit); a matching recorder is not a receipt.
+Only N1 and its existing depth-braked follower produce routes and velocities.
+Supervisor and typed orders are mutually exclusive with voice. This is not a
+continuous cockpit mic or an emergency-stop interface.
+
+**8 GB laptop: no live run under this workstation profile.** Inspection on 2026-12-10: RTX 5070 Laptop (SM120),
+8,151 MiB total, 95 MiB used, **7,614 MiB free** via `nvidia-smi` (free excludes
+driver reservations), no compute clients; `/proc/meminfo` reported **21.9 GiB
+available / 30.9 GiB total**. The disk inventory is not a runtime measurement:
+
+| Component | Evidence and budget |
+|---|---|
+| Slow + Fast | Four local DualVLN shards, 16.77 GB BF16 on disk, plus the 99 MB depth backbone. `~/trt/internnav/REPORT.md` measured **7.36 GiB** after an NF4 S2 + TRT S1 cycle (5.95 GiB at S2 load; 0.31 GiB for S1 engines/contexts). The live Torch-S1 server was observed around 7.2 GB; neither number is a worst-case bound. Reserve **9 GiB free VRAM** for the NF4 run. |
+| Speech + MT | Whisper snapshot `model.bin` 1.51 GiB; staged Qwen2.5-3B CT2 INT8 `model.bin` 2.88 GiB. CPU-only together: **9.86 GiB peak RSS** (`/usr/bin/time`, one synthetic Hospital WAV with neural MT); zero CUDA allocations. A GPU Whisper alongside N1 would add roughly 1.5 GiB just for FP16 weights before workspace; it is not launched. |
+| Scene + host | Headless Hospital, **llvmpipe**, no `--gpus`; render buffers, physics, ROS and recording use host RAM. Conservative *allowances*, not measured RSS: 16 GiB for checkpoint/load staging + 6 GiB for scene/rendering/nodes + 4 GiB reserve = **26 GiB MemAvailable**. Running audio concurrently would bring this planning budget to ~36 GiB. Staging it first avoids summing the two peaks. No swap is counted. |
+
+The three **Fast Head plans are local**, selected by `selected.json` under
+`../vlas/internvla_n1/trt/engines/nvidiageforcertx_sm120/` (230.4 MiB total;
+vision FP16, condition FP32, denoise FP16; sidecars: RTX 5070 Laptop, TRT
+11.1.0.106). The **ordinary workstation server** uses Torch S1 `generate_traj`
+and an autoregressive NF4 S2; the dedicated laptop server instead selects these
+S1 engines. There is no missing S2 plan to download. For target-specific builds see
+the [S1 adapter and runbook](../vlas/internvla_n1/trt/README.md) and
+[numpy TRT runtime](../../../core/planning/vlas/internvla_n1/trt/README.md).
+Do not copy laptop plans to a different GPU/TRT build. Audio has its own process
+and replaceable transcription/text-translation interfaces; neither was converted.
+
+**Workstation prerequisites:** local GPU 0 for N1 alone, a working X display,
+Docker/SJTU image and prebuilt external sim checkout, host Jazzy with its native
+`cv_bridge`, the offline `hebrew-asr` environment and complete local Whisper/MT
+bundles ([staging paths](../../../core/audio/README.md#text-api-and-model-staging)).
+For live capture also install ALSA `arecord`; for replay supply mono 16 kHz PCM16.
+Use the [patched InternNav checkout](../vlas/internvla_n1/upstream/README.md) with
+`checkpoints/InternVLA-N1-DualVLN/` and `checkpoints/depth_anything_v2_metric_hypersim_vits.pth`.
+Start with **no existing N1 server, SJTU world or active mission**. From the Agency repo root,
+in Bash (adjust checkout/interpreter paths if staged elsewhere):
+
+```bash
+task=sparx_agency/tasks/planning/sjtu_internvla_n1
+export SJTU_PROJECT_DIR="$HOME/GIT/sjtu_project" INTERNNAV_HOME="$HOME/trt/internnav/code"
+export N1_PYTHON="$HOME/miniconda3/envs/internnav/bin/python" VOICE_PYTHON="$PWD/.venv/bin/python"
+export N1_SERVER_CMD='cd "$INTERNNAV_HOME" && exec "$N1_PYTHON" scripts/eval/start_server.py --host 127.0.0.1 --port 8087'
+export ROS_DISTRO=jazzy ROS_DOMAIN_ID=20 DISPLAY="${DISPLAY:-:1}"
+export SJTU_SIM_GPU=0 SUPERVISE=0 KILL_STALE_NODES=0
+
+# Read-only. The launcher repeats this before and after voice capture.
+python3 "$task/scripts/check_gpu_free.py" --voice-budget
+VOICE_INPUT=mic RECORD=1 RECORD_SECONDS=90 bash "$task/scripts/run_sjtu_n1.sh" hospital
+# Replay instead: replace VOICE_INPUT=mic above with VOICE_INPUT=/absolute/path/command.wav.
+```
+
+The launcher sets `INTERNVLA_N1_4BIT=1 CUDA_VISIBLE_DEVICES=0` for the server it
+starts; do not override these in `N1_SERVER_CMD` or pass `--config`. Voice mode
+refuses to adopt a server of unknown precision. Prewarm must initialise and reset
+the agent. With the weights now resident, the last check requires **3 GiB VRAM
+and 10 GiB RAM still free** for first-step activations, the scene and reserve.
+Do not bypass a failed memory check. In `${SJTU_N1_LOG_DIR:-/tmp/sjtu_n1}/nodes.log`,
+look for the English instruction followed by `committed #... [curve]`. Check the
+recorded `/simple_drone/cmd_vel` and odometry for movement. A pure S2 turn, HTTP
+200 or just a published transcript is **not** evidence that S1 flew a curve.
+The launcher lands and stops the nodes, but leaves the server and world up;
+stop both before a new cold voice smoke.
+
+**Without Gazebo, Docker or CUDA:** the test reuses the kinematic drone, real
+policy/follower and the HTTP payload format. A mock S2 only returns a mock S1
+curve for the expected English; the test checks that no earlier default route
+was dispatched and that a real follower Twist moves the fake drone. The DDS graph
+is isolated and the control topic remapped. To include real ASR + MT, from the
+repo root (omit `N1_VOICE_SMOKE_WAV` for the weight-free case):
+
+```bash
+source /opt/ros/jazzy/setup.bash
+export VOICE_PYTHON="$PWD/.venv/bin/python" N1_VOICE_SMOKE_WAV=/absolute/path/command.wav
+export N1_VOICE_SMOKE_EXPECTED='Enter the hospital room.'  # exact English for this recording
+PYTEST_DISABLE_PLUGIN_AUTOLOAD=1 CUDA_VISIBLE_DEVICES='' /usr/bin/python3 -m pytest -q -s \
+  sparx_agency/tasks/planning/sjtu_internvla_n1/tests/test_voice_dispatch.py
+```
 
 Verify the split at any time:
 

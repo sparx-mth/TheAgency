@@ -1,0 +1,4 @@
+{
+  "segmentation": true,
+  "target_closing": {"method": "ascent"}
+}

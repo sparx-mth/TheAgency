@@ -1,0 +1,23 @@
+{
+  "utc": "2026-12-11T22:39:17.701985+00:00",
+  "counts": {
+    "baseline": 500,
+    "vlfm_contour": 500,
+    "apexnav_pca": 500,
+    "cognav_cc": 500,
+    "strive_dbscan": 500,
+    "opening_visit": 500,
+    "opening_view": 500,
+    "body_visit": 500
+  },
+  "total": 4000,
+  "percent": 100.0,
+  "complete": true,
+  "errors": [],
+  "pids": [],
+  "heartbeats": [],
+  "disk_free_gib": 144.5,
+  "event": "complete_verified",
+  "supervisor_utc": "2026-12-11T22:39:17.702119+00:00",
+  "supervisor_pid": 274515
+}

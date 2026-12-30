@@ -1,36 +1,25 @@
-"""Scene-graph YOLO-World detection HTTP server (conda side, GPU, no ROS).
+"""Selectable YOLO / grounded detection and BLIP-2 service; lazy model imports.
 
-On this machine the ROS2 python (host jazzy / ``.venv``) has no torch and conda
-(``navdp``) has no ``rclpy``, so open-vocabulary detection runs here as a plain
-HTTP server and a thin ROS2 client node posts frames to it. stdlib
-``http.server`` only — no flask — and single-threaded on purpose (one client,
-one GPU, one CUDA context).
+Threaded requests share one serialized detector. GET /health returns model,
+device, classes, metadata and frames_served. POST /detect accepts JPEG bytes
+and returns w, h, ms, detections, classes and metadata, captured atomically
+with inference. Metadata identifies checkpoint bytes, configuration and
+library versions. POST /set_classes changes the vocabulary explicitly.
+POST /detect/recheck (backends that offer it: ``pigeon``) re-detects one class
+on a frame at a caller-given threshold without changing the prompts in force.
 
-Routes (wire types in :mod:`.contract`):
-  * ``GET /health`` -> ``{ok, model, device, classes, frames_served}``
-  * ``POST /set_classes`` body ``{"classes": [...]}`` -> re-prompts the detector
-  * ``POST /detect`` body = raw JPEG bytes ->
-    ``{w, h, ms, detections: [{cls, conf, xyxy}]}``
-
-Failure policy (repo rule: raise, never silently degrade): a missing model
-path, a missing torch, or ``--device cuda:*`` without a visible CUDA device all
-abort at STARTUP with a fatal message — there is no CPU fallback unless
-``--device cpu`` is explicit. The model is warm-loaded before serving so a
-broken checkpoint never becomes a 500 on the first frame. Check the GPU is
-actually free first (``nvidia-smi``): a resident VLA server owns the card.
-
-Run (conda ``navdp`` env; PYTHONPATH = repo root):
-    python -m sparx_agency.tasks.mapping.scene_graph.serve.detection_server \\
-        --model /path/to/yolov8s-world.pt
-
-``--selftest`` exercises the request routing against a stub detector with no
-model and no torch — it runs in the plain ``.venv`` (implementation in the
-sibling :mod:`.selftest` module).
+Use --device cpu for a CPU detector while Habitat owns the rendering GPU.
+The default is the local yolov8x-worldv2.pt checkpoint in the working directory.
+A missing checkpoint or unavailable requested device fails at startup; there
+is no checkpoint substitution or CPU fallback. --selftest needs no model.
 """
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
+import hashlib
 import json
+import resource
 import time
 import threading
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -41,15 +30,17 @@ import numpy as np
 
 from sparx_agency.core.common.types.perception import Detection2D
 from sparx_agency.core.mapping.interfaces.detection_model import DetectionModel
+from sparx_agency.tasks.mapping.scene_graph.serve.backends import (
+    build_detector, refresh_vocabulary_metadata)
+from sparx_agency.tasks.mapping.scene_graph.serve.detector_args import parse_args
 from sparx_agency.tasks.mapping.scene_graph.serve.contract import (
-    DEFAULT_HOSPITAL_VOCABULARY,
-    DEFAULT_PORT,
     DetectionWire,
     decode_frame,
     detections_to_json,
 )
 
 _TAG = "[scene-graph-detect]"
+_SCOPED_BACKENDS = ("yolo_world", "grounding_dino", "dfine", "closed_open", "pigeon", "ascent")
 
 
 class _ServerContext:
@@ -62,11 +53,13 @@ class _ServerContext:
     """
 
     def __init__(self, detector: DetectionModel, model_name: str, device: str,
-                 classes: Sequence[str]) -> None:
+                 classes: Sequence[str], metadata: Optional[Dict[str, Any]] = None) -> None:
         self.detector = detector
         self.model_name = model_name
         self.device = device
         self.classes: List[str] = list(classes)
+        self.active_classes = list(classes)
+        self.metadata = dict(metadata or {})
         self.frames_served = 0
         self.lock = threading.Lock()
 
@@ -110,18 +103,19 @@ class _DetectionHandler(BaseHTTPRequestHandler):
             self._send_json({"ok": False, "error": "unknown path %s" % self.path}, 404)
             return
         ctx = self.server.ctx  # type: ignore[attr-defined]
-        self._send_json({
-            "ok": True,
-            "model": ctx.model_name,
-            "device": ctx.device,
-            "classes": list(ctx.classes),
-            "frames_served": ctx.frames_served,
-        })
+        with ctx.lock:
+            payload = {"ok": True, "model": ctx.model_name, "device": ctx.device,
+                       "classes": list(ctx.classes), "metadata": dict(ctx.metadata),
+                       "frames_served": ctx.frames_served, "scoped_prompts": ctx.metadata.get("backend") in _SCOPED_BACKENDS,
+                       "recheck": hasattr(ctx.detector, "recheck")}
+        self._send_json(payload)
 
     def do_POST(self) -> None:  # noqa: N802 - http.server API
         try:
-            if self.path == "/detect":
+            if self.path in ("/detect", "/detect/scoped"):
                 self._handle_detect()
+            elif self.path == "/detect/recheck":
+                self._handle_recheck()
             elif self.path == "/set_classes":
                 self._handle_set_classes()
             else:
@@ -135,21 +129,80 @@ class _DetectionHandler(BaseHTTPRequestHandler):
 
     def _handle_detect(self) -> None:
         ctx = self.server.ctx  # type: ignore[attr-defined]
-        bgr = decode_frame(self._read_body())          # raises ValueError -> 400
-        rgb = np.ascontiguousarray(bgr[:, :, ::-1])    # DetectionModel wants RGB
+        body = self._read_body()
+        ascent = ctx.metadata.get('backend') == 'ascent'
+        decoded = decode_frame(body, ascent=ascent)
+        rgb = decoded if ascent else np.ascontiguousarray(decoded[:, :, ::-1])
         t0 = time.perf_counter()
-        # One model, one GPU: inference is serialised even though the server
-        # is threaded. Threading is about not REFUSING a second client, not
-        # about parallel inference.
         with ctx.lock:
+            classes = list(ctx.classes)
+            scoped = self.path == "/detect/scoped"
+            if scoped:
+                if ctx.metadata.get("backend") not in _SCOPED_BACKENDS:
+                    raise ValueError("This detector backend does not support request-scoped prediction")
+                classes = json.loads(self.headers.get("X-Detection-Classes", "null"))
+                if (not isinstance(classes, list) or not classes or
+                        any(not isinstance(c, str) or c not in ctx.classes for c in classes)
+                        or len(set(classes)) != len(classes)):
+                    raise ValueError("Expected a nonempty, unique subset of the configured vocabulary")
+            # The prompt selection, forward pass and class echo are one transaction. Another episode
+            # (or a fixed-vocabulary client) cannot change the meaning of a class index mid-frame.
+            if classes != ctx.active_classes:
+                ctx.detector.set_prompts(classes)
+                ctx.active_classes = list(classes)
             dets = ctx.detector.detect(rgb)
-        ms = (time.perf_counter() - t0) * 1000.0
-        ctx.frames_served += 1
+            default_classes = list(ctx.classes)
+            metadata = dict(ctx.metadata)
+            diagnostics = (deepcopy(ctx.detector.diagnostics())
+                           if hasattr(ctx.detector, "diagnostics") else {})
+            ctx.frames_served += 1
         self._send_json({
-            "w": int(bgr.shape[1]),
-            "h": int(bgr.shape[0]),
-            "ms": float(ms),
+            "w": int(rgb.shape[1]), "h": int(rgb.shape[0]),
+            "ms": float((time.perf_counter() - t0) * 1000.0),
+            "peak_rss_mib": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024.0,
+            "classes": classes, "metadata": metadata,
+            **({"server_classes": default_classes} if scoped else {}),
             "detections": detections_to_json(_wire_from_core(dets)),
+            "diagnostics": diagnostics,
+            "request_sha256": hashlib.sha256(body).hexdigest(),
+        })
+
+    def _handle_recheck(self) -> None:
+        """One class re-detected on a stored frame at the caller's threshold (the ``pigeon`` backend's pre-STOP check).
+
+        Headers: ``X-Detection-Classes`` (a JSON list of exactly one class of
+        the vocabulary) and ``X-Detection-Threshold`` (a number in [0, 1]).
+        The boxes come back as unrounded pixels (fraction times frame size)
+        and the prompts in force for ``/detect`` are not changed.
+        """
+        ctx = self.server.ctx  # type: ignore[attr-defined]
+        body = self._read_body()
+        bgr = decode_frame(body)
+        rgb = np.ascontiguousarray(bgr[:, :, ::-1])
+        height, width = int(bgr.shape[0]), int(bgr.shape[1])
+        classes = json.loads(self.headers.get("X-Detection-Classes", "null"))
+        try:
+            threshold = float(self.headers.get("X-Detection-Threshold", ""))
+        except ValueError:
+            raise ValueError("Expected X-Detection-Threshold, a number in [0, 1]")
+        if not 0.0 <= threshold <= 1.0:
+            raise ValueError("Expected X-Detection-Threshold, a number in [0, 1]")
+        t0 = time.perf_counter()
+        with ctx.lock:
+            if not hasattr(ctx.detector, "recheck"):
+                raise ValueError("This detector backend offers no recheck")
+            if (not isinstance(classes, list) or len(classes) != 1 or not isinstance(classes[0], str)
+                    or classes[0] not in ctx.classes):
+                raise ValueError("Expected exactly one class of the configured vocabulary")
+            found = ctx.detector.recheck(rgb, classes[0], threshold)
+            default_classes, metadata = list(ctx.classes), dict(ctx.metadata)
+        wires = [DetectionWire(cls=d.label, conf=float(d.score),
+                               xyxy=(d.xyxy[0] * width, d.xyxy[1] * height, d.xyxy[2] * width, d.xyxy[3] * height))
+                 for d in found]
+        self._send_json({
+            "w": width, "h": height, "ms": float((time.perf_counter() - t0) * 1000.0),
+            "classes": classes, "threshold": threshold, "metadata": metadata, "server_classes": default_classes,
+            "detections": detections_to_json(wires), "request_sha256": hashlib.sha256(body).hexdigest(),
         })
 
     def _handle_set_classes(self) -> None:
@@ -167,28 +220,14 @@ class _DetectionHandler(BaseHTTPRequestHandler):
         with ctx.lock:                                 # never mid-detect
             ctx.detector.set_prompts(cleaned)          # re-prompts a loaded model
             ctx.classes = cleaned
+            ctx.active_classes = list(cleaned)
+            ctx.metadata = refresh_vocabulary_metadata(ctx.detector, ctx.metadata)
         print("%s vocabulary set to %d classes" % (_TAG, len(cleaned)))
         self._send_json({"ok": True, "classes": cleaned})
 
 
 def _make_server(ctx: _ServerContext, host: str, port: int) -> ThreadingHTTPServer:
-    """Bind the HTTP server and attach the context.
-
-    THREADED, and the reason is a measured failure rather than a preference.
-    With the single-threaded ``HTTPServer`` a second client simply cannot be
-    served: the detector client posts a frame every second, and while that
-    request is in flight every other connection waits in the accept backlog
-    until it times out. When the target-approach node joined at ~2 POST/s the
-    whole approach ran with ``posts=2 dets=0 conn_err=2`` -- every request
-    timed out, the servo never got a box, and the approach hit its 120 s
-    timeout without ever seeing the object. ``/health`` was unanswerable for
-    the same reason.
-
-    Inference itself stays serialised behind ``ctx.lock``: there is one model
-    on one GPU. Threading buys concurrent *connections*, not concurrent
-    inference -- at ~7 ms a frame the queue drains far faster than either
-    client fills it.
-    """
+    """Threaded connections, serialized inference, one detector instance."""
     server = ThreadingHTTPServer((host, port), _DetectionHandler)
     server.daemon_threads = True
     server.ctx = ctx  # type: ignore[attr-defined]
@@ -196,41 +235,15 @@ def _make_server(ctx: _ServerContext, host: str, port: int) -> ThreadingHTTPServ
 
 
 # ── startup (the torch-touching side; all heavy imports live in here) ────────
-def _build_real_detector(args: argparse.Namespace) -> DetectionModel:
-    """Construct and warm-load the YOLO-World detector; fail LOUDLY on any gap.
-
-    Startup aborts (non-zero exit) when the checkpoint is missing, torch cannot
-    be imported, or a ``cuda:*`` device is requested without CUDA available.
-    The warm-up detect forces the (otherwise lazy) model load so a bad
-    checkpoint dies here, not on the first client frame.
-    """
-    model_path = Path(args.model)
-    if not model_path.is_file():
-        raise SystemExit("%s [fatal] model checkpoint not found: %s"
-                         % (_TAG, model_path))
-    if args.device.startswith("cuda"):
-        try:
-            import torch  # lazy: conda-side only
-        except ImportError as exc:
-            raise SystemExit("%s [fatal] --device %s but torch is not importable "
-                             "(wrong interpreter? use the conda env): %s"
-                             % (_TAG, args.device, exc))
-        if not torch.cuda.is_available():
-            raise SystemExit("%s [fatal] --device %s but CUDA is unavailable; "
-                             "no silent CPU fallback — pass --device cpu "
-                             "explicitly if that is what you want"
-                             % (_TAG, args.device))
-    from sparx_agency.core.mapping.detection.yolo_world import (
-        YoloWorldConfig,
-        YoloWorldDetector,
-    )
-    detector = YoloWorldDetector(YoloWorldConfig(
-        model_path=str(model_path), device=args.device, conf_thresh=args.conf))
-    detector.set_prompts(_parse_classes(args.classes))
-    print("%s warm-loading %s on %s ..." % (_TAG, model_path.name, args.device))
-    detector.detect(np.zeros((64, 64, 3), dtype=np.uint8))  # forces model load
+def _build_real_detector(args: argparse.Namespace):
+    """Fail at startup, rather than serving a substituted or half-loaded model."""
+    print("%s warm-loading %s on %s ..." % (_TAG, args.backend, args.device))
+    try:
+        result = build_detector(args, _parse_classes(args.classes))
+    except Exception as exc:
+        raise SystemExit("%s [fatal] %s: %s" % (_TAG, args.backend, exc)) from exc
     print("%s model ready" % _TAG)
-    return detector
+    return result
 
 
 def _parse_classes(spec: str) -> List[str]:
@@ -241,28 +254,6 @@ def _parse_classes(spec: str) -> List[str]:
     return classes
 
 
-def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
-    p = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("--model", default=None,
-                   help="Path to the YOLO-World .pt checkpoint (REQUIRED "
-                        "unless --selftest)")
-    p.add_argument("--device", default="cuda:0",
-                   help="Torch device (default cuda:0; pass cpu explicitly "
-                        "for a CPU run)")
-    p.add_argument("--host", default="0.0.0.0")
-    p.add_argument("--port", type=int, default=DEFAULT_PORT)
-    p.add_argument("--conf", type=float, default=0.25,
-                   help="Confidence threshold (downstream mapper filters again)")
-    p.add_argument("--classes", default=",".join(DEFAULT_HOSPITAL_VOCABULARY),
-                   help="Comma-separated vocabulary (default: the hospital list)")
-    p.add_argument("--selftest", action="store_true",
-                   help="Exercise request routing against a stub detector "
-                        "(no model, no torch) and exit")
-    args = p.parse_args(argv)
-    if not args.selftest and not args.model:
-        p.error("--model is required (unless --selftest)")
-    return args
 
 
 def main() -> None:
@@ -271,9 +262,10 @@ def main() -> None:
         from sparx_agency.tasks.mapping.scene_graph.serve.selftest import run_selftest
         run_selftest()
         return
-    detector = _build_real_detector(args)
+    detector, metadata = _build_real_detector(args)
     ctx = _ServerContext(detector, model_name=Path(args.model).name,
-                         device=args.device, classes=_parse_classes(args.classes))
+                         device=args.device, classes=_parse_classes(args.classes),
+                         metadata=metadata)
     server = _make_server(ctx, args.host, args.port)
     print("%s serving on %s:%d  conf>=%.2f  vocab=%d"
           % (_TAG, args.host, args.port, args.conf, len(ctx.classes)))

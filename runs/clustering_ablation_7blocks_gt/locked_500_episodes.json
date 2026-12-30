@@ -1,0 +1,4551 @@
+{
+  "schema_version": 1,
+  "benchmark": "mp3d_v1",
+  "split": "val",
+  "seed": 20261210,
+  "sampling_strategy": "stratified_scene_even_category_balanced_round_robin",
+  "total_episodes": 500,
+  "scene_count": 11,
+  "category_count": 21,
+  "manifest_sha256": "e93e007b372fb786bcae15a2417f3779b629ac920f4974900e301fc359cbe574",
+  "scene_counts": {
+    "2azQ1b91cZZ": 46,
+    "8194nk5LbLH": 46,
+    "EU6Fwq7SyZv": 45,
+    "QUCTc6BB5sX": 45,
+    "TbHJrupSAjP": 46,
+    "X7HyMhZNoso": 46,
+    "Z6MFQCViBuw": 45,
+    "oLBMNvg9in8": 46,
+    "pLe4wQe7qrG": 45,
+    "x8F5xyUWy9e": 45,
+    "zsNo4HB9uLZ": 45
+  },
+  "category_counts": {
+    "bathtub": 9,
+    "bed": 27,
+    "cabinet": 31,
+    "chair": 31,
+    "chest_of_drawers": 24,
+    "clothes": 16,
+    "counter": 25,
+    "cushion": 22,
+    "fireplace": 13,
+    "gym_equipment": 11,
+    "picture": 28,
+    "plant": 27,
+    "seating": 30,
+    "shower": 32,
+    "sink": 25,
+    "sofa": 29,
+    "stool": 23,
+    "table": 44,
+    "toilet": 20,
+    "towel": 25,
+    "tv_monitor": 8
+  },
+  "episode_ids": [
+    "2azQ1b91cZZ/000008",
+    "2azQ1b91cZZ/000034",
+    "2azQ1b91cZZ/000036",
+    "2azQ1b91cZZ/000040",
+    "2azQ1b91cZZ/000046",
+    "2azQ1b91cZZ/000052",
+    "2azQ1b91cZZ/000089",
+    "2azQ1b91cZZ/000095",
+    "2azQ1b91cZZ/000105",
+    "2azQ1b91cZZ/000107",
+    "2azQ1b91cZZ/000123",
+    "2azQ1b91cZZ/000125",
+    "2azQ1b91cZZ/000130",
+    "2azQ1b91cZZ/000133",
+    "2azQ1b91cZZ/000139",
+    "2azQ1b91cZZ/000142",
+    "2azQ1b91cZZ/000146",
+    "2azQ1b91cZZ/000150",
+    "2azQ1b91cZZ/000151",
+    "2azQ1b91cZZ/000154",
+    "2azQ1b91cZZ/000160",
+    "2azQ1b91cZZ/000162",
+    "2azQ1b91cZZ/000163",
+    "2azQ1b91cZZ/000164",
+    "2azQ1b91cZZ/000166",
+    "2azQ1b91cZZ/000167",
+    "2azQ1b91cZZ/000168",
+    "2azQ1b91cZZ/000170",
+    "2azQ1b91cZZ/000171",
+    "2azQ1b91cZZ/000172",
+    "2azQ1b91cZZ/000176",
+    "2azQ1b91cZZ/000178",
+    "2azQ1b91cZZ/000182",
+    "2azQ1b91cZZ/000184",
+    "2azQ1b91cZZ/000185",
+    "2azQ1b91cZZ/000186",
+    "2azQ1b91cZZ/000187",
+    "2azQ1b91cZZ/000188",
+    "2azQ1b91cZZ/000191",
+    "2azQ1b91cZZ/000192",
+    "2azQ1b91cZZ/000193",
+    "2azQ1b91cZZ/000194",
+    "2azQ1b91cZZ/000195",
+    "2azQ1b91cZZ/000196",
+    "2azQ1b91cZZ/000197",
+    "2azQ1b91cZZ/000199",
+    "8194nk5LbLH/000011",
+    "8194nk5LbLH/000016",
+    "8194nk5LbLH/000017",
+    "8194nk5LbLH/000023",
+    "8194nk5LbLH/000026",
+    "8194nk5LbLH/000035",
+    "8194nk5LbLH/000036",
+    "8194nk5LbLH/000037",
+    "8194nk5LbLH/000038",
+    "8194nk5LbLH/000041",
+    "8194nk5LbLH/000042",
+    "8194nk5LbLH/000043",
+    "8194nk5LbLH/000045",
+    "8194nk5LbLH/000052",
+    "8194nk5LbLH/000055",
+    "8194nk5LbLH/000056",
+    "8194nk5LbLH/000057",
+    "8194nk5LbLH/000065",
+    "8194nk5LbLH/000084",
+    "8194nk5LbLH/000086",
+    "8194nk5LbLH/000110",
+    "8194nk5LbLH/000123",
+    "8194nk5LbLH/000130",
+    "8194nk5LbLH/000132",
+    "8194nk5LbLH/000133",
+    "8194nk5LbLH/000134",
+    "8194nk5LbLH/000142",
+    "8194nk5LbLH/000144",
+    "8194nk5LbLH/000146",
+    "8194nk5LbLH/000154",
+    "8194nk5LbLH/000157",
+    "8194nk5LbLH/000163",
+    "8194nk5LbLH/000168",
+    "8194nk5LbLH/000170",
+    "8194nk5LbLH/000179",
+    "8194nk5LbLH/000180",
+    "8194nk5LbLH/000181",
+    "8194nk5LbLH/000188",
+    "8194nk5LbLH/000190",
+    "8194nk5LbLH/000191",
+    "8194nk5LbLH/000192",
+    "8194nk5LbLH/000193",
+    "8194nk5LbLH/000194",
+    "8194nk5LbLH/000195",
+    "8194nk5LbLH/000198",
+    "8194nk5LbLH/000199",
+    "EU6Fwq7SyZv/000000",
+    "EU6Fwq7SyZv/000001",
+    "EU6Fwq7SyZv/000009",
+    "EU6Fwq7SyZv/000010",
+    "EU6Fwq7SyZv/000012",
+    "EU6Fwq7SyZv/000018",
+    "EU6Fwq7SyZv/000020",
+    "EU6Fwq7SyZv/000024",
+    "EU6Fwq7SyZv/000029",
+    "EU6Fwq7SyZv/000030",
+    "EU6Fwq7SyZv/000031",
+    "EU6Fwq7SyZv/000032",
+    "EU6Fwq7SyZv/000034",
+    "EU6Fwq7SyZv/000035",
+    "EU6Fwq7SyZv/000036",
+    "EU6Fwq7SyZv/000043",
+    "EU6Fwq7SyZv/000044",
+    "EU6Fwq7SyZv/000045",
+    "EU6Fwq7SyZv/000050",
+    "EU6Fwq7SyZv/000051",
+    "EU6Fwq7SyZv/000052",
+    "EU6Fwq7SyZv/000068",
+    "EU6Fwq7SyZv/000086",
+    "EU6Fwq7SyZv/000096",
+    "EU6Fwq7SyZv/000109",
+    "EU6Fwq7SyZv/000115",
+    "EU6Fwq7SyZv/000117",
+    "EU6Fwq7SyZv/000144",
+    "EU6Fwq7SyZv/000148",
+    "EU6Fwq7SyZv/000149",
+    "EU6Fwq7SyZv/000153",
+    "EU6Fwq7SyZv/000154",
+    "EU6Fwq7SyZv/000155",
+    "EU6Fwq7SyZv/000179",
+    "EU6Fwq7SyZv/000181",
+    "EU6Fwq7SyZv/000183",
+    "EU6Fwq7SyZv/000186",
+    "EU6Fwq7SyZv/000187",
+    "EU6Fwq7SyZv/000189",
+    "EU6Fwq7SyZv/000191",
+    "EU6Fwq7SyZv/000193",
+    "EU6Fwq7SyZv/000194",
+    "EU6Fwq7SyZv/000195",
+    "EU6Fwq7SyZv/000196",
+    "EU6Fwq7SyZv/000197",
+    "QUCTc6BB5sX/000000",
+    "QUCTc6BB5sX/000002",
+    "QUCTc6BB5sX/000007",
+    "QUCTc6BB5sX/000037",
+    "QUCTc6BB5sX/000047",
+    "QUCTc6BB5sX/000050",
+    "QUCTc6BB5sX/000051",
+    "QUCTc6BB5sX/000052",
+    "QUCTc6BB5sX/000062",
+    "QUCTc6BB5sX/000063",
+    "QUCTc6BB5sX/000066",
+    "QUCTc6BB5sX/000069",
+    "QUCTc6BB5sX/000072",
+    "QUCTc6BB5sX/000075",
+    "QUCTc6BB5sX/000078",
+    "QUCTc6BB5sX/000081",
+    "QUCTc6BB5sX/000085",
+    "QUCTc6BB5sX/000095",
+    "QUCTc6BB5sX/000101",
+    "QUCTc6BB5sX/000116",
+    "QUCTc6BB5sX/000117",
+    "QUCTc6BB5sX/000122",
+    "QUCTc6BB5sX/000123",
+    "QUCTc6BB5sX/000125",
+    "QUCTc6BB5sX/000126",
+    "QUCTc6BB5sX/000127",
+    "QUCTc6BB5sX/000130",
+    "QUCTc6BB5sX/000134",
+    "QUCTc6BB5sX/000137",
+    "QUCTc6BB5sX/000140",
+    "QUCTc6BB5sX/000141",
+    "QUCTc6BB5sX/000166",
+    "QUCTc6BB5sX/000172",
+    "QUCTc6BB5sX/000176",
+    "QUCTc6BB5sX/000177",
+    "QUCTc6BB5sX/000179",
+    "QUCTc6BB5sX/000181",
+    "QUCTc6BB5sX/000182",
+    "QUCTc6BB5sX/000183",
+    "QUCTc6BB5sX/000190",
+    "QUCTc6BB5sX/000191",
+    "QUCTc6BB5sX/000192",
+    "QUCTc6BB5sX/000194",
+    "QUCTc6BB5sX/000195",
+    "QUCTc6BB5sX/000196",
+    "TbHJrupSAjP/000001",
+    "TbHJrupSAjP/000002",
+    "TbHJrupSAjP/000003",
+    "TbHJrupSAjP/000007",
+    "TbHJrupSAjP/000008",
+    "TbHJrupSAjP/000017",
+    "TbHJrupSAjP/000023",
+    "TbHJrupSAjP/000038",
+    "TbHJrupSAjP/000040",
+    "TbHJrupSAjP/000042",
+    "TbHJrupSAjP/000050",
+    "TbHJrupSAjP/000051",
+    "TbHJrupSAjP/000055",
+    "TbHJrupSAjP/000056",
+    "TbHJrupSAjP/000067",
+    "TbHJrupSAjP/000081",
+    "TbHJrupSAjP/000095",
+    "TbHJrupSAjP/000103",
+    "TbHJrupSAjP/000122",
+    "TbHJrupSAjP/000135",
+    "TbHJrupSAjP/000138",
+    "TbHJrupSAjP/000147",
+    "TbHJrupSAjP/000152",
+    "TbHJrupSAjP/000158",
+    "TbHJrupSAjP/000159",
+    "TbHJrupSAjP/000162",
+    "TbHJrupSAjP/000164",
+    "TbHJrupSAjP/000166",
+    "TbHJrupSAjP/000167",
+    "TbHJrupSAjP/000169",
+    "TbHJrupSAjP/000170",
+    "TbHJrupSAjP/000171",
+    "TbHJrupSAjP/000172",
+    "TbHJrupSAjP/000177",
+    "TbHJrupSAjP/000178",
+    "TbHJrupSAjP/000179",
+    "TbHJrupSAjP/000180",
+    "TbHJrupSAjP/000183",
+    "TbHJrupSAjP/000185",
+    "TbHJrupSAjP/000187",
+    "TbHJrupSAjP/000188",
+    "TbHJrupSAjP/000191",
+    "TbHJrupSAjP/000194",
+    "TbHJrupSAjP/000195",
+    "TbHJrupSAjP/000198",
+    "TbHJrupSAjP/000199",
+    "X7HyMhZNoso/000001",
+    "X7HyMhZNoso/000002",
+    "X7HyMhZNoso/000004",
+    "X7HyMhZNoso/000027",
+    "X7HyMhZNoso/000030",
+    "X7HyMhZNoso/000039",
+    "X7HyMhZNoso/000055",
+    "X7HyMhZNoso/000090",
+    "X7HyMhZNoso/000093",
+    "X7HyMhZNoso/000096",
+    "X7HyMhZNoso/000097",
+    "X7HyMhZNoso/000098",
+    "X7HyMhZNoso/000101",
+    "X7HyMhZNoso/000104",
+    "X7HyMhZNoso/000105",
+    "X7HyMhZNoso/000108",
+    "X7HyMhZNoso/000112",
+    "X7HyMhZNoso/000121",
+    "X7HyMhZNoso/000122",
+    "X7HyMhZNoso/000124",
+    "X7HyMhZNoso/000126",
+    "X7HyMhZNoso/000127",
+    "X7HyMhZNoso/000132",
+    "X7HyMhZNoso/000136",
+    "X7HyMhZNoso/000142",
+    "X7HyMhZNoso/000143",
+    "X7HyMhZNoso/000145",
+    "X7HyMhZNoso/000146",
+    "X7HyMhZNoso/000147",
+    "X7HyMhZNoso/000150",
+    "X7HyMhZNoso/000151",
+    "X7HyMhZNoso/000152",
+    "X7HyMhZNoso/000153",
+    "X7HyMhZNoso/000155",
+    "X7HyMhZNoso/000163",
+    "X7HyMhZNoso/000165",
+    "X7HyMhZNoso/000172",
+    "X7HyMhZNoso/000175",
+    "X7HyMhZNoso/000178",
+    "X7HyMhZNoso/000179",
+    "X7HyMhZNoso/000184",
+    "X7HyMhZNoso/000191",
+    "X7HyMhZNoso/000192",
+    "X7HyMhZNoso/000194",
+    "X7HyMhZNoso/000198",
+    "X7HyMhZNoso/000199",
+    "Z6MFQCViBuw/000000",
+    "Z6MFQCViBuw/000002",
+    "Z6MFQCViBuw/000003",
+    "Z6MFQCViBuw/000005",
+    "Z6MFQCViBuw/000011",
+    "Z6MFQCViBuw/000012",
+    "Z6MFQCViBuw/000020",
+    "Z6MFQCViBuw/000043",
+    "Z6MFQCViBuw/000056",
+    "Z6MFQCViBuw/000059",
+    "Z6MFQCViBuw/000078",
+    "Z6MFQCViBuw/000113",
+    "Z6MFQCViBuw/000119",
+    "Z6MFQCViBuw/000120",
+    "Z6MFQCViBuw/000122",
+    "Z6MFQCViBuw/000124",
+    "Z6MFQCViBuw/000125",
+    "Z6MFQCViBuw/000127",
+    "Z6MFQCViBuw/000128",
+    "Z6MFQCViBuw/000129",
+    "Z6MFQCViBuw/000133",
+    "Z6MFQCViBuw/000137",
+    "Z6MFQCViBuw/000152",
+    "Z6MFQCViBuw/000160",
+    "Z6MFQCViBuw/000169",
+    "Z6MFQCViBuw/000175",
+    "Z6MFQCViBuw/000176",
+    "Z6MFQCViBuw/000177",
+    "Z6MFQCViBuw/000178",
+    "Z6MFQCViBuw/000182",
+    "Z6MFQCViBuw/000183",
+    "Z6MFQCViBuw/000185",
+    "Z6MFQCViBuw/000186",
+    "Z6MFQCViBuw/000187",
+    "Z6MFQCViBuw/000188",
+    "Z6MFQCViBuw/000189",
+    "Z6MFQCViBuw/000190",
+    "Z6MFQCViBuw/000191",
+    "Z6MFQCViBuw/000192",
+    "Z6MFQCViBuw/000193",
+    "Z6MFQCViBuw/000194",
+    "Z6MFQCViBuw/000195",
+    "Z6MFQCViBuw/000196",
+    "Z6MFQCViBuw/000197",
+    "Z6MFQCViBuw/000199",
+    "oLBMNvg9in8/000004",
+    "oLBMNvg9in8/000012",
+    "oLBMNvg9in8/000013",
+    "oLBMNvg9in8/000020",
+    "oLBMNvg9in8/000032",
+    "oLBMNvg9in8/000036",
+    "oLBMNvg9in8/000043",
+    "oLBMNvg9in8/000056",
+    "oLBMNvg9in8/000060",
+    "oLBMNvg9in8/000098",
+    "oLBMNvg9in8/000108",
+    "oLBMNvg9in8/000118",
+    "oLBMNvg9in8/000121",
+    "oLBMNvg9in8/000145",
+    "oLBMNvg9in8/000146",
+    "oLBMNvg9in8/000147",
+    "oLBMNvg9in8/000149",
+    "oLBMNvg9in8/000150",
+    "oLBMNvg9in8/000151",
+    "oLBMNvg9in8/000163",
+    "oLBMNvg9in8/000164",
+    "oLBMNvg9in8/000165",
+    "oLBMNvg9in8/000170",
+    "oLBMNvg9in8/000173",
+    "oLBMNvg9in8/000174",
+    "oLBMNvg9in8/000175",
+    "oLBMNvg9in8/000176",
+    "oLBMNvg9in8/000178",
+    "oLBMNvg9in8/000179",
+    "oLBMNvg9in8/000180",
+    "oLBMNvg9in8/000181",
+    "oLBMNvg9in8/000182",
+    "oLBMNvg9in8/000183",
+    "oLBMNvg9in8/000184",
+    "oLBMNvg9in8/000185",
+    "oLBMNvg9in8/000186",
+    "oLBMNvg9in8/000187",
+    "oLBMNvg9in8/000188",
+    "oLBMNvg9in8/000189",
+    "oLBMNvg9in8/000190",
+    "oLBMNvg9in8/000191",
+    "oLBMNvg9in8/000193",
+    "oLBMNvg9in8/000195",
+    "oLBMNvg9in8/000197",
+    "oLBMNvg9in8/000199",
+    "oLBMNvg9in8/000200",
+    "pLe4wQe7qrG/000000",
+    "pLe4wQe7qrG/000002",
+    "pLe4wQe7qrG/000005",
+    "pLe4wQe7qrG/000006",
+    "pLe4wQe7qrG/000007",
+    "pLe4wQe7qrG/000009",
+    "pLe4wQe7qrG/000012",
+    "pLe4wQe7qrG/000013",
+    "pLe4wQe7qrG/000015",
+    "pLe4wQe7qrG/000017",
+    "pLe4wQe7qrG/000019",
+    "pLe4wQe7qrG/000020",
+    "pLe4wQe7qrG/000021",
+    "pLe4wQe7qrG/000023",
+    "pLe4wQe7qrG/000026",
+    "pLe4wQe7qrG/000030",
+    "pLe4wQe7qrG/000040",
+    "pLe4wQe7qrG/000043",
+    "pLe4wQe7qrG/000055",
+    "pLe4wQe7qrG/000067",
+    "pLe4wQe7qrG/000074",
+    "pLe4wQe7qrG/000076",
+    "pLe4wQe7qrG/000080",
+    "pLe4wQe7qrG/000084",
+    "pLe4wQe7qrG/000095",
+    "pLe4wQe7qrG/000129",
+    "pLe4wQe7qrG/000131",
+    "pLe4wQe7qrG/000132",
+    "pLe4wQe7qrG/000138",
+    "pLe4wQe7qrG/000139",
+    "pLe4wQe7qrG/000156",
+    "pLe4wQe7qrG/000164",
+    "pLe4wQe7qrG/000167",
+    "pLe4wQe7qrG/000171",
+    "pLe4wQe7qrG/000173",
+    "pLe4wQe7qrG/000174",
+    "pLe4wQe7qrG/000175",
+    "pLe4wQe7qrG/000179",
+    "pLe4wQe7qrG/000180",
+    "pLe4wQe7qrG/000182",
+    "pLe4wQe7qrG/000183",
+    "pLe4wQe7qrG/000191",
+    "pLe4wQe7qrG/000193",
+    "pLe4wQe7qrG/000194",
+    "pLe4wQe7qrG/000197",
+    "x8F5xyUWy9e/000000",
+    "x8F5xyUWy9e/000005",
+    "x8F5xyUWy9e/000008",
+    "x8F5xyUWy9e/000012",
+    "x8F5xyUWy9e/000018",
+    "x8F5xyUWy9e/000029",
+    "x8F5xyUWy9e/000031",
+    "x8F5xyUWy9e/000034",
+    "x8F5xyUWy9e/000050",
+    "x8F5xyUWy9e/000054",
+    "x8F5xyUWy9e/000056",
+    "x8F5xyUWy9e/000059",
+    "x8F5xyUWy9e/000069",
+    "x8F5xyUWy9e/000072",
+    "x8F5xyUWy9e/000077",
+    "x8F5xyUWy9e/000078",
+    "x8F5xyUWy9e/000088",
+    "x8F5xyUWy9e/000089",
+    "x8F5xyUWy9e/000093",
+    "x8F5xyUWy9e/000096",
+    "x8F5xyUWy9e/000111",
+    "x8F5xyUWy9e/000112",
+    "x8F5xyUWy9e/000116",
+    "x8F5xyUWy9e/000125",
+    "x8F5xyUWy9e/000134",
+    "x8F5xyUWy9e/000136",
+    "x8F5xyUWy9e/000137",
+    "x8F5xyUWy9e/000139",
+    "x8F5xyUWy9e/000145",
+    "x8F5xyUWy9e/000146",
+    "x8F5xyUWy9e/000147",
+    "x8F5xyUWy9e/000148",
+    "x8F5xyUWy9e/000149",
+    "x8F5xyUWy9e/000150",
+    "x8F5xyUWy9e/000152",
+    "x8F5xyUWy9e/000153",
+    "x8F5xyUWy9e/000154",
+    "x8F5xyUWy9e/000155",
+    "x8F5xyUWy9e/000158",
+    "x8F5xyUWy9e/000159",
+    "x8F5xyUWy9e/000163",
+    "x8F5xyUWy9e/000166",
+    "x8F5xyUWy9e/000181",
+    "x8F5xyUWy9e/000182",
+    "x8F5xyUWy9e/000192",
+    "zsNo4HB9uLZ/000008",
+    "zsNo4HB9uLZ/000011",
+    "zsNo4HB9uLZ/000016",
+    "zsNo4HB9uLZ/000018",
+    "zsNo4HB9uLZ/000021",
+    "zsNo4HB9uLZ/000025",
+    "zsNo4HB9uLZ/000039",
+    "zsNo4HB9uLZ/000050",
+    "zsNo4HB9uLZ/000059",
+    "zsNo4HB9uLZ/000062",
+    "zsNo4HB9uLZ/000063",
+    "zsNo4HB9uLZ/000064",
+    "zsNo4HB9uLZ/000082",
+    "zsNo4HB9uLZ/000109",
+    "zsNo4HB9uLZ/000117",
+    "zsNo4HB9uLZ/000134",
+    "zsNo4HB9uLZ/000135",
+    "zsNo4HB9uLZ/000138",
+    "zsNo4HB9uLZ/000142",
+    "zsNo4HB9uLZ/000143",
+    "zsNo4HB9uLZ/000146",
+    "zsNo4HB9uLZ/000148",
+    "zsNo4HB9uLZ/000150",
+    "zsNo4HB9uLZ/000152",
+    "zsNo4HB9uLZ/000157",
+    "zsNo4HB9uLZ/000159",
+    "zsNo4HB9uLZ/000162",
+    "zsNo4HB9uLZ/000166",
+    "zsNo4HB9uLZ/000167",
+    "zsNo4HB9uLZ/000170",
+    "zsNo4HB9uLZ/000173",
+    "zsNo4HB9uLZ/000174",
+    "zsNo4HB9uLZ/000175",
+    "zsNo4HB9uLZ/000178",
+    "zsNo4HB9uLZ/000179",
+    "zsNo4HB9uLZ/000180",
+    "zsNo4HB9uLZ/000182",
+    "zsNo4HB9uLZ/000183",
+    "zsNo4HB9uLZ/000186",
+    "zsNo4HB9uLZ/000188",
+    "zsNo4HB9uLZ/000189",
+    "zsNo4HB9uLZ/000190",
+    "zsNo4HB9uLZ/000193",
+    "zsNo4HB9uLZ/000196",
+    "zsNo4HB9uLZ/000197"
+  ],
+  "episodes": [
+    {
+      "index": 0,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000008",
+      "source_episode_id": "8",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 2.74057
+    },
+    {
+      "index": 1,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000034",
+      "source_episode_id": "34",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 7.55874
+    },
+    {
+      "index": 2,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000036",
+      "source_episode_id": "1",
+      "goal_category": "sofa",
+      "published_geodesic_m": 5.51147
+    },
+    {
+      "index": 3,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000040",
+      "source_episode_id": "5",
+      "goal_category": "sofa",
+      "published_geodesic_m": 13.42751
+    },
+    {
+      "index": 4,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000046",
+      "source_episode_id": "5",
+      "goal_category": "table",
+      "published_geodesic_m": 11.20376
+    },
+    {
+      "index": 5,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000052",
+      "source_episode_id": "11",
+      "goal_category": "table",
+      "published_geodesic_m": 6.89383
+    },
+    {
+      "index": 6,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000089",
+      "source_episode_id": "23",
+      "goal_category": "chair",
+      "published_geodesic_m": 11.89252
+    },
+    {
+      "index": 7,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000095",
+      "source_episode_id": "29",
+      "goal_category": "chair",
+      "published_geodesic_m": 7.21578
+    },
+    {
+      "index": 8,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000105",
+      "source_episode_id": "1",
+      "goal_category": "cushion",
+      "published_geodesic_m": 14.52613
+    },
+    {
+      "index": 9,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000107",
+      "source_episode_id": "3",
+      "goal_category": "cushion",
+      "published_geodesic_m": 7.47997
+    },
+    {
+      "index": 10,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000123",
+      "source_episode_id": "19",
+      "goal_category": "cushion",
+      "published_geodesic_m": 9.26649
+    },
+    {
+      "index": 11,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000125",
+      "source_episode_id": "0",
+      "goal_category": "plant",
+      "published_geodesic_m": 10.12108
+    },
+    {
+      "index": 12,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000130",
+      "source_episode_id": "5",
+      "goal_category": "plant",
+      "published_geodesic_m": 11.99727
+    },
+    {
+      "index": 13,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000133",
+      "source_episode_id": "0",
+      "goal_category": "counter",
+      "published_geodesic_m": 17.89238
+    },
+    {
+      "index": 14,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000139",
+      "source_episode_id": "6",
+      "goal_category": "counter",
+      "published_geodesic_m": 10.32033
+    },
+    {
+      "index": 15,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000142",
+      "source_episode_id": "9",
+      "goal_category": "counter",
+      "published_geodesic_m": 13.05052
+    },
+    {
+      "index": 16,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000146",
+      "source_episode_id": "1",
+      "goal_category": "sink",
+      "published_geodesic_m": 6.18764
+    },
+    {
+      "index": 17,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000150",
+      "source_episode_id": "5",
+      "goal_category": "sink",
+      "published_geodesic_m": 14.89002
+    },
+    {
+      "index": 18,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000151",
+      "source_episode_id": "6",
+      "goal_category": "sink",
+      "published_geodesic_m": 17.02983
+    },
+    {
+      "index": 19,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000154",
+      "source_episode_id": "2",
+      "goal_category": "picture",
+      "published_geodesic_m": 17.42528
+    },
+    {
+      "index": 20,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000160",
+      "source_episode_id": "8",
+      "goal_category": "picture",
+      "published_geodesic_m": 6.17868
+    },
+    {
+      "index": 21,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000162",
+      "source_episode_id": "0",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 22.7845
+    },
+    {
+      "index": 22,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000163",
+      "source_episode_id": "1",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 23.09785
+    },
+    {
+      "index": 23,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000164",
+      "source_episode_id": "2",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 27.98628
+    },
+    {
+      "index": 24,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000166",
+      "source_episode_id": "1",
+      "goal_category": "toilet",
+      "published_geodesic_m": 11.77632
+    },
+    {
+      "index": 25,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000167",
+      "source_episode_id": "2",
+      "goal_category": "toilet",
+      "published_geodesic_m": 14.4763
+    },
+    {
+      "index": 26,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000168",
+      "source_episode_id": "3",
+      "goal_category": "toilet",
+      "published_geodesic_m": 23.9239
+    },
+    {
+      "index": 27,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000170",
+      "source_episode_id": "1",
+      "goal_category": "towel",
+      "published_geodesic_m": 13.52523
+    },
+    {
+      "index": 28,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000171",
+      "source_episode_id": "2",
+      "goal_category": "towel",
+      "published_geodesic_m": 12.23526
+    },
+    {
+      "index": 29,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000172",
+      "source_episode_id": "3",
+      "goal_category": "towel",
+      "published_geodesic_m": 13.66272
+    },
+    {
+      "index": 30,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000176",
+      "source_episode_id": "1",
+      "goal_category": "seating",
+      "published_geodesic_m": 1.05181
+    },
+    {
+      "index": 31,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000178",
+      "source_episode_id": "3",
+      "goal_category": "seating",
+      "published_geodesic_m": 17.07543
+    },
+    {
+      "index": 32,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000182",
+      "source_episode_id": "3",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 9.78438
+    },
+    {
+      "index": 33,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000184",
+      "source_episode_id": "5",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 18.89089
+    },
+    {
+      "index": 34,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000185",
+      "source_episode_id": "6",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 23.40595
+    },
+    {
+      "index": 35,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000186",
+      "source_episode_id": "0",
+      "goal_category": "bed",
+      "published_geodesic_m": 18.3771
+    },
+    {
+      "index": 36,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000187",
+      "source_episode_id": "1",
+      "goal_category": "bed",
+      "published_geodesic_m": 13.03146
+    },
+    {
+      "index": 37,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000188",
+      "source_episode_id": "2",
+      "goal_category": "bed",
+      "published_geodesic_m": 15.88871
+    },
+    {
+      "index": 38,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000191",
+      "source_episode_id": "1",
+      "goal_category": "shower",
+      "published_geodesic_m": 14.65618
+    },
+    {
+      "index": 39,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000192",
+      "source_episode_id": "2",
+      "goal_category": "shower",
+      "published_geodesic_m": 7.50024
+    },
+    {
+      "index": 40,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000193",
+      "source_episode_id": "0",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 16.07266
+    },
+    {
+      "index": 41,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000194",
+      "source_episode_id": "1",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 18.10643
+    },
+    {
+      "index": 42,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000195",
+      "source_episode_id": "0",
+      "goal_category": "clothes",
+      "published_geodesic_m": 27.36931
+    },
+    {
+      "index": 43,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000196",
+      "source_episode_id": "1",
+      "goal_category": "clothes",
+      "published_geodesic_m": 12.88773
+    },
+    {
+      "index": 44,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000197",
+      "source_episode_id": "2",
+      "goal_category": "clothes",
+      "published_geodesic_m": 29.28407
+    },
+    {
+      "index": 45,
+      "scene_id": "2azQ1b91cZZ",
+      "episode_id": "2azQ1b91cZZ/000199",
+      "source_episode_id": "0",
+      "goal_category": "stool",
+      "published_geodesic_m": 10.93347
+    },
+    {
+      "index": 46,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000011",
+      "source_episode_id": "11",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 17.32325
+    },
+    {
+      "index": 47,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000016",
+      "source_episode_id": "16",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 13.62184
+    },
+    {
+      "index": 48,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000017",
+      "source_episode_id": "17",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 14.56687
+    },
+    {
+      "index": 49,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000023",
+      "source_episode_id": "23",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 15.38613
+    },
+    {
+      "index": 50,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000026",
+      "source_episode_id": "26",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 16.65331
+    },
+    {
+      "index": 51,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000035",
+      "source_episode_id": "0",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 29.68436
+    },
+    {
+      "index": 52,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000036",
+      "source_episode_id": "1",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 7.7613
+    },
+    {
+      "index": 53,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000037",
+      "source_episode_id": "2",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 19.04024
+    },
+    {
+      "index": 54,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000038",
+      "source_episode_id": "3",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 25.56091
+    },
+    {
+      "index": 55,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000041",
+      "source_episode_id": "2",
+      "goal_category": "picture",
+      "published_geodesic_m": 10.6351
+    },
+    {
+      "index": 56,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000042",
+      "source_episode_id": "3",
+      "goal_category": "picture",
+      "published_geodesic_m": 14.48343
+    },
+    {
+      "index": 57,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000043",
+      "source_episode_id": "4",
+      "goal_category": "picture",
+      "published_geodesic_m": 13.01991
+    },
+    {
+      "index": 58,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000045",
+      "source_episode_id": "6",
+      "goal_category": "picture",
+      "published_geodesic_m": 8.96663
+    },
+    {
+      "index": 59,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000052",
+      "source_episode_id": "6",
+      "goal_category": "counter",
+      "published_geodesic_m": 20.52751
+    },
+    {
+      "index": 60,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000055",
+      "source_episode_id": "9",
+      "goal_category": "counter",
+      "published_geodesic_m": 4.05392
+    },
+    {
+      "index": 61,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000056",
+      "source_episode_id": "10",
+      "goal_category": "counter",
+      "published_geodesic_m": 19.92915
+    },
+    {
+      "index": 62,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000057",
+      "source_episode_id": "11",
+      "goal_category": "counter",
+      "published_geodesic_m": 5.93271
+    },
+    {
+      "index": 63,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000065",
+      "source_episode_id": "5",
+      "goal_category": "chair",
+      "published_geodesic_m": 11.48367
+    },
+    {
+      "index": 64,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000084",
+      "source_episode_id": "24",
+      "goal_category": "chair",
+      "published_geodesic_m": 17.90514
+    },
+    {
+      "index": 65,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000086",
+      "source_episode_id": "26",
+      "goal_category": "chair",
+      "published_geodesic_m": 1.75163
+    },
+    {
+      "index": 66,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000110",
+      "source_episode_id": "50",
+      "goal_category": "chair",
+      "published_geodesic_m": 8.28119
+    },
+    {
+      "index": 67,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000123",
+      "source_episode_id": "0",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 24.03723
+    },
+    {
+      "index": 68,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000130",
+      "source_episode_id": "7",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 15.2416
+    },
+    {
+      "index": 69,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000132",
+      "source_episode_id": "9",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 17.65331
+    },
+    {
+      "index": 70,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000133",
+      "source_episode_id": "10",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 10.19402
+    },
+    {
+      "index": 71,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000134",
+      "source_episode_id": "0",
+      "goal_category": "table",
+      "published_geodesic_m": 18.97491
+    },
+    {
+      "index": 72,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000142",
+      "source_episode_id": "8",
+      "goal_category": "table",
+      "published_geodesic_m": 2.31031
+    },
+    {
+      "index": 73,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000144",
+      "source_episode_id": "10",
+      "goal_category": "table",
+      "published_geodesic_m": 19.48629
+    },
+    {
+      "index": 74,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000146",
+      "source_episode_id": "12",
+      "goal_category": "table",
+      "published_geodesic_m": 15.14192
+    },
+    {
+      "index": 75,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000154",
+      "source_episode_id": "6",
+      "goal_category": "stool",
+      "published_geodesic_m": 20.50867
+    },
+    {
+      "index": 76,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000157",
+      "source_episode_id": "9",
+      "goal_category": "stool",
+      "published_geodesic_m": 9.04759
+    },
+    {
+      "index": 77,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000163",
+      "source_episode_id": "15",
+      "goal_category": "stool",
+      "published_geodesic_m": 18.09136
+    },
+    {
+      "index": 78,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000168",
+      "source_episode_id": "20",
+      "goal_category": "stool",
+      "published_geodesic_m": 4.66875
+    },
+    {
+      "index": 79,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000170",
+      "source_episode_id": "22",
+      "goal_category": "stool",
+      "published_geodesic_m": 4.37412
+    },
+    {
+      "index": 80,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000179",
+      "source_episode_id": "3",
+      "goal_category": "plant",
+      "published_geodesic_m": 10.74162
+    },
+    {
+      "index": 81,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000180",
+      "source_episode_id": "4",
+      "goal_category": "plant",
+      "published_geodesic_m": 4.98826
+    },
+    {
+      "index": 82,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000181",
+      "source_episode_id": "5",
+      "goal_category": "plant",
+      "published_geodesic_m": 12.52011
+    },
+    {
+      "index": 83,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000188",
+      "source_episode_id": "12",
+      "goal_category": "plant",
+      "published_geodesic_m": 6.50452
+    },
+    {
+      "index": 84,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000190",
+      "source_episode_id": "0",
+      "goal_category": "towel",
+      "published_geodesic_m": 7.98524
+    },
+    {
+      "index": 85,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000191",
+      "source_episode_id": "1",
+      "goal_category": "towel",
+      "published_geodesic_m": 6.98373
+    },
+    {
+      "index": 86,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000192",
+      "source_episode_id": "2",
+      "goal_category": "towel",
+      "published_geodesic_m": 12.86612
+    },
+    {
+      "index": 87,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000193",
+      "source_episode_id": "3",
+      "goal_category": "towel",
+      "published_geodesic_m": 13.84795
+    },
+    {
+      "index": 88,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000194",
+      "source_episode_id": "0",
+      "goal_category": "sofa",
+      "published_geodesic_m": 19.18588
+    },
+    {
+      "index": 89,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000195",
+      "source_episode_id": "1",
+      "goal_category": "sofa",
+      "published_geodesic_m": 7.20101
+    },
+    {
+      "index": 90,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000198",
+      "source_episode_id": "4",
+      "goal_category": "sofa",
+      "published_geodesic_m": 13.20048
+    },
+    {
+      "index": 91,
+      "scene_id": "8194nk5LbLH",
+      "episode_id": "8194nk5LbLH/000199",
+      "source_episode_id": "5",
+      "goal_category": "sofa",
+      "published_geodesic_m": 15.72318
+    },
+    {
+      "index": 92,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000000",
+      "source_episode_id": "0",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 10.75317
+    },
+    {
+      "index": 93,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000001",
+      "source_episode_id": "1",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 11.48233
+    },
+    {
+      "index": 94,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000009",
+      "source_episode_id": "9",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 11.00845
+    },
+    {
+      "index": 95,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000010",
+      "source_episode_id": "0",
+      "goal_category": "shower",
+      "published_geodesic_m": 26.72721
+    },
+    {
+      "index": 96,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000012",
+      "source_episode_id": "2",
+      "goal_category": "shower",
+      "published_geodesic_m": 23.96748
+    },
+    {
+      "index": 97,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000018",
+      "source_episode_id": "5",
+      "goal_category": "picture",
+      "published_geodesic_m": 10.75412
+    },
+    {
+      "index": 98,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000020",
+      "source_episode_id": "7",
+      "goal_category": "picture",
+      "published_geodesic_m": 9.5482
+    },
+    {
+      "index": 99,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000024",
+      "source_episode_id": "11",
+      "goal_category": "picture",
+      "published_geodesic_m": 18.85085
+    },
+    {
+      "index": 100,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000029",
+      "source_episode_id": "0",
+      "goal_category": "toilet",
+      "published_geodesic_m": 12.26908
+    },
+    {
+      "index": 101,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000030",
+      "source_episode_id": "1",
+      "goal_category": "toilet",
+      "published_geodesic_m": 12.97285
+    },
+    {
+      "index": 102,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000031",
+      "source_episode_id": "2",
+      "goal_category": "toilet",
+      "published_geodesic_m": 12.72309
+    },
+    {
+      "index": 103,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000032",
+      "source_episode_id": "0",
+      "goal_category": "towel",
+      "published_geodesic_m": 19.3146
+    },
+    {
+      "index": 104,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000034",
+      "source_episode_id": "1",
+      "goal_category": "sink",
+      "published_geodesic_m": 13.12075
+    },
+    {
+      "index": 105,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000035",
+      "source_episode_id": "2",
+      "goal_category": "sink",
+      "published_geodesic_m": 7.30061
+    },
+    {
+      "index": 106,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000036",
+      "source_episode_id": "3",
+      "goal_category": "sink",
+      "published_geodesic_m": 11.80935
+    },
+    {
+      "index": 107,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000043",
+      "source_episode_id": "6",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 5.88322
+    },
+    {
+      "index": 108,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000044",
+      "source_episode_id": "7",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 8.15214
+    },
+    {
+      "index": 109,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000045",
+      "source_episode_id": "8",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 6.49097
+    },
+    {
+      "index": 110,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000050",
+      "source_episode_id": "3",
+      "goal_category": "bed",
+      "published_geodesic_m": 9.32312
+    },
+    {
+      "index": 111,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000051",
+      "source_episode_id": "4",
+      "goal_category": "bed",
+      "published_geodesic_m": 9.22153
+    },
+    {
+      "index": 112,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000052",
+      "source_episode_id": "5",
+      "goal_category": "bed",
+      "published_geodesic_m": 23.80294
+    },
+    {
+      "index": 113,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000068",
+      "source_episode_id": "15",
+      "goal_category": "cushion",
+      "published_geodesic_m": 2.08468
+    },
+    {
+      "index": 114,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000086",
+      "source_episode_id": "33",
+      "goal_category": "cushion",
+      "published_geodesic_m": 2.4254
+    },
+    {
+      "index": 115,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000096",
+      "source_episode_id": "43",
+      "goal_category": "cushion",
+      "published_geodesic_m": 1.43083
+    },
+    {
+      "index": 116,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000109",
+      "source_episode_id": "11",
+      "goal_category": "chair",
+      "published_geodesic_m": 2.91494
+    },
+    {
+      "index": 117,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000115",
+      "source_episode_id": "17",
+      "goal_category": "chair",
+      "published_geodesic_m": 3.95227
+    },
+    {
+      "index": 118,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000117",
+      "source_episode_id": "19",
+      "goal_category": "chair",
+      "published_geodesic_m": 3.85791
+    },
+    {
+      "index": 119,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000144",
+      "source_episode_id": "1",
+      "goal_category": "stool",
+      "published_geodesic_m": 7.96082
+    },
+    {
+      "index": 120,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000148",
+      "source_episode_id": "5",
+      "goal_category": "stool",
+      "published_geodesic_m": 4.5536
+    },
+    {
+      "index": 121,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000149",
+      "source_episode_id": "6",
+      "goal_category": "stool",
+      "published_geodesic_m": 3.92129
+    },
+    {
+      "index": 122,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000153",
+      "source_episode_id": "0",
+      "goal_category": "plant",
+      "published_geodesic_m": 12.12833
+    },
+    {
+      "index": 123,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000154",
+      "source_episode_id": "1",
+      "goal_category": "plant",
+      "published_geodesic_m": 14.28298
+    },
+    {
+      "index": 124,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000155",
+      "source_episode_id": "2",
+      "goal_category": "plant",
+      "published_geodesic_m": 14.20596
+    },
+    {
+      "index": 125,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000179",
+      "source_episode_id": "23",
+      "goal_category": "table",
+      "published_geodesic_m": 3.2311
+    },
+    {
+      "index": 126,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000181",
+      "source_episode_id": "25",
+      "goal_category": "table",
+      "published_geodesic_m": 7.12663
+    },
+    {
+      "index": 127,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000183",
+      "source_episode_id": "1",
+      "goal_category": "seating",
+      "published_geodesic_m": 14.84124
+    },
+    {
+      "index": 128,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000186",
+      "source_episode_id": "4",
+      "goal_category": "seating",
+      "published_geodesic_m": 7.00019
+    },
+    {
+      "index": 129,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000187",
+      "source_episode_id": "5",
+      "goal_category": "seating",
+      "published_geodesic_m": 8.00225
+    },
+    {
+      "index": 130,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000189",
+      "source_episode_id": "1",
+      "goal_category": "sofa",
+      "published_geodesic_m": 12.91629
+    },
+    {
+      "index": 131,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000191",
+      "source_episode_id": "3",
+      "goal_category": "sofa",
+      "published_geodesic_m": 7.8129
+    },
+    {
+      "index": 132,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000193",
+      "source_episode_id": "5",
+      "goal_category": "sofa",
+      "published_geodesic_m": 3.05431
+    },
+    {
+      "index": 133,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000194",
+      "source_episode_id": "0",
+      "goal_category": "counter",
+      "published_geodesic_m": 2.15606
+    },
+    {
+      "index": 134,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000195",
+      "source_episode_id": "1",
+      "goal_category": "counter",
+      "published_geodesic_m": 5.21116
+    },
+    {
+      "index": 135,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000196",
+      "source_episode_id": "2",
+      "goal_category": "counter",
+      "published_geodesic_m": 5.70287
+    },
+    {
+      "index": 136,
+      "scene_id": "EU6Fwq7SyZv",
+      "episode_id": "EU6Fwq7SyZv/000197",
+      "source_episode_id": "0",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 1.00329
+    },
+    {
+      "index": 137,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000000",
+      "source_episode_id": "0",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 11.15942
+    },
+    {
+      "index": 138,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000002",
+      "source_episode_id": "2",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 10.16324
+    },
+    {
+      "index": 139,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000007",
+      "source_episode_id": "7",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 25.29739
+    },
+    {
+      "index": 140,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000037",
+      "source_episode_id": "27",
+      "goal_category": "chair",
+      "published_geodesic_m": 10.51027
+    },
+    {
+      "index": 141,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000047",
+      "source_episode_id": "37",
+      "goal_category": "chair",
+      "published_geodesic_m": 2.6278
+    },
+    {
+      "index": 142,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000050",
+      "source_episode_id": "0",
+      "goal_category": "toilet",
+      "published_geodesic_m": 12.99333
+    },
+    {
+      "index": 143,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000051",
+      "source_episode_id": "1",
+      "goal_category": "toilet",
+      "published_geodesic_m": 11.49931
+    },
+    {
+      "index": 144,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000052",
+      "source_episode_id": "2",
+      "goal_category": "toilet",
+      "published_geodesic_m": 11.95457
+    },
+    {
+      "index": 145,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000062",
+      "source_episode_id": "7",
+      "goal_category": "towel",
+      "published_geodesic_m": 10.90556
+    },
+    {
+      "index": 146,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000063",
+      "source_episode_id": "8",
+      "goal_category": "towel",
+      "published_geodesic_m": 4.73239
+    },
+    {
+      "index": 147,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000066",
+      "source_episode_id": "0",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 7.69581
+    },
+    {
+      "index": 148,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000069",
+      "source_episode_id": "2",
+      "goal_category": "sink",
+      "published_geodesic_m": 5.09534
+    },
+    {
+      "index": 149,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000072",
+      "source_episode_id": "5",
+      "goal_category": "sink",
+      "published_geodesic_m": 8.23033
+    },
+    {
+      "index": 150,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000075",
+      "source_episode_id": "8",
+      "goal_category": "sink",
+      "published_geodesic_m": 2.10725
+    },
+    {
+      "index": 151,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000078",
+      "source_episode_id": "0",
+      "goal_category": "stool",
+      "published_geodesic_m": 18.05945
+    },
+    {
+      "index": 152,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000081",
+      "source_episode_id": "3",
+      "goal_category": "stool",
+      "published_geodesic_m": 20.15587
+    },
+    {
+      "index": 153,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000085",
+      "source_episode_id": "7",
+      "goal_category": "stool",
+      "published_geodesic_m": 17.56328
+    },
+    {
+      "index": 154,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000095",
+      "source_episode_id": "9",
+      "goal_category": "table",
+      "published_geodesic_m": 1.80104
+    },
+    {
+      "index": 155,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000101",
+      "source_episode_id": "15",
+      "goal_category": "table",
+      "published_geodesic_m": 14.84701
+    },
+    {
+      "index": 156,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000116",
+      "source_episode_id": "0",
+      "goal_category": "sofa",
+      "published_geodesic_m": 5.89316
+    },
+    {
+      "index": 157,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000117",
+      "source_episode_id": "1",
+      "goal_category": "sofa",
+      "published_geodesic_m": 14.2949
+    },
+    {
+      "index": 158,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000122",
+      "source_episode_id": "1",
+      "goal_category": "bed",
+      "published_geodesic_m": 29.69774
+    },
+    {
+      "index": 159,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000123",
+      "source_episode_id": "2",
+      "goal_category": "bed",
+      "published_geodesic_m": 8.87137
+    },
+    {
+      "index": 160,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000125",
+      "source_episode_id": "0",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 22.79759
+    },
+    {
+      "index": 161,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000126",
+      "source_episode_id": "0",
+      "goal_category": "cushion",
+      "published_geodesic_m": 8.29593
+    },
+    {
+      "index": 162,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000127",
+      "source_episode_id": "1",
+      "goal_category": "cushion",
+      "published_geodesic_m": 11.00978
+    },
+    {
+      "index": 163,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000130",
+      "source_episode_id": "4",
+      "goal_category": "cushion",
+      "published_geodesic_m": 8.7071
+    },
+    {
+      "index": 164,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000134",
+      "source_episode_id": "3",
+      "goal_category": "plant",
+      "published_geodesic_m": 14.85478
+    },
+    {
+      "index": 165,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000137",
+      "source_episode_id": "6",
+      "goal_category": "plant",
+      "published_geodesic_m": 8.36834
+    },
+    {
+      "index": 166,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000140",
+      "source_episode_id": "2",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 15.75793
+    },
+    {
+      "index": 167,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000141",
+      "source_episode_id": "3",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 4.58732
+    },
+    {
+      "index": 168,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000166",
+      "source_episode_id": "6",
+      "goal_category": "picture",
+      "published_geodesic_m": 8.93923
+    },
+    {
+      "index": 169,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000172",
+      "source_episode_id": "12",
+      "goal_category": "picture",
+      "published_geodesic_m": 11.9276
+    },
+    {
+      "index": 170,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000176",
+      "source_episode_id": "0",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 26.59092
+    },
+    {
+      "index": 171,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000177",
+      "source_episode_id": "1",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 7.97263
+    },
+    {
+      "index": 172,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000179",
+      "source_episode_id": "3",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 12.82233
+    },
+    {
+      "index": 173,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000181",
+      "source_episode_id": "0",
+      "goal_category": "seating",
+      "published_geodesic_m": 4.19617
+    },
+    {
+      "index": 174,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000182",
+      "source_episode_id": "1",
+      "goal_category": "seating",
+      "published_geodesic_m": 9.88559
+    },
+    {
+      "index": 175,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000183",
+      "source_episode_id": "0",
+      "goal_category": "counter",
+      "published_geodesic_m": 20.32252
+    },
+    {
+      "index": 176,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000190",
+      "source_episode_id": "7",
+      "goal_category": "counter",
+      "published_geodesic_m": 4.66095
+    },
+    {
+      "index": 177,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000191",
+      "source_episode_id": "0",
+      "goal_category": "shower",
+      "published_geodesic_m": 11.4203
+    },
+    {
+      "index": 178,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000192",
+      "source_episode_id": "1",
+      "goal_category": "shower",
+      "published_geodesic_m": 21.47834
+    },
+    {
+      "index": 179,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000194",
+      "source_episode_id": "0",
+      "goal_category": "clothes",
+      "published_geodesic_m": 8.69821
+    },
+    {
+      "index": 180,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000195",
+      "source_episode_id": "1",
+      "goal_category": "clothes",
+      "published_geodesic_m": 28.42686
+    },
+    {
+      "index": 181,
+      "scene_id": "QUCTc6BB5sX",
+      "episode_id": "QUCTc6BB5sX/000196",
+      "source_episode_id": "2",
+      "goal_category": "clothes",
+      "published_geodesic_m": 13.63333
+    },
+    {
+      "index": 182,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000001",
+      "source_episode_id": "1",
+      "goal_category": "counter",
+      "published_geodesic_m": 9.43183
+    },
+    {
+      "index": 183,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000002",
+      "source_episode_id": "2",
+      "goal_category": "counter",
+      "published_geodesic_m": 4.67619
+    },
+    {
+      "index": 184,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000003",
+      "source_episode_id": "3",
+      "goal_category": "counter",
+      "published_geodesic_m": 12.23781
+    },
+    {
+      "index": 185,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000007",
+      "source_episode_id": "1",
+      "goal_category": "plant",
+      "published_geodesic_m": 8.85808
+    },
+    {
+      "index": 186,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000008",
+      "source_episode_id": "2",
+      "goal_category": "plant",
+      "published_geodesic_m": 5.93817
+    },
+    {
+      "index": 187,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000017",
+      "source_episode_id": "11",
+      "goal_category": "plant",
+      "published_geodesic_m": 5.44343
+    },
+    {
+      "index": 188,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000023",
+      "source_episode_id": "2",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 2.19602
+    },
+    {
+      "index": 189,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000038",
+      "source_episode_id": "17",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 7.5329
+    },
+    {
+      "index": 190,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000040",
+      "source_episode_id": "0",
+      "goal_category": "stool",
+      "published_geodesic_m": 7.71726
+    },
+    {
+      "index": 191,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000042",
+      "source_episode_id": "2",
+      "goal_category": "stool",
+      "published_geodesic_m": 22.80099
+    },
+    {
+      "index": 192,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000050",
+      "source_episode_id": "10",
+      "goal_category": "stool",
+      "published_geodesic_m": 11.96026
+    },
+    {
+      "index": 193,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000051",
+      "source_episode_id": "0",
+      "goal_category": "sofa",
+      "published_geodesic_m": 5.2969
+    },
+    {
+      "index": 194,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000055",
+      "source_episode_id": "4",
+      "goal_category": "sofa",
+      "published_geodesic_m": 10.33103
+    },
+    {
+      "index": 195,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000056",
+      "source_episode_id": "5",
+      "goal_category": "sofa",
+      "published_geodesic_m": 9.29658
+    },
+    {
+      "index": 196,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000067",
+      "source_episode_id": "10",
+      "goal_category": "chair",
+      "published_geodesic_m": 4.07064
+    },
+    {
+      "index": 197,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000081",
+      "source_episode_id": "24",
+      "goal_category": "chair",
+      "published_geodesic_m": 8.47715
+    },
+    {
+      "index": 198,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000095",
+      "source_episode_id": "1",
+      "goal_category": "cushion",
+      "published_geodesic_m": 12.96419
+    },
+    {
+      "index": 199,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000103",
+      "source_episode_id": "9",
+      "goal_category": "cushion",
+      "published_geodesic_m": 5.93817
+    },
+    {
+      "index": 200,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000122",
+      "source_episode_id": "28",
+      "goal_category": "cushion",
+      "published_geodesic_m": 10.09695
+    },
+    {
+      "index": 201,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000135",
+      "source_episode_id": "6",
+      "goal_category": "table",
+      "published_geodesic_m": 7.64877
+    },
+    {
+      "index": 202,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000138",
+      "source_episode_id": "9",
+      "goal_category": "table",
+      "published_geodesic_m": 8.94122
+    },
+    {
+      "index": 203,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000147",
+      "source_episode_id": "1",
+      "goal_category": "picture",
+      "published_geodesic_m": 2.28456
+    },
+    {
+      "index": 204,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000152",
+      "source_episode_id": "6",
+      "goal_category": "picture",
+      "published_geodesic_m": 9.08368
+    },
+    {
+      "index": 205,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000158",
+      "source_episode_id": "0",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 12.39685
+    },
+    {
+      "index": 206,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000159",
+      "source_episode_id": "1",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 13.47854
+    },
+    {
+      "index": 207,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000162",
+      "source_episode_id": "4",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 11.37067
+    },
+    {
+      "index": 208,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000164",
+      "source_episode_id": "0",
+      "goal_category": "bed",
+      "published_geodesic_m": 10.39665
+    },
+    {
+      "index": 209,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000166",
+      "source_episode_id": "2",
+      "goal_category": "bed",
+      "published_geodesic_m": 7.05904
+    },
+    {
+      "index": 210,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000167",
+      "source_episode_id": "3",
+      "goal_category": "bed",
+      "published_geodesic_m": 11.443
+    },
+    {
+      "index": 211,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000169",
+      "source_episode_id": "0",
+      "goal_category": "seating",
+      "published_geodesic_m": 22.79193
+    },
+    {
+      "index": 212,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000170",
+      "source_episode_id": "0",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 19.94563
+    },
+    {
+      "index": 213,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000171",
+      "source_episode_id": "1",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 2.26773
+    },
+    {
+      "index": 214,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000172",
+      "source_episode_id": "2",
+      "goal_category": "gym_equipment",
+      "published_geodesic_m": 17.08312
+    },
+    {
+      "index": 215,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000177",
+      "source_episode_id": "3",
+      "goal_category": "shower",
+      "published_geodesic_m": 6.57879
+    },
+    {
+      "index": 216,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000178",
+      "source_episode_id": "4",
+      "goal_category": "shower",
+      "published_geodesic_m": 12.29585
+    },
+    {
+      "index": 217,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000179",
+      "source_episode_id": "0",
+      "goal_category": "toilet",
+      "published_geodesic_m": 9.15378
+    },
+    {
+      "index": 218,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000180",
+      "source_episode_id": "1",
+      "goal_category": "toilet",
+      "published_geodesic_m": 13.11445
+    },
+    {
+      "index": 219,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000183",
+      "source_episode_id": "4",
+      "goal_category": "toilet",
+      "published_geodesic_m": 12.44946
+    },
+    {
+      "index": 220,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000185",
+      "source_episode_id": "0",
+      "goal_category": "towel",
+      "published_geodesic_m": 21.10074
+    },
+    {
+      "index": 221,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000187",
+      "source_episode_id": "2",
+      "goal_category": "towel",
+      "published_geodesic_m": 21.98338
+    },
+    {
+      "index": 222,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000188",
+      "source_episode_id": "3",
+      "goal_category": "towel",
+      "published_geodesic_m": 21.95387
+    },
+    {
+      "index": 223,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000191",
+      "source_episode_id": "2",
+      "goal_category": "sink",
+      "published_geodesic_m": 9.23542
+    },
+    {
+      "index": 224,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000194",
+      "source_episode_id": "5",
+      "goal_category": "sink",
+      "published_geodesic_m": 9.27773
+    },
+    {
+      "index": 225,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000195",
+      "source_episode_id": "6",
+      "goal_category": "sink",
+      "published_geodesic_m": 3.14227
+    },
+    {
+      "index": 226,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000198",
+      "source_episode_id": "0",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 9.67096
+    },
+    {
+      "index": 227,
+      "scene_id": "TbHJrupSAjP",
+      "episode_id": "TbHJrupSAjP/000199",
+      "source_episode_id": "0",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 29.00756
+    },
+    {
+      "index": 228,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000001",
+      "source_episode_id": "1",
+      "goal_category": "bed",
+      "published_geodesic_m": 3.50589
+    },
+    {
+      "index": 229,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000002",
+      "source_episode_id": "2",
+      "goal_category": "bed",
+      "published_geodesic_m": 29.36129
+    },
+    {
+      "index": 230,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000004",
+      "source_episode_id": "4",
+      "goal_category": "bed",
+      "published_geodesic_m": 11.13765
+    },
+    {
+      "index": 231,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000027",
+      "source_episode_id": "20",
+      "goal_category": "chair",
+      "published_geodesic_m": 7.99555
+    },
+    {
+      "index": 232,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000030",
+      "source_episode_id": "23",
+      "goal_category": "chair",
+      "published_geodesic_m": 10.31354
+    },
+    {
+      "index": 233,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000039",
+      "source_episode_id": "32",
+      "goal_category": "chair",
+      "published_geodesic_m": 8.98119
+    },
+    {
+      "index": 234,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000055",
+      "source_episode_id": "15",
+      "goal_category": "cushion",
+      "published_geodesic_m": 6.41313
+    },
+    {
+      "index": 235,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000090",
+      "source_episode_id": "50",
+      "goal_category": "cushion",
+      "published_geodesic_m": 4.31903
+    },
+    {
+      "index": 236,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000093",
+      "source_episode_id": "53",
+      "goal_category": "cushion",
+      "published_geodesic_m": 1.57744
+    },
+    {
+      "index": 237,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000096",
+      "source_episode_id": "0",
+      "goal_category": "picture",
+      "published_geodesic_m": 15.78612
+    },
+    {
+      "index": 238,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000097",
+      "source_episode_id": "1",
+      "goal_category": "picture",
+      "published_geodesic_m": 10.33894
+    },
+    {
+      "index": 239,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000098",
+      "source_episode_id": "2",
+      "goal_category": "picture",
+      "published_geodesic_m": 13.08684
+    },
+    {
+      "index": 240,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000101",
+      "source_episode_id": "2",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 6.63124
+    },
+    {
+      "index": 241,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000104",
+      "source_episode_id": "5",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 9.44388
+    },
+    {
+      "index": 242,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000105",
+      "source_episode_id": "6",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 17.99873
+    },
+    {
+      "index": 243,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000108",
+      "source_episode_id": "0",
+      "goal_category": "shower",
+      "published_geodesic_m": 4.26684
+    },
+    {
+      "index": 244,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000112",
+      "source_episode_id": "4",
+      "goal_category": "shower",
+      "published_geodesic_m": 22.1186
+    },
+    {
+      "index": 245,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000121",
+      "source_episode_id": "13",
+      "goal_category": "shower",
+      "published_geodesic_m": 25.05235
+    },
+    {
+      "index": 246,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000122",
+      "source_episode_id": "0",
+      "goal_category": "counter",
+      "published_geodesic_m": 18.58788
+    },
+    {
+      "index": 247,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000124",
+      "source_episode_id": "2",
+      "goal_category": "counter",
+      "published_geodesic_m": 10.34314
+    },
+    {
+      "index": 248,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000126",
+      "source_episode_id": "4",
+      "goal_category": "counter",
+      "published_geodesic_m": 15.77278
+    },
+    {
+      "index": 249,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000127",
+      "source_episode_id": "0",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 8.5197
+    },
+    {
+      "index": 250,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000132",
+      "source_episode_id": "5",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 12.69632
+    },
+    {
+      "index": 251,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000136",
+      "source_episode_id": "9",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 13.37273
+    },
+    {
+      "index": 252,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000142",
+      "source_episode_id": "3",
+      "goal_category": "towel",
+      "published_geodesic_m": 24.53462
+    },
+    {
+      "index": 253,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000143",
+      "source_episode_id": "4",
+      "goal_category": "towel",
+      "published_geodesic_m": 24.1545
+    },
+    {
+      "index": 254,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000145",
+      "source_episode_id": "6",
+      "goal_category": "towel",
+      "published_geodesic_m": 24.91154
+    },
+    {
+      "index": 255,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000146",
+      "source_episode_id": "0",
+      "goal_category": "toilet",
+      "published_geodesic_m": 25.85727
+    },
+    {
+      "index": 256,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000147",
+      "source_episode_id": "1",
+      "goal_category": "toilet",
+      "published_geodesic_m": 24.06875
+    },
+    {
+      "index": 257,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000150",
+      "source_episode_id": "4",
+      "goal_category": "toilet",
+      "published_geodesic_m": 26.32602
+    },
+    {
+      "index": 258,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000151",
+      "source_episode_id": "0",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 5.61215
+    },
+    {
+      "index": 259,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000152",
+      "source_episode_id": "1",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 11.51191
+    },
+    {
+      "index": 260,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000153",
+      "source_episode_id": "0",
+      "goal_category": "sink",
+      "published_geodesic_m": 20.82256
+    },
+    {
+      "index": 261,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000155",
+      "source_episode_id": "2",
+      "goal_category": "sink",
+      "published_geodesic_m": 7.29955
+    },
+    {
+      "index": 262,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000163",
+      "source_episode_id": "10",
+      "goal_category": "sink",
+      "published_geodesic_m": 21.56547
+    },
+    {
+      "index": 263,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000165",
+      "source_episode_id": "0",
+      "goal_category": "plant",
+      "published_geodesic_m": 18.75805
+    },
+    {
+      "index": 264,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000172",
+      "source_episode_id": "7",
+      "goal_category": "plant",
+      "published_geodesic_m": 16.33018
+    },
+    {
+      "index": 265,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000175",
+      "source_episode_id": "10",
+      "goal_category": "plant",
+      "published_geodesic_m": 6.58149
+    },
+    {
+      "index": 266,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000178",
+      "source_episode_id": "1",
+      "goal_category": "table",
+      "published_geodesic_m": 13.83241
+    },
+    {
+      "index": 267,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000179",
+      "source_episode_id": "2",
+      "goal_category": "table",
+      "published_geodesic_m": 7.0916
+    },
+    {
+      "index": 268,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000184",
+      "source_episode_id": "7",
+      "goal_category": "table",
+      "published_geodesic_m": 14.34865
+    },
+    {
+      "index": 269,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000191",
+      "source_episode_id": "0",
+      "goal_category": "sofa",
+      "published_geodesic_m": 5.21095
+    },
+    {
+      "index": 270,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000192",
+      "source_episode_id": "1",
+      "goal_category": "sofa",
+      "published_geodesic_m": 6.84229
+    },
+    {
+      "index": 271,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000194",
+      "source_episode_id": "3",
+      "goal_category": "sofa",
+      "published_geodesic_m": 4.39575
+    },
+    {
+      "index": 272,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000198",
+      "source_episode_id": "0",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 25.36184
+    },
+    {
+      "index": 273,
+      "scene_id": "X7HyMhZNoso",
+      "episode_id": "X7HyMhZNoso/000199",
+      "source_episode_id": "1",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 20.04055
+    },
+    {
+      "index": 274,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000000",
+      "source_episode_id": "0",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 14.93669
+    },
+    {
+      "index": 275,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000002",
+      "source_episode_id": "2",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 4.40713
+    },
+    {
+      "index": 276,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000003",
+      "source_episode_id": "3",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 4.65856
+    },
+    {
+      "index": 277,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000005",
+      "source_episode_id": "5",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 4.43652
+    },
+    {
+      "index": 278,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000011",
+      "source_episode_id": "11",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 11.17713
+    },
+    {
+      "index": 279,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000012",
+      "source_episode_id": "12",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 10.04342
+    },
+    {
+      "index": 280,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000020",
+      "source_episode_id": "6",
+      "goal_category": "chair",
+      "published_geodesic_m": 2.44687
+    },
+    {
+      "index": 281,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000043",
+      "source_episode_id": "29",
+      "goal_category": "chair",
+      "published_geodesic_m": 5.00255
+    },
+    {
+      "index": 282,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000056",
+      "source_episode_id": "42",
+      "goal_category": "chair",
+      "published_geodesic_m": 1.81689
+    },
+    {
+      "index": 283,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000059",
+      "source_episode_id": "45",
+      "goal_category": "chair",
+      "published_geodesic_m": 1.27963
+    },
+    {
+      "index": 284,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000078",
+      "source_episode_id": "64",
+      "goal_category": "chair",
+      "published_geodesic_m": 2.39083
+    },
+    {
+      "index": 285,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000113",
+      "source_episode_id": "99",
+      "goal_category": "chair",
+      "published_geodesic_m": 1.80626
+    },
+    {
+      "index": 286,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000119",
+      "source_episode_id": "0",
+      "goal_category": "bed",
+      "published_geodesic_m": 7.75368
+    },
+    {
+      "index": 287,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000120",
+      "source_episode_id": "1",
+      "goal_category": "bed",
+      "published_geodesic_m": 15.59937
+    },
+    {
+      "index": 288,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000122",
+      "source_episode_id": "1",
+      "goal_category": "picture",
+      "published_geodesic_m": 14.47874
+    },
+    {
+      "index": 289,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000124",
+      "source_episode_id": "3",
+      "goal_category": "picture",
+      "published_geodesic_m": 1.89531
+    },
+    {
+      "index": 290,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000125",
+      "source_episode_id": "4",
+      "goal_category": "picture",
+      "published_geodesic_m": 9.6233
+    },
+    {
+      "index": 291,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000127",
+      "source_episode_id": "6",
+      "goal_category": "picture",
+      "published_geodesic_m": 13.7791
+    },
+    {
+      "index": 292,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000128",
+      "source_episode_id": "7",
+      "goal_category": "picture",
+      "published_geodesic_m": 10.44888
+    },
+    {
+      "index": 293,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000129",
+      "source_episode_id": "8",
+      "goal_category": "picture",
+      "published_geodesic_m": 11.56488
+    },
+    {
+      "index": 294,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000133",
+      "source_episode_id": "3",
+      "goal_category": "table",
+      "published_geodesic_m": 1.39338
+    },
+    {
+      "index": 295,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000137",
+      "source_episode_id": "7",
+      "goal_category": "table",
+      "published_geodesic_m": 6.72947
+    },
+    {
+      "index": 296,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000152",
+      "source_episode_id": "22",
+      "goal_category": "table",
+      "published_geodesic_m": 4.21511
+    },
+    {
+      "index": 297,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000160",
+      "source_episode_id": "30",
+      "goal_category": "table",
+      "published_geodesic_m": 12.25263
+    },
+    {
+      "index": 298,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000169",
+      "source_episode_id": "39",
+      "goal_category": "table",
+      "published_geodesic_m": 6.95665
+    },
+    {
+      "index": 299,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000175",
+      "source_episode_id": "2",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 11.43955
+    },
+    {
+      "index": 300,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000176",
+      "source_episode_id": "3",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 14.35811
+    },
+    {
+      "index": 301,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000177",
+      "source_episode_id": "4",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 9.58249
+    },
+    {
+      "index": 302,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000178",
+      "source_episode_id": "5",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 12.78932
+    },
+    {
+      "index": 303,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000182",
+      "source_episode_id": "9",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 8.0711
+    },
+    {
+      "index": 304,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000183",
+      "source_episode_id": "10",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 4.60422
+    },
+    {
+      "index": 305,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000185",
+      "source_episode_id": "0",
+      "goal_category": "seating",
+      "published_geodesic_m": 28.1662
+    },
+    {
+      "index": 306,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000186",
+      "source_episode_id": "1",
+      "goal_category": "seating",
+      "published_geodesic_m": 21.52901
+    },
+    {
+      "index": 307,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000187",
+      "source_episode_id": "0",
+      "goal_category": "stool",
+      "published_geodesic_m": 13.09661
+    },
+    {
+      "index": 308,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000188",
+      "source_episode_id": "1",
+      "goal_category": "stool",
+      "published_geodesic_m": 1.62101
+    },
+    {
+      "index": 309,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000189",
+      "source_episode_id": "2",
+      "goal_category": "stool",
+      "published_geodesic_m": 25.42239
+    },
+    {
+      "index": 310,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000190",
+      "source_episode_id": "0",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 26.8603
+    },
+    {
+      "index": 311,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000191",
+      "source_episode_id": "1",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 26.61938
+    },
+    {
+      "index": 312,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000192",
+      "source_episode_id": "2",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 24.92529
+    },
+    {
+      "index": 313,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000193",
+      "source_episode_id": "0",
+      "goal_category": "sofa",
+      "published_geodesic_m": 27.28286
+    },
+    {
+      "index": 314,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000194",
+      "source_episode_id": "1",
+      "goal_category": "sofa",
+      "published_geodesic_m": 15.81015
+    },
+    {
+      "index": 315,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000195",
+      "source_episode_id": "2",
+      "goal_category": "sofa",
+      "published_geodesic_m": 22.14417
+    },
+    {
+      "index": 316,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000196",
+      "source_episode_id": "3",
+      "goal_category": "sofa",
+      "published_geodesic_m": 25.8138
+    },
+    {
+      "index": 317,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000197",
+      "source_episode_id": "4",
+      "goal_category": "sofa",
+      "published_geodesic_m": 29.29078
+    },
+    {
+      "index": 318,
+      "scene_id": "Z6MFQCViBuw",
+      "episode_id": "Z6MFQCViBuw/000199",
+      "source_episode_id": "6",
+      "goal_category": "sofa",
+      "published_geodesic_m": 25.76366
+    },
+    {
+      "index": 319,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000004",
+      "source_episode_id": "4",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 5.67228
+    },
+    {
+      "index": 320,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000012",
+      "source_episode_id": "12",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 3.19278
+    },
+    {
+      "index": 321,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000013",
+      "source_episode_id": "13",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 5.63491
+    },
+    {
+      "index": 322,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000020",
+      "source_episode_id": "0",
+      "goal_category": "table",
+      "published_geodesic_m": 2.42541
+    },
+    {
+      "index": 323,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000032",
+      "source_episode_id": "12",
+      "goal_category": "table",
+      "published_geodesic_m": 6.01663
+    },
+    {
+      "index": 324,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000036",
+      "source_episode_id": "16",
+      "goal_category": "table",
+      "published_geodesic_m": 4.75386
+    },
+    {
+      "index": 325,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000043",
+      "source_episode_id": "0",
+      "goal_category": "chair",
+      "published_geodesic_m": 3.69501
+    },
+    {
+      "index": 326,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000056",
+      "source_episode_id": "13",
+      "goal_category": "chair",
+      "published_geodesic_m": 4.78995
+    },
+    {
+      "index": 327,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000060",
+      "source_episode_id": "17",
+      "goal_category": "chair",
+      "published_geodesic_m": 5.81811
+    },
+    {
+      "index": 328,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000098",
+      "source_episode_id": "24",
+      "goal_category": "picture",
+      "published_geodesic_m": 4.94385
+    },
+    {
+      "index": 329,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000108",
+      "source_episode_id": "34",
+      "goal_category": "picture",
+      "published_geodesic_m": 1.3334
+    },
+    {
+      "index": 330,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000118",
+      "source_episode_id": "44",
+      "goal_category": "picture",
+      "published_geodesic_m": 4.52282
+    },
+    {
+      "index": 331,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000121",
+      "source_episode_id": "47",
+      "goal_category": "picture",
+      "published_geodesic_m": 4.90991
+    },
+    {
+      "index": 332,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000145",
+      "source_episode_id": "6",
+      "goal_category": "cushion",
+      "published_geodesic_m": 17.37196
+    },
+    {
+      "index": 333,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000146",
+      "source_episode_id": "7",
+      "goal_category": "cushion",
+      "published_geodesic_m": 13.58513
+    },
+    {
+      "index": 334,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000147",
+      "source_episode_id": "8",
+      "goal_category": "cushion",
+      "published_geodesic_m": 3.99543
+    },
+    {
+      "index": 335,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000149",
+      "source_episode_id": "10",
+      "goal_category": "cushion",
+      "published_geodesic_m": 11.16694
+    },
+    {
+      "index": 336,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000150",
+      "source_episode_id": "0",
+      "goal_category": "clothes",
+      "published_geodesic_m": 5.34925
+    },
+    {
+      "index": 337,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000151",
+      "source_episode_id": "1",
+      "goal_category": "clothes",
+      "published_geodesic_m": 2.5778
+    },
+    {
+      "index": 338,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000163",
+      "source_episode_id": "11",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 3.48511
+    },
+    {
+      "index": 339,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000164",
+      "source_episode_id": "12",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 3.22557
+    },
+    {
+      "index": 340,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000165",
+      "source_episode_id": "13",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 2.94858
+    },
+    {
+      "index": 341,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000170",
+      "source_episode_id": "18",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 7.36551
+    },
+    {
+      "index": 342,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000173",
+      "source_episode_id": "0",
+      "goal_category": "plant",
+      "published_geodesic_m": 12.69015
+    },
+    {
+      "index": 343,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000174",
+      "source_episode_id": "1",
+      "goal_category": "plant",
+      "published_geodesic_m": 6.5741
+    },
+    {
+      "index": 344,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000175",
+      "source_episode_id": "2",
+      "goal_category": "plant",
+      "published_geodesic_m": 12.52486
+    },
+    {
+      "index": 345,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000176",
+      "source_episode_id": "0",
+      "goal_category": "sofa",
+      "published_geodesic_m": 2.94289
+    },
+    {
+      "index": 346,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000178",
+      "source_episode_id": "2",
+      "goal_category": "sofa",
+      "published_geodesic_m": 6.6262
+    },
+    {
+      "index": 347,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000179",
+      "source_episode_id": "3",
+      "goal_category": "sofa",
+      "published_geodesic_m": 10.44392
+    },
+    {
+      "index": 348,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000180",
+      "source_episode_id": "4",
+      "goal_category": "sofa",
+      "published_geodesic_m": 10.72105
+    },
+    {
+      "index": 349,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000181",
+      "source_episode_id": "0",
+      "goal_category": "stool",
+      "published_geodesic_m": 19.03388
+    },
+    {
+      "index": 350,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000182",
+      "source_episode_id": "1",
+      "goal_category": "stool",
+      "published_geodesic_m": 17.83772
+    },
+    {
+      "index": 351,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000183",
+      "source_episode_id": "0",
+      "goal_category": "sink",
+      "published_geodesic_m": 11.56371
+    },
+    {
+      "index": 352,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000184",
+      "source_episode_id": "1",
+      "goal_category": "sink",
+      "published_geodesic_m": 5.08692
+    },
+    {
+      "index": 353,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000185",
+      "source_episode_id": "2",
+      "goal_category": "sink",
+      "published_geodesic_m": 14.23318
+    },
+    {
+      "index": 354,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000186",
+      "source_episode_id": "0",
+      "goal_category": "toilet",
+      "published_geodesic_m": 6.51968
+    },
+    {
+      "index": 355,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000187",
+      "source_episode_id": "1",
+      "goal_category": "toilet",
+      "published_geodesic_m": 11.93542
+    },
+    {
+      "index": 356,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000188",
+      "source_episode_id": "2",
+      "goal_category": "toilet",
+      "published_geodesic_m": 9.68545
+    },
+    {
+      "index": 357,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000189",
+      "source_episode_id": "0",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 7.8142
+    },
+    {
+      "index": 358,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000190",
+      "source_episode_id": "1",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 8.16498
+    },
+    {
+      "index": 359,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000191",
+      "source_episode_id": "0",
+      "goal_category": "bed",
+      "published_geodesic_m": 2.20226
+    },
+    {
+      "index": 360,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000193",
+      "source_episode_id": "2",
+      "goal_category": "bed",
+      "published_geodesic_m": 6.86955
+    },
+    {
+      "index": 361,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000195",
+      "source_episode_id": "4",
+      "goal_category": "bed",
+      "published_geodesic_m": 6.07372
+    },
+    {
+      "index": 362,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000197",
+      "source_episode_id": "6",
+      "goal_category": "bed",
+      "published_geodesic_m": 3.41473
+    },
+    {
+      "index": 363,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000199",
+      "source_episode_id": "0",
+      "goal_category": "towel",
+      "published_geodesic_m": 5.93684
+    },
+    {
+      "index": 364,
+      "scene_id": "oLBMNvg9in8",
+      "episode_id": "oLBMNvg9in8/000200",
+      "source_episode_id": "1",
+      "goal_category": "towel",
+      "published_geodesic_m": 2.56418
+    },
+    {
+      "index": 365,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000000",
+      "source_episode_id": "0",
+      "goal_category": "shower",
+      "published_geodesic_m": 7.63511
+    },
+    {
+      "index": 366,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000002",
+      "source_episode_id": "2",
+      "goal_category": "shower",
+      "published_geodesic_m": 6.93197
+    },
+    {
+      "index": 367,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000005",
+      "source_episode_id": "5",
+      "goal_category": "shower",
+      "published_geodesic_m": 4.24872
+    },
+    {
+      "index": 368,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000006",
+      "source_episode_id": "6",
+      "goal_category": "shower",
+      "published_geodesic_m": 3.6815
+    },
+    {
+      "index": 369,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000007",
+      "source_episode_id": "7",
+      "goal_category": "shower",
+      "published_geodesic_m": 3.7452
+    },
+    {
+      "index": 370,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000009",
+      "source_episode_id": "9",
+      "goal_category": "shower",
+      "published_geodesic_m": 8.91157
+    },
+    {
+      "index": 371,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000012",
+      "source_episode_id": "12",
+      "goal_category": "shower",
+      "published_geodesic_m": 4.49434
+    },
+    {
+      "index": 372,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000013",
+      "source_episode_id": "13",
+      "goal_category": "shower",
+      "published_geodesic_m": 5.21761
+    },
+    {
+      "index": 373,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000015",
+      "source_episode_id": "15",
+      "goal_category": "shower",
+      "published_geodesic_m": 7.18534
+    },
+    {
+      "index": 374,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000017",
+      "source_episode_id": "17",
+      "goal_category": "shower",
+      "published_geodesic_m": 8.6165
+    },
+    {
+      "index": 375,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000019",
+      "source_episode_id": "19",
+      "goal_category": "shower",
+      "published_geodesic_m": 5.83933
+    },
+    {
+      "index": 376,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000020",
+      "source_episode_id": "20",
+      "goal_category": "shower",
+      "published_geodesic_m": 8.25247
+    },
+    {
+      "index": 377,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000021",
+      "source_episode_id": "21",
+      "goal_category": "shower",
+      "published_geodesic_m": 7.96257
+    },
+    {
+      "index": 378,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000023",
+      "source_episode_id": "23",
+      "goal_category": "shower",
+      "published_geodesic_m": 6.48555
+    },
+    {
+      "index": 379,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000026",
+      "source_episode_id": "26",
+      "goal_category": "shower",
+      "published_geodesic_m": 6.48537
+    },
+    {
+      "index": 380,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000030",
+      "source_episode_id": "1",
+      "goal_category": "table",
+      "published_geodesic_m": 1.27836
+    },
+    {
+      "index": 381,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000040",
+      "source_episode_id": "11",
+      "goal_category": "table",
+      "published_geodesic_m": 1.48964
+    },
+    {
+      "index": 382,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000043",
+      "source_episode_id": "14",
+      "goal_category": "table",
+      "published_geodesic_m": 1.04852
+    },
+    {
+      "index": 383,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000055",
+      "source_episode_id": "26",
+      "goal_category": "table",
+      "published_geodesic_m": 1.57069
+    },
+    {
+      "index": 384,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000067",
+      "source_episode_id": "38",
+      "goal_category": "table",
+      "published_geodesic_m": 1.07091
+    },
+    {
+      "index": 385,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000074",
+      "source_episode_id": "45",
+      "goal_category": "table",
+      "published_geodesic_m": 1.13561
+    },
+    {
+      "index": 386,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000076",
+      "source_episode_id": "47",
+      "goal_category": "table",
+      "published_geodesic_m": 1.14138
+    },
+    {
+      "index": 387,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000080",
+      "source_episode_id": "51",
+      "goal_category": "table",
+      "published_geodesic_m": 1.42828
+    },
+    {
+      "index": 388,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000084",
+      "source_episode_id": "55",
+      "goal_category": "table",
+      "published_geodesic_m": 1.37945
+    },
+    {
+      "index": 389,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000095",
+      "source_episode_id": "66",
+      "goal_category": "table",
+      "published_geodesic_m": 1.6029
+    },
+    {
+      "index": 390,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000129",
+      "source_episode_id": "100",
+      "goal_category": "table",
+      "published_geodesic_m": 1.4021
+    },
+    {
+      "index": 391,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000131",
+      "source_episode_id": "102",
+      "goal_category": "table",
+      "published_geodesic_m": 1.30769
+    },
+    {
+      "index": 392,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000132",
+      "source_episode_id": "103",
+      "goal_category": "table",
+      "published_geodesic_m": 1.48688
+    },
+    {
+      "index": 393,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000138",
+      "source_episode_id": "109",
+      "goal_category": "table",
+      "published_geodesic_m": 1.13441
+    },
+    {
+      "index": 394,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000139",
+      "source_episode_id": "110",
+      "goal_category": "table",
+      "published_geodesic_m": 1.49025
+    },
+    {
+      "index": 395,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000156",
+      "source_episode_id": "13",
+      "goal_category": "seating",
+      "published_geodesic_m": 1.21
+    },
+    {
+      "index": 396,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000164",
+      "source_episode_id": "21",
+      "goal_category": "seating",
+      "published_geodesic_m": 3.08268
+    },
+    {
+      "index": 397,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000167",
+      "source_episode_id": "24",
+      "goal_category": "seating",
+      "published_geodesic_m": 1.11475
+    },
+    {
+      "index": 398,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000171",
+      "source_episode_id": "28",
+      "goal_category": "seating",
+      "published_geodesic_m": 3.14344
+    },
+    {
+      "index": 399,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000173",
+      "source_episode_id": "30",
+      "goal_category": "seating",
+      "published_geodesic_m": 2.84356
+    },
+    {
+      "index": 400,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000174",
+      "source_episode_id": "31",
+      "goal_category": "seating",
+      "published_geodesic_m": 2.98749
+    },
+    {
+      "index": 401,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000175",
+      "source_episode_id": "32",
+      "goal_category": "seating",
+      "published_geodesic_m": 1.0481
+    },
+    {
+      "index": 402,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000179",
+      "source_episode_id": "36",
+      "goal_category": "seating",
+      "published_geodesic_m": 3.07064
+    },
+    {
+      "index": 403,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000180",
+      "source_episode_id": "37",
+      "goal_category": "seating",
+      "published_geodesic_m": 1.03418
+    },
+    {
+      "index": 404,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000182",
+      "source_episode_id": "39",
+      "goal_category": "seating",
+      "published_geodesic_m": 3.0634
+    },
+    {
+      "index": 405,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000183",
+      "source_episode_id": "40",
+      "goal_category": "seating",
+      "published_geodesic_m": 1.9957
+    },
+    {
+      "index": 406,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000191",
+      "source_episode_id": "48",
+      "goal_category": "seating",
+      "published_geodesic_m": 3.00246
+    },
+    {
+      "index": 407,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000193",
+      "source_episode_id": "50",
+      "goal_category": "seating",
+      "published_geodesic_m": 3.02501
+    },
+    {
+      "index": 408,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000194",
+      "source_episode_id": "51",
+      "goal_category": "seating",
+      "published_geodesic_m": 2.91022
+    },
+    {
+      "index": 409,
+      "scene_id": "pLe4wQe7qrG",
+      "episode_id": "pLe4wQe7qrG/000197",
+      "source_episode_id": "54",
+      "goal_category": "seating",
+      "published_geodesic_m": 2.9269
+    },
+    {
+      "index": 410,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000000",
+      "source_episode_id": "0",
+      "goal_category": "plant",
+      "published_geodesic_m": 3.14705
+    },
+    {
+      "index": 411,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000005",
+      "source_episode_id": "5",
+      "goal_category": "plant",
+      "published_geodesic_m": 5.3629
+    },
+    {
+      "index": 412,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000008",
+      "source_episode_id": "8",
+      "goal_category": "plant",
+      "published_geodesic_m": 4.17673
+    },
+    {
+      "index": 413,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000012",
+      "source_episode_id": "12",
+      "goal_category": "plant",
+      "published_geodesic_m": 5.81806
+    },
+    {
+      "index": 414,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000018",
+      "source_episode_id": "0",
+      "goal_category": "table",
+      "published_geodesic_m": 5.19619
+    },
+    {
+      "index": 415,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000029",
+      "source_episode_id": "11",
+      "goal_category": "table",
+      "published_geodesic_m": 2.7
+    },
+    {
+      "index": 416,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000031",
+      "source_episode_id": "13",
+      "goal_category": "table",
+      "published_geodesic_m": 4.83485
+    },
+    {
+      "index": 417,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000034",
+      "source_episode_id": "16",
+      "goal_category": "table",
+      "published_geodesic_m": 2.93948
+    },
+    {
+      "index": 418,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000050",
+      "source_episode_id": "14",
+      "goal_category": "sink",
+      "published_geodesic_m": 13.36038
+    },
+    {
+      "index": 419,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000054",
+      "source_episode_id": "18",
+      "goal_category": "sink",
+      "published_geodesic_m": 2.40425
+    },
+    {
+      "index": 420,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000056",
+      "source_episode_id": "20",
+      "goal_category": "sink",
+      "published_geodesic_m": 3.5448
+    },
+    {
+      "index": 421,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000059",
+      "source_episode_id": "23",
+      "goal_category": "sink",
+      "published_geodesic_m": 13.342
+    },
+    {
+      "index": 422,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000069",
+      "source_episode_id": "6",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 4.40462
+    },
+    {
+      "index": 423,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000072",
+      "source_episode_id": "9",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 2.95945
+    },
+    {
+      "index": 424,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000077",
+      "source_episode_id": "14",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 3.81519
+    },
+    {
+      "index": 425,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000078",
+      "source_episode_id": "15",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 5.95308
+    },
+    {
+      "index": 426,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000088",
+      "source_episode_id": "2",
+      "goal_category": "seating",
+      "published_geodesic_m": 6.34603
+    },
+    {
+      "index": 427,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000089",
+      "source_episode_id": "3",
+      "goal_category": "seating",
+      "published_geodesic_m": 10.29952
+    },
+    {
+      "index": 428,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000093",
+      "source_episode_id": "7",
+      "goal_category": "seating",
+      "published_geodesic_m": 9.91766
+    },
+    {
+      "index": 429,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000096",
+      "source_episode_id": "10",
+      "goal_category": "seating",
+      "published_geodesic_m": 13.55953
+    },
+    {
+      "index": 430,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000111",
+      "source_episode_id": "11",
+      "goal_category": "towel",
+      "published_geodesic_m": 1.69947
+    },
+    {
+      "index": 431,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000112",
+      "source_episode_id": "12",
+      "goal_category": "towel",
+      "published_geodesic_m": 7.75103
+    },
+    {
+      "index": 432,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000116",
+      "source_episode_id": "16",
+      "goal_category": "towel",
+      "published_geodesic_m": 9.48768
+    },
+    {
+      "index": 433,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000125",
+      "source_episode_id": "25",
+      "goal_category": "towel",
+      "published_geodesic_m": 5.64685
+    },
+    {
+      "index": 434,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000134",
+      "source_episode_id": "2",
+      "goal_category": "shower",
+      "published_geodesic_m": 1.61619
+    },
+    {
+      "index": 435,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000136",
+      "source_episode_id": "4",
+      "goal_category": "shower",
+      "published_geodesic_m": 1.62758
+    },
+    {
+      "index": 436,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000137",
+      "source_episode_id": "5",
+      "goal_category": "shower",
+      "published_geodesic_m": 1.54209
+    },
+    {
+      "index": 437,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000139",
+      "source_episode_id": "7",
+      "goal_category": "shower",
+      "published_geodesic_m": 1.44273
+    },
+    {
+      "index": 438,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000145",
+      "source_episode_id": "4",
+      "goal_category": "clothes",
+      "published_geodesic_m": 3.28622
+    },
+    {
+      "index": 439,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000146",
+      "source_episode_id": "5",
+      "goal_category": "clothes",
+      "published_geodesic_m": 15.46732
+    },
+    {
+      "index": 440,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000147",
+      "source_episode_id": "6",
+      "goal_category": "clothes",
+      "published_geodesic_m": 3.7743
+    },
+    {
+      "index": 441,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000148",
+      "source_episode_id": "7",
+      "goal_category": "clothes",
+      "published_geodesic_m": 12.37442
+    },
+    {
+      "index": 442,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000149",
+      "source_episode_id": "8",
+      "goal_category": "clothes",
+      "published_geodesic_m": 3.1153
+    },
+    {
+      "index": 443,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000150",
+      "source_episode_id": "0",
+      "goal_category": "bed",
+      "published_geodesic_m": 7.90118
+    },
+    {
+      "index": 444,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000152",
+      "source_episode_id": "2",
+      "goal_category": "bed",
+      "published_geodesic_m": 10.00507
+    },
+    {
+      "index": 445,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000153",
+      "source_episode_id": "3",
+      "goal_category": "bed",
+      "published_geodesic_m": 10.15606
+    },
+    {
+      "index": 446,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000154",
+      "source_episode_id": "4",
+      "goal_category": "bed",
+      "published_geodesic_m": 7.73372
+    },
+    {
+      "index": 447,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000155",
+      "source_episode_id": "0",
+      "goal_category": "counter",
+      "published_geodesic_m": 7.17135
+    },
+    {
+      "index": 448,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000158",
+      "source_episode_id": "3",
+      "goal_category": "counter",
+      "published_geodesic_m": 6.24901
+    },
+    {
+      "index": 449,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000159",
+      "source_episode_id": "4",
+      "goal_category": "counter",
+      "published_geodesic_m": 5.33116
+    },
+    {
+      "index": 450,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000163",
+      "source_episode_id": "8",
+      "goal_category": "counter",
+      "published_geodesic_m": 6.84754
+    },
+    {
+      "index": 451,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000166",
+      "source_episode_id": "2",
+      "goal_category": "chair",
+      "published_geodesic_m": 8.13346
+    },
+    {
+      "index": 452,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000181",
+      "source_episode_id": "17",
+      "goal_category": "chair",
+      "published_geodesic_m": 8.7675
+    },
+    {
+      "index": 453,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000182",
+      "source_episode_id": "18",
+      "goal_category": "chair",
+      "published_geodesic_m": 8.56376
+    },
+    {
+      "index": 454,
+      "scene_id": "x8F5xyUWy9e",
+      "episode_id": "x8F5xyUWy9e/000192",
+      "source_episode_id": "28",
+      "goal_category": "chair",
+      "published_geodesic_m": 8.7645
+    },
+    {
+      "index": 455,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000008",
+      "source_episode_id": "8",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 4.21719
+    },
+    {
+      "index": 456,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000011",
+      "source_episode_id": "11",
+      "goal_category": "cabinet",
+      "published_geodesic_m": 1.90662
+    },
+    {
+      "index": 457,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000016",
+      "source_episode_id": "0",
+      "goal_category": "bed",
+      "published_geodesic_m": 3.79716
+    },
+    {
+      "index": 458,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000018",
+      "source_episode_id": "2",
+      "goal_category": "bed",
+      "published_geodesic_m": 8.30405
+    },
+    {
+      "index": 459,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000021",
+      "source_episode_id": "5",
+      "goal_category": "bed",
+      "published_geodesic_m": 9.62263
+    },
+    {
+      "index": 460,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000025",
+      "source_episode_id": "2",
+      "goal_category": "picture",
+      "published_geodesic_m": 3.94241
+    },
+    {
+      "index": 461,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000039",
+      "source_episode_id": "16",
+      "goal_category": "picture",
+      "published_geodesic_m": 4.08269
+    },
+    {
+      "index": 462,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000050",
+      "source_episode_id": "4",
+      "goal_category": "table",
+      "published_geodesic_m": 8.65474
+    },
+    {
+      "index": 463,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000059",
+      "source_episode_id": "13",
+      "goal_category": "table",
+      "published_geodesic_m": 9.88361
+    },
+    {
+      "index": 464,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000062",
+      "source_episode_id": "0",
+      "goal_category": "towel",
+      "published_geodesic_m": 5.03414
+    },
+    {
+      "index": 465,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000063",
+      "source_episode_id": "1",
+      "goal_category": "towel",
+      "published_geodesic_m": 7.06657
+    },
+    {
+      "index": 466,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000064",
+      "source_episode_id": "2",
+      "goal_category": "towel",
+      "published_geodesic_m": 8.20865
+    },
+    {
+      "index": 467,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000082",
+      "source_episode_id": "14",
+      "goal_category": "cushion",
+      "published_geodesic_m": 4.66257
+    },
+    {
+      "index": 468,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000109",
+      "source_episode_id": "41",
+      "goal_category": "cushion",
+      "published_geodesic_m": 5.45803
+    },
+    {
+      "index": 469,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000117",
+      "source_episode_id": "49",
+      "goal_category": "cushion",
+      "published_geodesic_m": 5.82603
+    },
+    {
+      "index": 470,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000134",
+      "source_episode_id": "0",
+      "goal_category": "seating",
+      "published_geodesic_m": 8.78066
+    },
+    {
+      "index": 471,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000135",
+      "source_episode_id": "0",
+      "goal_category": "chair",
+      "published_geodesic_m": 6.16801
+    },
+    {
+      "index": 472,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000138",
+      "source_episode_id": "3",
+      "goal_category": "chair",
+      "published_geodesic_m": 7.11386
+    },
+    {
+      "index": 473,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000142",
+      "source_episode_id": "1",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 10.35252
+    },
+    {
+      "index": 474,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000143",
+      "source_episode_id": "2",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 9.43839
+    },
+    {
+      "index": 475,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000146",
+      "source_episode_id": "5",
+      "goal_category": "chest_of_drawers",
+      "published_geodesic_m": 3.63366
+    },
+    {
+      "index": 476,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000148",
+      "source_episode_id": "0",
+      "goal_category": "sink",
+      "published_geodesic_m": 6.23757
+    },
+    {
+      "index": 477,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000150",
+      "source_episode_id": "2",
+      "goal_category": "sink",
+      "published_geodesic_m": 3.76228
+    },
+    {
+      "index": 478,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000152",
+      "source_episode_id": "4",
+      "goal_category": "sink",
+      "published_geodesic_m": 8.30832
+    },
+    {
+      "index": 479,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000157",
+      "source_episode_id": "0",
+      "goal_category": "counter",
+      "published_geodesic_m": 4.75669
+    },
+    {
+      "index": 480,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000159",
+      "source_episode_id": "2",
+      "goal_category": "counter",
+      "published_geodesic_m": 6.50584
+    },
+    {
+      "index": 481,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000162",
+      "source_episode_id": "5",
+      "goal_category": "counter",
+      "published_geodesic_m": 4.61658
+    },
+    {
+      "index": 482,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000166",
+      "source_episode_id": "0",
+      "goal_category": "plant",
+      "published_geodesic_m": 7.33271
+    },
+    {
+      "index": 483,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000167",
+      "source_episode_id": "1",
+      "goal_category": "plant",
+      "published_geodesic_m": 7.2242
+    },
+    {
+      "index": 484,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000170",
+      "source_episode_id": "4",
+      "goal_category": "plant",
+      "published_geodesic_m": 4.04832
+    },
+    {
+      "index": 485,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000173",
+      "source_episode_id": "0",
+      "goal_category": "toilet",
+      "published_geodesic_m": 1.77731
+    },
+    {
+      "index": 486,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000174",
+      "source_episode_id": "1",
+      "goal_category": "toilet",
+      "published_geodesic_m": 3.94328
+    },
+    {
+      "index": 487,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000175",
+      "source_episode_id": "0",
+      "goal_category": "bathtub",
+      "published_geodesic_m": 16.28192
+    },
+    {
+      "index": 488,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000178",
+      "source_episode_id": "2",
+      "goal_category": "shower",
+      "published_geodesic_m": 8.78535
+    },
+    {
+      "index": 489,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000179",
+      "source_episode_id": "3",
+      "goal_category": "shower",
+      "published_geodesic_m": 4.84394
+    },
+    {
+      "index": 490,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000180",
+      "source_episode_id": "0",
+      "goal_category": "stool",
+      "published_geodesic_m": 6.78689
+    },
+    {
+      "index": 491,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000182",
+      "source_episode_id": "2",
+      "goal_category": "stool",
+      "published_geodesic_m": 8.62192
+    },
+    {
+      "index": 492,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000183",
+      "source_episode_id": "3",
+      "goal_category": "stool",
+      "published_geodesic_m": 5.64944
+    },
+    {
+      "index": 493,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000186",
+      "source_episode_id": "1",
+      "goal_category": "sofa",
+      "published_geodesic_m": 10.44991
+    },
+    {
+      "index": 494,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000188",
+      "source_episode_id": "3",
+      "goal_category": "sofa",
+      "published_geodesic_m": 8.98635
+    },
+    {
+      "index": 495,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000189",
+      "source_episode_id": "0",
+      "goal_category": "tv_monitor",
+      "published_geodesic_m": 9.40457
+    },
+    {
+      "index": 496,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000190",
+      "source_episode_id": "0",
+      "goal_category": "fireplace",
+      "published_geodesic_m": 10.51441
+    },
+    {
+      "index": 497,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000193",
+      "source_episode_id": "2",
+      "goal_category": "clothes",
+      "published_geodesic_m": 18.54679
+    },
+    {
+      "index": 498,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000196",
+      "source_episode_id": "5",
+      "goal_category": "clothes",
+      "published_geodesic_m": 5.28491
+    },
+    {
+      "index": 499,
+      "scene_id": "zsNo4HB9uLZ",
+      "episode_id": "zsNo4HB9uLZ/000197",
+      "source_episode_id": "6",
+      "goal_category": "clothes",
+      "published_geodesic_m": 15.66306
+    }
+  ]
+}
