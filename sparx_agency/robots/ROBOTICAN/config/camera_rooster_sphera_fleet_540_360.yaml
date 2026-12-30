@@ -1,0 +1,13 @@
+# Rooster in Sphera as falcon_fleet maps it: camera_rooster_calib_540_360.yaml with vfov 107 deg, not 90.
+#
+# Sphera renders 1280x720 at hfov 135 and stretches it to 540x360, so vfov = 2*atan(360/265.1) = 107 deg.
+# Measured 2026-12-19 on R1 (~/falcon_fleet_runs/weekend_1218/sphera_calib/depth_cap): fitting the floor
+# in DA3 depth against GT height over 1744 samples gives fy 121 with the camera 0.24 m above the GT origin;
+# fy 180 leaves the floor 0.3-0.4 m too high, which the fleet map turns into a ring of walls.
+# The 121 vs 132.5 gap is DA3 reading short by ~10%: run its node with metric_scale_divisor 273, not 300.
+image_width: 540
+image_height: 360
+fx: 111.837662
+fy: 132.548
+cx: 269.5
+cy: 179.5
