@@ -8,9 +8,10 @@ them to the code. The viewer is [LikeC4](https://likec4.dev).
 |---|---|---|---|
 | 1. ASCENT closing (the MP3D default) | ASCENT's detectors | ASCENT | `--preset ascent` |
 | 2. Our closing | ASCENT's detectors | our `TargetClosing` | `--preset ascent-legacy-closing` |
-| 3. Perfect perception (upper bound) | the simulator | our `TargetClosing` | `--perception ground-truth` |
+| 3. Perfect perception, our closing (upper bound) | the simulator | our `TargetClosing` | `--perception ground-truth` |
+| 4. Perfect perception, ASCENT closing (upper bound) | the simulator | ASCENT | `--perception ground-truth --detector-backend ascent --policy-config …/presets/ascent.json` |
 
-All three share the same exploration. Blocks that differ are green.
+All four share the same exploration. Blocks that differ are green.
 
 ```bash
 sparx_agency/tools/architecture_map/run.sh        # then open http://localhost:5180

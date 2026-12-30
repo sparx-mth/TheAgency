@@ -9,14 +9,20 @@ model {
     summary 'The same ASCENT detectors, but our own code closes on the target'
     technology '--preset ascent-legacy-closing'
   }
-  version3 = version 'Version 3: perfect perception' {
+  version3 = version 'Version 3: perfect perception, our closing' {
     summary 'The simulator gives the true boxes, and our own code closes. An upper bound, not a benchmark result'
     technology '--perception ground-truth'
+  }
+  version4 = version 'Version 4: perfect perception, ASCENT closing' {
+    summary 'The simulator gives the true boxes, and ASCENT closes. An upper bound, not a benchmark result'
+    technology '--perception ground-truth --detector-backend ascent'
+    description 'Also needs `--policy-config presets/ascent.json`. MP3D only. Full split: `scripts/run_gt_ascent_closing.py`.'
   }
 
   version1 -[closes]-> ascent 'closes with'
   version2 -[closes]-> closing 'closes with'
   version3 -[closes]-> closing 'closes with'
+  version4 -[closes]-> ascent 'closes with'
 }
 
 views {
@@ -26,6 +32,7 @@ views {
     include version1 with { navigateTo version_ascent }
     include version2 with { navigateTo version_ours }
     include version3 with { navigateTo version_ground_truth }
+    include version4 with { navigateTo version_ground_truth_ascent }
     include ascent with { title 'How the ASCENT closing works'; color green; navigateTo closing_ascent }
     include closing with { title 'How our closing works'; color green; navigateTo closing_ours }
     include alternatives
@@ -137,7 +144,7 @@ views {
   }
 
   dynamic view version_ground_truth {
-    title 'Version 3: perfect perception'
+    title 'Version 3: perfect perception, our closing'
     description 'Press Start to play one step. Frontiers are scored by the VLM, or by BLIP-2 with --frontier-scorer blip2. Green blocks are what differs between versions.'
     simulator -[flow]-> agent 'camera, depth and pose'
     agent -[flow]-> policy 'observation'
@@ -187,6 +194,56 @@ views {
     }
     agent -[flow]-> simulator 'one action'
     style ground_truth, vlm, closing { color green }
+    autoLayout TopBottom 90 60
+  }
+
+  dynamic view version_ground_truth_ascent {
+    title 'Version 4: perfect perception, ASCENT closing'
+    description 'Press Start to play one step. The simulator answers in place of ASCENT\'s detectors and MobileSAM; the rest of ASCENT is unchanged. Green blocks are what differs between versions.'
+    simulator -[flow]-> agent 'camera, depth and pose'
+    agent -[flow]-> policy 'observation'
+    policy -[flow]-> frame_log 'keep this picture'
+    policy -[flow]-> ascent 'is the target here?'
+    ascent -[flow]-> ground_truth 'true boxes and masks'
+    ascent -[flow]-> ascent_models 'match score and names'
+    policy -[flow]-> multifloor 'any stairs or drops?'
+    policy -[flow]-> world_model 'add depth to the map'
+    multifloor -[flow]-> world_model 'block the stairs and drops'
+    world_model -[flow]-> frontiers 'where does the known floor end?'
+    frontiers -[flow]-> frontier_views 'frontier groups'
+    opt 'during the first look-around' {
+      frontier_views -[flow]-> ascent_models 'score new frontiers early'
+    }
+    alt {
+      when 'it started on a staircase' {
+        multifloor -[flow]-> agent 'walk off the stairs'
+      }
+      when 'ASCENT wants the move' {
+        ascent -[flow]-> agent 'first look-around, walk to the target, or STOP'
+      }
+      else 'ASCENT asks to explore' {
+        frame_log -[flow]-> frontier_views 'pictures that show each one'
+        opt 'a frontier has no score yet' {
+          frontier_views -[flow]-> ascent_models 'BLIP-2: does it match the target?'
+        }
+        opt 'the visiting order is out of date' {
+          frontier_views -[flow]-> rpt_star 'best visiting order?'
+        }
+        frontier_views -[flow]-> route_planner 'go to the first one'
+        opt 'no scored frontier is usable' {
+          exploration -[flow]-> route_planner 'go to a fallback goal'
+        }
+        route_planner -[flow]-> navigation 'follow the route'
+        navigation -[flow]-> agent 'steps to walk'
+        opt 'a look to the side is worth it' {
+          exploration -[flow]-> agent 'turn in place'
+        }
+      }
+    }
+    agent -[flow]-> simulator 'one action'
+    include exploration with { title 'Glances and fallback'; summary 'Looks along the way, and what to do when no scored frontier is usable. ASCENT does the first look-around' }
+    include ascent_models with { summary 'Only BLIP-2 and RAM++ are asked here. The detectors and MobileSAM are loaded but unused' }
+    style ascent, ascent_models, ground_truth { color green }
     autoLayout TopBottom 90 60
   }
 

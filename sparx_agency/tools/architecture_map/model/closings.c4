@@ -6,7 +6,7 @@ model {
     all_files = files 'Our files around ASCENT' { summary 'The code that loads ASCENT, feeds it and passes its moves on' }
     stage_detect = stage '1. Detect' {
       summary 'Look for the target in every picture, and cut out its exact pixels'
-      description 'D-FINE for COCO classes (0.80 or more), GroundingDINO for the rest (0.40 or more), then MobileSAM. Every detection is used; there is no wait for a second frame.'
+      description 'D-FINE for COCO classes (0.80 or more), GroundingDINO for the rest (0.40 or more), then MobileSAM. Every detection is used; there is no wait for a second frame. In version 4 the simulator gives the boxes and pixels instead.'
       link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/map_controller.py#L693 'ASCENT source'
     }
     stage_cloud = stage '2. Remember where it is' {

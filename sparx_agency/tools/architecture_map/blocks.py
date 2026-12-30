@@ -35,7 +35,7 @@ BLOCKS: Dict[str, Tuple[str, ...]] = {
                  _PLANNING + "/routing/rpt_star"),
     "ascent": (_CLOSING + "/ascent_handoff.py", _RUNTIME + "/mp3d/ascent_native/pipeline.py",
                _RUNTIME + "/mp3d/ascent_native/reference.py", _RUNTIME + "/mp3d/ascent_native/environment.py",
-               _RUNTIME + "/mp3d/ascent_native/evidence.py"),
+               _RUNTIME + "/mp3d/ascent_native/evidence.py", _RUNTIME + "/mp3d/ascent_native/ground_truth.py"),
     "ascent_models": (_RUNTIME + "/mp3d/ascent_native/serve.py", "sparx_agency/core/mapping/detection/ascent*.py"),
     "closing": (_CLOSING + "/target_*.py", _CLOSING + "/approach_history.py", _CLOSING + "/bearing_followup.py",
                 _CLOSING + "/local_view.py", _CLOSING + "/map_sight.py", _CLOSING + "/stop_criterion.py",

@@ -12,9 +12,9 @@ import pytest
 from sparx_agency.core.planning.objnav.types.actions import DiscreteAction
 from sparx_agency.tools.architecture_map.blocks import BLOCKS
 from sparx_agency.tools.architecture_map.generate import MODEL_DIR
-from sparx_agency.tools.architecture_map.tests.synthetic_run import run
+from sparx_agency.tools.architecture_map.tests.synthetic_run import ASCENT_CLOSES, run
 
-VERSIONS = ("version_ascent", "version_ours", "version_ground_truth")
+VERSIONS = ("version_ascent", "version_ours", "version_ground_truth", "version_ground_truth_ascent")
 #: Networks and annotations are stand-ins here, so nothing of these blocks runs.
 NOT_RUN = {"ascent_models", "ground_truth"}
 #: Data that ``policy.py`` carries from one block to the other, so neither calls the other.
@@ -47,7 +47,7 @@ def test_the_made_up_home_exercises_each_version(runs):
     version, (_, actions, phases), (_, search_actions, _) = runs
     assert actions[-1] == DiscreteAction.STOP and phases[-1] == "STOP"
     assert DiscreteAction.STOP not in search_actions
-    if version != "version_ascent":
+    if version not in ASCENT_CLOSES:
         assert {"BEARING", "VERIFY", "CLOSE"} <= set(phases)
 
 

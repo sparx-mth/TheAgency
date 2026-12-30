@@ -127,6 +127,7 @@ model {
   ascent -[flow]-> ascent_models.blip2 'picture → match score'
   policy -[flow]-> perception 'picture and depth'
   perception -[flow]-> ground_truth 'true boxes and masks'
+  ascent -[flow]-> ground_truth 'true boxes and masks'
   ascent -[flow]-> perception 'boxes and masks'
 
   // Who scores the frontiers

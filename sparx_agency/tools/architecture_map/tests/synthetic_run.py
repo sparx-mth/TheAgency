@@ -37,6 +37,9 @@ CAMERA = CameraSpec(intrinsics_from_hfov(160, 120, 79.0), EYE_M, 0.5, 5.0)
 WALLS = [(x0, y0, 0.0, x1, y1, CEILING_M) for x0, y0, x1, y1 in (
     (-2, -2.1, 9, -2), (-2, 3, 9, 3.1), (-2.1, -2, -2, 3), (9, -2, 9.1, 3),
     (3.5, -2, 3.6, -0.2), (3.5, 0.9, 3.6, 3))]
+#: The versions whose target moves are ASCENT's. With perfect perception the policy is assembled the same way:
+#: the simulator answers inside the ASCENT actor, which is a stand-in here.
+ASCENT_CLOSES = ("version_ascent", "version_ground_truth_ascent")
 CHAIR = (7.0, 1.5, 0.0, 7.5, 2.0, 0.9)
 
 
@@ -155,7 +158,7 @@ def build_policy(version: str, eyes: Eyes) -> RPTSearchPolicy:
     if version == "version_ground_truth":
         return RPTSearchPolicy(eyes, FakeLLM(), RPTSettings(**options), segmenter=eyes)
     ascent = StandInAscent(eyes)
-    if version == "version_ascent":
+    if version in ASCENT_CLOSES:
         options["target_closing"] = TargetClosingSettings(method="ascent")
     return RPTSearchPolicy(None, ascent, RPTSettings(**options), ascent=ascent)
 
