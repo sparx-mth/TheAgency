@@ -1,0 +1,146 @@
+# Multi-UAV Target Search and Evaluation of Multi-Robot Exploration/Search
+
+Context for the reader: the user's setup is 3 drones searching a 67x67 m street grid for one target per run, 600 s budget, ground-truth detection within 6 m with clear line of sight, 20 runs per target, analysed with Kaplan-Meier time-to-find.
+
+Source note: entries marked (verified) were fetched or surfaced by search in this session. Entries marked (classic, from background knowledge) are standard references whose bibliographic details I am confident of, but whose content I did not re-fetch here. The report writer should treat their specific numbers as unverified.
+
+## What are the standard formulations and algorithms for multi-UAV cooperative target search, and what gains do they report over lawnmower/coverage or frontier-only search?
+
+### Takeaway
+The dominant formulation is classical Bayesian search theory (Koopman, Stone) put on a grid: each UAV keeps a probability map of where the target is, updates it with Bayes' rule using a detection model with limited range and possible misses or false alarms, fuses maps with neighbours, and plans paths that maximise cumulative probability of detection. Adaptive, belief-driven planners are widely reported to beat fixed patterns (lawnmower, spiral) when the budget cannot cover the whole area. Clean, comparable percent gains are rare, though, because every paper uses its own maps, sensors and baselines.
+
+### Cited Findings
+**Search theory foundations**
+- Koopman's WWII Operations Evaluation Group work founded search theory. It covers detection probability per glimpse, sweep width, and the "random search" formula P(detect) = 1 - exp(-W·L/A), which is the usual analytical baseline for an imperfect, uncoordinated search. Classic, from background knowledge: B. O. Koopman, "The Theory of Search, Parts I-III", *Operations Research* 4(3), 4(5), 5(5), 1956-57 — [Part I](https://doi.org/10.1287/opre.4.3.324), [Part III](https://doi.org/10.1287/opre.5.5.613).
+- Stone's *Theory of Optimal Search* (Academic Press 1975; 2nd ed. INFORMS 2004/2007) formalised optimal allocation of search effort for a prior target distribution and detection function, with Bayesian updating after unsuccessful search. Classic, from background knowledge — [INFORMS](https://pubsonline.informs.org/doi/book/10.1287/book.1100.0001) (link from memory, unverified).
+- Showcase application: Bayesian search theory, with priors built from competing scenarios and posteriors updated after unsuccessful searches, located the Air France 447 wreckage in 2011. Stone, Keller, Kratzke, Strumpfer, "Search for the Wreckage of Air France Flight AF 447", *Statistical Science* 29(1), 2014. Classic, from background knowledge — [arXiv:1405.4720](https://arxiv.org/abs/1405.4720).
+- Survey framing robotic search as probabilistic search vs. pursuit-evasion (worst case): Chung, Hollinger, Isler, "Search and pursuit-evasion in mobile robotics: A survey", *Autonomous Robots* 31:299-316, 2011. Classic, from background knowledge — [doi:10.1007/s10514-011-9241-4](https://doi.org/10.1007/s10514-011-9241-4).
+
+**Bayesian multi-vehicle search (2000s robotics lineage)**
+- Wong, Bourgault, Furukawa, "Multi-vehicle Bayesian Search for Multiple Lost Targets", ICRA 2005, pp. 3169-3174. Each target's location PDF is kept by an independent Bayesian filter, and the team objective is the sum of each target's cumulative probability of detection (verified) — [dblp](https://dblp.org/rec/conf/icra/WongBF05), [Crossref](https://api.crossref.org/works/10.1109%2FROBOT.2005.1570598).
+- Bourgault et al., "Coordinated decentralized search for a lost target in a Bayesian world" (IROS 2003) and "Decentralized Bayesian negotiation for cooperative search" (IROS 2004) give a decentralised Bayesian approach for a single non-evading target (keywords include sea SAR). Simulations show efficient cooperative trajectories for airborne search vehicles (verified, abstract level) — [search record](https://search.isc.ac/inventory/49/2363989.htm).
+
+**Probability or belief maps for multi-UAV cooperative search**
+- The standard approach splits the area into cells, each holding a target probability or uncertainty. Each agent updates its own map with Bayes' rule from observations in its sensing region, then sends the map to neighbours for fusion within communication range. The model includes information decay due to target motion. Hu et al., "Multi-Agent Cooperative Target Search", *Sensors* 14(6):9408, 2014 (verified) — [PMC4118349](https://pmc.ncbi.nlm.nih.gov/articles/PMC4118349/), [MDPI](https://www.mdpi.com/1424-8220/14/6/9408).
+- Khan et al. (ICRA 2014) study strategies for merging occupancy probabilities of target existence across multiple UAVs. They group multi-UAV search into coverage-oriented methods and probabilistic or other methods (verified) — [PDF](https://pervasive.uni-klu.ac.at/BR/pubs/2014/Khan_ICRA2014.pdf).
+- Later frameworks add an uncertainty map and a digital pheromone map, with a controllable revisit mechanism back to high-probability or high-uncertainty sub-areas, which earlier methods lacked (verified, via search snippet) — [PMC5982467](https://pmc.ncbi.nlm.nih.gov/articles/PMC5982467).
+- Ergodic potential-field multi-UAV search with MPC on altitude and velocity defines search progress as the integral of the undetected-target probability map, i.e. survey accomplishment (verified, snippet) — [arXiv:2401.02899](https://arxiv.org/pdf/2401.02899).
+- Active search for multiple targets with multiple UAVs in large natural environments (horseshoe crabs): merges global and local information to avoid myopia and back-and-forth flight, generates trajectories in continuous space, and coordinates through Voronoi partitioning. Gao, Wang, Chen, Chen, arXiv 2024. The abstract gives no numbers (verified) — [arXiv:2406.16370](https://arxiv.org/abs/2406.16370).
+
+**Limited-range, line-of-sight sensing in urban settings (closest to the user's setup)**
+- Hague and Wolek, "Occlusion-Aware Ground Target Search by a UAV in an Urban Environment", arXiv Nov 2025. A single UAV (variable-speed Dubins) with a line-of-sight sensor searches for a target moving on a road network, with buildings occluding it. A probabilistic visibility volume (time-varying 3D sensing constraints) is searched with iterative-deepening A*. In Monte Carlo simulation it outperforms baselines in cluttered environments when the false-alarm probability is higher. The abstract gives no percentages (verified) — [arXiv:2511.07822](https://arxiv.org/abs/2511.07822).
+- A 2023 MDPI urban drone-search paper recomputes iso-probability curves during the search so that drones can re-cover areas already searched (verified, snippet only; authors not captured) — [Robotics 13(5):73](https://www.mdpi.com/2218-6581/13/5/73).
+
+**Exploration-for-search systems (frontier-based multi-UAV)**
+- Zhu, Vanegas, Gonzalez, Sanderson, "A Multi-UAV System for Exploration and Target Finding in Cluttered and GPS-Denied Environments", ICUAS 2021 (DOI 10.1109/ICUAS51884.2021.9476820). Built in ROS/Gazebo on indoor obstacle scenarios. Reports gains in time cost, share of area surveyed and SAR success rate as UAV count grows. The abstract gives no numbers or named baselines (verified) — [arXiv:2107.08834](https://arxiv.org/abs/2107.08834).
+- RACER: Zhou, Xu, Shen, "RACER: Rapid Collaborative Exploration with a Decentralized Multi-UAV System", *IEEE T-RO* 39(3):1816-1835, 2023. The authors claim the first fully decentralised collaborative multi-UAV exploration in the real world, finishing significantly faster than centralised and decentralised baselines (mainly in simulation) (verified) — [arXiv:2209.08533](https://arxiv.org/abs/2209.08533), [IEEE](https://ieeexplore.ieee.org/abstract/document/10038280).
+- A Voronoi partition on a dynamic topological graph (2024) reports exploration 18.3-30.8% shorter than RACER for different UAV counts, and 22.0-38.3% shorter in a larger maze. These are simulation results with 10 runs per method per scenario (verified, snippet) — [arXiv:2408.05808](https://arxiv.org/pdf/2408.05808).
+- C²-Explorer (arXiv 2026) reports exploration time 43.8%, 50.7% and 34.9% shorter than RACER and FAME on three simulated office and maze scenarios (verified, snippet) — [arXiv:2603.07699](https://arxiv.org/pdf/2603.07699).
+
+**Reported gains of informed search over lawnmower or random search**
+- An information-driven agent locating stationary persons with wireless transmitters reports being about 10x faster than a lawnmower strategy and orders of magnitude faster than random search. The platform was not confirmed to be a UAV (verified, snippet) — [PMC8622505](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8622505/).
+- Multiscale Adaptive Search beats lawnmower and billiard-type random search in simulation, with search time scaling logarithmically with uncertainty (verified, snippet) — [MAS paper, UCSB](https://mgroup.me.ucsb.edu/sites/default/files/publications/mas-aimdyn-2011.pdf).
+- SAREnv (2025): with 5 UAVs on 60 scenarios, exhaustive coverage planners generally beat exploratory planners on accumulated probability and on lost persons found. When the budget cannot cover the area, Greedy roughly matches exhaustive planners. On time-discounted probability of detection, Greedy and Random Exploration match or beat exhaustive planners (verified) — [Drones 9(9):628](https://www.mdpi.com/2504-446X/9/9/628).
+- CityAVOS (urban single-UAV object search, AirSim/UE5): Frontier-Based Exploration reached 11.07% SR versus 7.93% for random. A semantic MLLM-guided searcher reached 53.50% and humans 78.68% (verified) — [arXiv:2505.08765](https://arxiv.org/html/2505.08765v1).
+
+### Inferences
+- The user's problem (static single target, limited-range LOS detector with roughly no false alarms, small bounded area, 3 agents) is close to textbook Stone-style search with a "cookie-cutter" detection function (P_d = 1 inside 6 m with LOS). Koopman's random-search formula gives an analytical sanity baseline. With 3 drones at speed v and an effective sweep width of about 12 m (narrower where LOS is blocked), P(find by t) ≈ 1 - exp(-3·v·12·t / A_free), where A_free is the street area, not 67², since buildings are not searchable.
+- In a 67x67 m grid, a lawnmower over streets can probably cover everything well within 600 s. The fixed-pattern-vs-informed gap will then show up mainly in time-to-find (early KM curve, RMST), not in final success. SAREnv's finding that informed or greedy methods win on time-discounted metrics but not always on total detection fits this.
+- Frontier-only exploration optimises map completeness, not target probability. CityAVOS's low FBE success shows how much is lost when semantic priors are ignored.
+
+### Gaps
+- I found no multi-UAV paper with a clean, reproducible percent reduction in time-to-find versus lawnmower in an urban street grid. Most quantitative multi-UAV comparisons are exploration-time against other frontier planners (RACER lineage).
+- Full-text numbers (baselines, run counts) for Hague & Wolek 2025, Zhu et al. 2021 and Gao et al. 2024 were not in the abstracts; the PDFs need reading.
+- I did not fetch Waharte & Trigoni, "Supporting Search and Rescue Operations with UAVs" (2010, [doi:10.1109/EST.2010.31](https://doi.org/10.1109/EST.2010.31)), which compares greedy, potential-based and POMDP-like strategies. I could not confirm its content.
+
+## How do search methods use prior knowledge of where targets are likely (landmarks, semantic context, human behavior models such as lost-person models)?
+
+### Takeaway
+Wilderness SAR builds priors from Koester's lost-person statistics (ISRID: distance-from-IPP distributions, attraction to linear features by subject category), often turned into probability maps by Monte Carlo agent simulation. Urban and indoor object search increasingly uses LLM/VLM semantic priors ("where would this object be?") to score frontiers or regions. Few systems combine either kind of prior with multi-UAV coordination.
+
+### Cited Findings
+- Koester's *Lost Person Behavior* (2008) draws on ISRID. Sources give it as more than 50,000 incidents or more than 140,000 reports, a discrepancy probably due to database versions (verified via search summary) — [Scientific American](https://www.scientificamerican.com/article/rescue-drones-need-to-learn-how-lost-humans-think/), [Glasgow eprint](https://eprints.gla.ac.uk/304559/3/304559.pdf).
+- SAREnv (Grøntved, Jarabo-Peñas, Reid, Rolland, Watson, Richards, Bullock, Christensen; *Drones* 9(9):628, 2025): probability maps at 30x30 m come from Koester feature-type probabilities on OpenStreetMap features times a log-normal distance-from-IPP model. Log-normal was chosen for the lowest RMSE: 1.76 km vs 6.83 km for normal and 2.02 km for gamma. A user-set share of synthetic victims can be placed uniformly at random to test robustness to a wrong prior (verified) — [MDPI](https://www.mdpi.com/2504-446X/9/9/628).
+- Heintzman, Hashimoto, Abaid, Williams: UAV search planning that combines a behaviour-based predictive model of lost-person motion, the expected trajectories of human searchers, and fixed-FOV UAV sensing. They argue Koester-style tactics assume the subject has stopped moving, so the map should change over time (verified, abstract) — [NSF PAR](https://par.nsf.gov/servlets/purl/10302700), [arXiv:2009.03976](https://arxiv.org/abs/2009.03976).
+- Ewers, Anderson, Thomson (Glasgow): Probability Distribution Maps from agent-based Monte Carlo simulation with no location-specific training, then UAV trajectories that maximise accumulated probability (verified, snippet) — [eprint 304559](https://eprints.gla.ac.uk/304559/3/304559.pdf), [eprint 306445](https://eprints.gla.ac.uk/306445/1/306445.pdf).
+- Goodrich et al., "Supporting wilderness search and rescue using a camera-equipped mini UAV", *Journal of Field Robotics* 25(1-2), 2008. An early field SAR-UAV study that uses probability distributions over the missing person's location. Classic, from background knowledge — [doi:10.1002/rob.20226](https://doi.org/10.1002/rob.20226).
+- Messmer & Zell (arXiv 2024): a maritime SAR UAV trajectory-planning framework comparing several planners, some used by the US Coast Guard, against a new planner (verified, abstract only) — [arXiv:2402.01494](https://arxiv.org/abs/2402.01494).
+- Semantic priors in urban UAV search. PRPSearcher (CityAVOS) builds an MLLM object-centric semantic map, a cognitive map of semantic "attraction" values, and an uncertainty map for exploration vs exploitation. It averages +37.69% SR, +28.96% SPL and -30.69% search steps over baselines, and reaches about 68% of human SR. Ji et al., arXiv:2505.08765, 2025 (reported as AAAI 2026) (verified) — [arXiv](https://arxiv.org/html/2505.08765v1).
+- Other LLM-prior target search: a Dec 2025 preprint fuses visual detections with LLM-generated priors and scene relevance into sub-goal waypoints for a quadcopter (single UAV, not peer reviewed) — [Preprints.org 202512.1129](https://www.preprints.org/manuscript/202512.1129/v1). STEM (MAV semantic target search in cluttered 3D, arXiv 2026) uses LLM similarity scores as semantic priorities and cites SEEK, which distils LLM knowledge into a light model (verified, snippet) — [arXiv:2606.00762](https://arxiv.org/pdf/2606.00762).
+- Indoor ObjectNav analogue: VLFM (Yokoyama et al., ICRA 2024) scores frontiers with vision-language similarity to the target. Classic, from background knowledge — [arXiv:2312.03275](https://arxiv.org/abs/2312.03275).
+- Unverified, title only: SkySearcher (onboard VLM aerial semantic search on the AirSim-based UAV-ON benchmark) — [arXiv:2611.34485](https://arxiv.org/pdf/2611.34485). AerialDojo-200K (aerial object-goal search benchmark) — [arXiv:2609.36066](https://arxiv.org/pdf/2609.36066).
+
+### Inferences
+- For a street grid, a landmark or semantic prior plays the role Koester's linear-feature attraction plays in the wilderness. A target type like "person near a bench" or "vehicle at an intersection" can become a non-uniform prior over street cells, then go through the same Bayes and planning machinery.
+- SAREnv's practice of mixing in a fraction of uniformly placed targets is a cheap robustness test. The user could run some trials with targets placed against the prior to check that informed search does not collapse when the prior is wrong.
+
+### Gaps
+- I found no paper that uses multi-UAV coordination with LLM/VLM semantic priors in AirSim-style urban scenes. This looks like an open niche (consistent with the search summary).
+- Field validation of lost-person priors against real outcomes was not found.
+
+## What evaluation metrics, statistical practices and trial counts are standard in multi-robot exploration/search papers? Is survival analysis used?
+
+### Takeaway
+Exploration papers report total exploration time, coverage-over-time curves, distance flown, and sometimes overlap ratio and workload balance. Usually these are means (± std) over about 5-10 runs per scenario, rarely with confidence intervals or tests. Object-search benchmarks report success rate, SPL and path length. SAR benchmarks report accumulated or time-discounted probability of detection. Kaplan-Meier survival analysis with censoring is essentially absent from multi-robot search papers. It appears only in a few recent RL and swarm preprints, so the user's KM approach goes beyond standard practice.
+
+### Cited Findings
+**Exploration metrics**
+- Yan, Fabresse, Lozenguez, Bouraqadi, "Metrics for Performance Benchmarking of Multi-robot Exploration", IROS 2015. Argues that analytical evaluation is impractical, so evaluation must be empirical, and proposes five metrics of exploration time and cost (verified, snippet) — [PDF](https://yzrobot.github.io/publications/yz15iros.pdf).
+- Faigl & Kulich, "On Benchmarking of Frontier-Based Multi-Robot Exploration Strategies", ECMR 2015. A methodology and well-defined environment for comparing five task-allocation strategies (verified, snippet) — [PDF](https://imr.ciirc.cvut.cz/uploads/Papers-pdfs/Faigl15ecmr.pdf).
+- Explore-Bench (Xu, Yu, Tang, Qiu, Wang, Shen, Wang, Yang; ICRA 2022). Efficiency metrics are total exploration time and the intermediate time when most unknown area is covered. Cooperation metrics are the std of each robot's explored area and the overlap ratio. A three-level platform: grid simulator (12x speed-up), Gazebo, and a remote physical testbed. It notes that metrics for multi-robot cooperation were previously missing (verified) — [arXiv:2202.11931](https://arxiv.org/abs/2202.11931).
+- Couceiro et al. benchmarked five multi-robot exploration algorithms on exploration ratio over time, plus a second metric (verified, snippet) — [IIETA](https://www.iieta.org/node/5235).
+- Field multi-robot KPIs: total mapped area, distance travelled, map quality, exploration efficiency, plus competition rubrics such as DARPA SubT scoring (verified, snippet) — [arXiv:2601.20529](https://arxiv.org/pdf/2601.20529).
+- Trial counts: 10 runs per method per scenario in the Voronoi-on-topological-graph multi-UAV exploration paper (verified, snippet) — [arXiv:2408.05808](https://arxiv.org/pdf/2408.05808).
+
+**Object-search and SAR metrics**
+- Embodied navigation: Success Rate and SPL (success weighted by optimal/actual path length). Anderson et al., "On Evaluation of Embodied Navigation Agents", 2018, classic, from background knowledge — [arXiv:1807.06757](https://arxiv.org/abs/1807.06757). Batra et al., "ObjectNav Revisited", 2020, classic — [arXiv:2006.13171](https://arxiv.org/abs/2006.13171).
+- CityAVOS uses SR (success within 20 m with correct identification), SPL, Mean Search Steps and Navigation Error, on a 605-task random subset (25% of 2,420) because of API limits (verified) — [arXiv:2505.08765](https://arxiv.org/html/2505.08765v1).
+- SAREnv uses accumulated probability of detection, time-discounted probability of detection (exponential discount, so earlier detections count more), and a discovery score (synthetic victims found) (verified) — [Drones 9(9):628](https://www.mdpi.com/2504-446X/9/9/628).
+- The SAR field lacks standardised benchmarks and public datasets, so comparisons are ad hoc (verified) — [SAREnv](https://www.mdpi.com/2504-446X/9/9/628).
+
+**Statistical practice**
+- A survey of real-robot VLA papers found a typical per-condition N of 10-20 trials, and none of 13 standard-practice papers reported confidence intervals or paired tests (verified, snippet) — [PhAIL arXiv:2605.29710](https://arxiv.org/pdf/2605.29710).
+- Recommended practice: Wilson binomial CIs for success rates. 20-trial estimates have wide intervals and are best treated as sanity checks (verified, snippet) — [arXiv:2610.33486](https://arxiv.org/pdf/2610.33486). Google Research notes that more trials narrow CIs but do not remove systematic differences between conditions, hence A/B-style interleaved evaluation — [Google Research blog](https://www.research.google/blog/the-importance-of-ab-testing-in-robotics/).
+- Vincent, Nishimura, Itkina, Shah, Schwager, Kollar (TRI/Stanford, arXiv 2024): worst-case bounds on the robot performance CDF at a chosen confidence and tightness, with the fewest rollouts (verified) — [arXiv:2405.05439](https://arxiv.org/abs/2405.05439).
+- Reproducibility survey of deep RL on real robots — [arXiv:1909.03772](https://arxiv.org/pdf/1909.03772) (surfaced, not read).
+
+**Survival analysis**
+- Kaplan-Meier (product-limit) handles right-censoring: each record is (time, event or censored). Censoring must be non-informative. Dropping censored runs biases results — [NCBI PMC5045282](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC5045282/), [PMC8478547](https://www.ncbi.nlm.nih.gov/pmc/articles/PMC8478547/), [arXiv:2012.08649](https://arxiv.org/pdf/2012.08649). Original: Kaplan & Meier, *JASA* 53(282), 1958, classic — [doi:10.1080/01621459.1958.10501452](https://doi.org/10.1080/01621459.1958.10501452).
+- Robotics or RL uses found, all recent preprints (verified, via search summary). Sparse-reward RL treats time-limited episodes as right-censored time-to-success samples — [Computers 15(10):686](https://www.mdpi.com/2073-431X/15/10/686). Goal-conditioned RL as survival learning — [SVL](https://simple-robotics.github.io/publications/survival-value-learning/static/paper/svl.pdf). Evolutionary RL reanalysis with KM, log-rank and RMST over 4,000 trials — [arXiv:2601.04365](https://arxiv.org/html/2601.04365). A swarm-robot paper uses KM completion curves with log-rank and hazard ratios, and warns that on one task completion time reflected a fixed waypoint pace rather than the controller, so the curves separated controllers only by completion rate — [arXiv:2611.06068](https://arxiv.org/pdf/2611.06068).
+- No multi-UAV search or exploration paper using KM time-to-find was found in this session.
+
+### Inferences
+- The user's design (600 s cap, censored if not found) is administrative censoring, which is non-informative by construction. KM is valid, and it is better than averaging time-to-find over found runs only (biased low) or imputing 600 s (biased low and hides the tail).
+- Suggested reporting for the user's write-up: KM curves with Greenwood or log-log 95% bands; median time-to-find with CI (when reached); restricted mean survival time up to 600 s (RMST, always defined even with heavy censoring, and the area above the KM curve); the success proportion at 600 s with a Wilson CI; and log-rank or stratified log-rank (strata = target) when comparing methods. If the same seeds and starts are reused across methods, the design is paired, which strengthens comparisons.
+- 20 runs per target is in line with or above typical practice (10 in exploration papers, 10-20 in real-robot work), but statistically small. A Wilson 95% CI for 10/20 successes is about [0.30, 0.70]. Pooling targets in a stratified analysis, or adding runs for targets with near-median success, would tighten conclusions.
+- Map-centric metrics worth adding alongside KM, following Explore-Bench and SAREnv: coverage of street area over time, overlap ratio between drones, per-drone workload std, distance flown, and accumulated prior probability seen over time.
+
+### Gaps
+- No standard trial-count guideline specific to multi-UAV search was found.
+- The full texts of Yan et al. 2015 (the five metric definitions) and of Explore-Bench (exact metric formulas, trial counts) were not retrieved.
+
+## Which simulators/benchmarks are used for multi-UAV search/exploration, and what are the known sim-to-real issues?
+
+### Takeaway
+Gazebo (often with RotorS or PX4 SITL) dominates multi-UAV exploration and search work. AirSim/Unreal (and its successors) is used for photorealistic urban perception benchmarks. Flightmare and Isaac Sim based simulators are used for learning and fast rollouts. Habitat-style indoor benchmarks set the metric conventions (SR, SPL). Custom grid simulators are common for search-theory work. No study quantifies sim-to-real transfer across these simulators. The commonly cited gaps are perception realism (detection is idealised), communication, dynamics, and the lack of a shared benchmarking protocol.
+
+### Cited Findings
+- Dimmig et al., "Survey of Simulators for Aerial Robots", IEEE RA Magazine 2025: reviews 44 UAV simulators, with in-depth systematic comparisons of 14. It stresses that hardware testing is costly and hazardous, and that choosing a simulator is hard given each one's limitations (verified) — [arXiv:2311.02296](https://arxiv.org/abs/2311.02296), [RA-M](https://ramagazine.ieee.org/2025/06/24/survey-of-simulators-for-aerial-robots-an-overview-and-in-depth-systematic-comparisons-survey/).
+- A 2025 meta-review of nine drone-simulator studies (2018-2025) found Gazebo assessed in five of the nine and most others only once. It argues the main gap is not platform capability but the absence of a shared benchmarking protocol (verified, snippet) — [CEUR-WS Vol-4260 paper19](https://ceur-ws.org/Vol-4260/paper19.pdf).
+- AirSim: Unreal-based, physically and visually realistic, supports HITL, computationally heavy. The original project has been archived (verified, snippet) — [VisFly comparison arXiv:2407.14783](https://arxiv.org/pdf/2407.14783). Original paper: Shah et al., 2017, classic — [arXiv:1705.05065](https://arxiv.org/abs/1705.05065).
+- Flightmare: Unity renderer, very high simulation throughput, gym-style interfaces (verified, VisFly table) — [arXiv:2407.14783](https://arxiv.org/pdf/2407.14783). Original paper: Song et al., CoRL 2020, classic — [arXiv:2009.00563](https://arxiv.org/abs/2009.00563).
+- Gazebo with RotorS is the general-purpose standard, used by multi-UAV search systems such as Zhu et al. 2021 (ROS/Gazebo) — [arXiv:2107.08834](https://arxiv.org/abs/2107.08834). Explore-Bench pairs a fast grid simulator, Gazebo and a remote physical testbed to bridge the levels — [arXiv:2202.11931](https://arxiv.org/abs/2202.11931).
+- Isaac Sim: OmniDrones is built on it. I found no sim-to-real evaluation (verified, VisFly table) — [arXiv:2407.14783](https://arxiv.org/pdf/2407.14783).
+- Urban UAV search benchmarks: CityAVOS on EmbodiedCity (UE 5.3 + AirSim). The paper has no sim-to-real discussion or real flights (verified) — [arXiv:2505.08765](https://arxiv.org/html/2505.08765v1). UAV-ON (AirSim, UE 4.27) underlies SkySearcher (unverified) — [arXiv:2611.34485](https://arxiv.org/pdf/2611.34485).
+- SAR benchmark: SAREnv (open source, OSM-based) lists its own limitations: a possible sim-to-real gap, an EU-centric dataset, no time-dependent probability decay, and an assumption that feature type and distance are independent (verified) — [Drones 9(9):628](https://www.mdpi.com/2504-446X/9/9/628).
+- Real-world validation exists in the exploration lineage: RACER claims the first fully decentralised real-world multi-UAV collaborative exploration, but its comparative timing is mostly in simulation (verified) — [arXiv:2209.08533](https://arxiv.org/abs/2209.08533).
+- A unified multi-UAV control and traceable evaluation platform (arXiv 2026), surfaced but not read — [arXiv:2612.09370](https://arxiv.org/pdf/2612.09370).
+
+### Inferences
+- The user's ground-truth detector (within 6 m plus clear LOS) is the biggest sim-to-real gap. Real detectors have range-, angle-, altitude- and lighting-dependent recall and false positives. The occlusion-aware urban work by Hague & Wolek explicitly models false-alarm probability and finds that ranking methods depends on it. Re-running the KM analysis with a probabilistic detector (e.g. P_d decaying with range, a per-frame miss rate, occasional false alarms with confirmation) would show whether method rankings are robust.
+- Other likely gaps for a 3-drone street search: communication dropouts (map sharing assumed perfect), localisation drift near buildings, wind, and battery limits that the 600 s budget idealises.
+- Because no shared protocol exists, the user's report gains credibility by publishing the full protocol: map, start poses, target placements, seeds, detector model, budget and censoring rule.
+
+### Gaps
+- No quantitative measurement of sim-to-real transfer error per simulator was found.
+- No multi-UAV urban target-search study with real-flight validation was found in this session.

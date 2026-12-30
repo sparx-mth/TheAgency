@@ -36,6 +36,7 @@ class FalconPlanner:
         self.frontiers = FrontierMemory(self.params)
         self.connectivity = Connectivity(self.params)
         self.visited, self.rejected = [], []
+        self.claimed, self.peer_rejected = (), ()
         self.records = []
         self.current = None
 
@@ -47,10 +48,17 @@ class FalconPlanner:
         grid[world.grid == world.values.occupied] = 100
         self.frontiers.update(grid)
 
+    def set_peer_constraints(self, claimed, peer_rejected):
+        """claimed: ((x, y), radius_m) peer targets, blocked at any yaw.
+        peer_rejected: ((x, y), yaw) viewpoints peers failed, treated like our own rejections."""
+        self.claimed, self.peer_rejected = tuple(claimed), tuple(peer_rejected)
+
     def used(self, cell, yaw):
         xy = self.world.grid_to_world(*cell)
+        if any(math.dist(xy, point) < radius for point, radius in self.claimed):
+            return True
         return any(math.dist(xy, point) < 0.3 and abs(normalize_angle(yaw - angle)) < math.radians(20)
-                   for point, angle in self.visited + self.rejected)
+                   for point, angle in self.visited + self.rejected + list(self.peer_rejected))
 
     def retire(self, view, rejected=False):
         if view is not None:

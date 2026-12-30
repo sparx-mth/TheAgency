@@ -33,6 +33,9 @@ measured-footprint clearance, final-action vetoes, room entry/revisit history,
 route pause/resume, accumulated room reasoning and the existing RPT* and A*/WA*
 implementations. It does not use this local CP to order the building's rooms.
 
+For cooperative exploration, `FalconPlanner.set_peer_constraints` takes peer
+targets and peer-failed viewpoints; see [`../fleet/`](../fleet/README.md).
+
 See [sourced component mapping and run instructions](../../../../tasks/planning/objnav_benchmark_runtime/gibson/BOUNDED_FALCON.md).
 Tests live with the benchmark rig under `objnav_benchmark_runtime/tests/test_falcon*.py`.
 The native ROS FALCON deployments are unchanged. No upstream source is vendored;

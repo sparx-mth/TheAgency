@@ -1,0 +1,63 @@
+# Search in the town's street grid, lean sharing (28.12): the box40 lean arm in a 67 x 67 m box of streets with
+# five object zones ~30 m of street from the spawns (sphera_town_3_zones.yaml). No search section here: a run
+# names its target, `run_fleet_sphera.sh --zones ... --target NAME`, which writes it into the run's config.
+# Ground truth and scan depth both use the 100 x 100 m scan with the zone objects, map_2026-12-28_13-07-51.
+world: sphera_rooster_town_3
+
+drones:
+  R1: {spawn: [-0.32, 1.07, 0.16, 0.0], platform: rooster}
+  R2: {spawn: [8.52, 6.50, 0.16, 0.0], platform: rooster}
+  R3: {spawn: [-4.89, 10.83, 0.21, 0.0], platform: rooster}
+
+capabilities:
+  camera_hfov_rad: 2.3562   # 135 deg, Sphera's rooster main_camera
+  camera_range_m: 6.0
+  flight_height_m: 1.41
+  max_speed_mps: 0.4
+  body_radius_m: 0.26
+
+map:
+  origin_xy: [-45.0, -32.0]   # 10 m beyond the explore box: past the edge band and OwnMap's edge skip
+  size_m: 88.0
+  resolution_m: 0.2           # 440 x 440 cells, a multiple of the stride
+  explore_box: [-35.0, -22.0, 32.0, 45.0]
+  stride: 4
+  band_top_m: 1.8
+  body_radius_m: 0.3
+  camera_offset_forward_m: 0.2
+
+depth:
+  min_range_m: 0.1
+  max_range_m: 4.0         # DA3's floor error grows with range; past 4 m it crosses the 0.15 m band
+  rate_hz: 5.0
+
+explorer:
+  pose_period_s: 1.0
+  map_period_s: 3.0
+  flight_altitude_m: 1.41     # camera height: the command unit holds the ranger at 1.3 m, camera 0.11 above it
+  altitude_tolerance_m: 10.0  # never gate: the shim cannot climb, height is the command unit's job
+  target_timeout_s: 60.0
+  arrival_m: 0.4
+
+falcon:
+  scope_radius_m: 4.0
+  cell_size_m: 3.0
+  planning_deadline_s: 1.5
+
+cost:
+  inflate_radius_m: 0.3
+  inflate_floor_m: 0.3
+
+follower:
+  cruise_speed: 0.4
+  lateral_speed_max: 0.3
+
+claims:
+  claim_radius_m: 1.5
+
+radio:
+  bytes_per_s: 50000
+  burst_bytes: 100000
+  loss_probability: 0.0
+  latency_s: 0.05
+  withheld_types: [Intent, FailedViewpoint]
