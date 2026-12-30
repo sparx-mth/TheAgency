@@ -1,0 +1,201 @@
+// The versions you can run, one playable map each, written by hand. The steps are in
+// the order policy.py takes them; tests/test_real_run.py compares them with a real run.
+model {
+  version1 = version 'Version 1: ASCENT closing' {
+    summary 'The MP3D default. ASCENT finds the target and closes on it; our search explores'
+    technology '--preset ascent'
+  }
+  version2 = version 'Version 2: our closing' {
+    summary 'The same ASCENT detectors, but our own code closes on the target'
+    technology '--preset ascent-legacy-closing'
+  }
+  version3 = version 'Version 3: perfect perception' {
+    summary 'The simulator gives the true boxes, and our own code closes. An upper bound, not a benchmark result'
+    technology '--perception ground-truth'
+  }
+
+  version1 -[closes]-> ascent 'closes with'
+  version2 -[closes]-> closing 'closes with'
+  version3 -[closes]-> closing 'closes with'
+}
+
+views {
+  view index {
+    title 'Start here: pick a version'
+    description 'All versions share the same exploration. They differ in who finds the target and who closes on it.'
+    include version1 with { navigateTo version_ascent }
+    include version2 with { navigateTo version_ours }
+    include version3 with { navigateTo version_ground_truth }
+    include ascent with { title 'How the ASCENT closing works'; color green; navigateTo closing_ascent }
+    include closing with { title 'How our closing works'; color green; navigateTo closing_ours }
+    include alternatives
+    exclude * -> * where kind is not closes
+  }
+
+  dynamic view version_ascent {
+    title 'Version 1: ASCENT closing'
+    description 'Press Start to play one step, from a picture to an action. Green blocks are what differs between versions.'
+    simulator -[flow]-> agent 'camera, depth and pose'
+    agent -[flow]-> policy 'observation'
+    policy -[flow]-> frame_log 'keep this picture'
+    policy -[flow]-> ascent 'is the target here?'
+    ascent -[flow]-> ascent_models 'boxes, masks and match score'
+    policy -[flow]-> multifloor 'any stairs or drops?'
+    policy -[flow]-> world_model 'add depth to the map'
+    multifloor -[flow]-> world_model 'block the stairs and drops'
+    world_model -[flow]-> frontiers 'where does the known floor end?'
+    frontiers -[flow]-> frontier_views 'frontier groups'
+    opt 'during the first look-around' {
+      frontier_views -[flow]-> ascent_models 'score new frontiers early'
+    }
+    alt {
+      when 'it started on a staircase' {
+        multifloor -[flow]-> agent 'walk off the stairs'
+      }
+      when 'ASCENT wants the move' {
+        ascent -[flow]-> agent 'first look-around, walk to the target, or STOP'
+      }
+      else 'ASCENT asks to explore' {
+        frame_log -[flow]-> frontier_views 'pictures that show each one'
+        opt 'a frontier has no score yet' {
+          frontier_views -[flow]-> ascent_models 'BLIP-2: does it match the target?'
+        }
+        opt 'the visiting order is out of date' {
+          frontier_views -[flow]-> rpt_star 'best visiting order?'
+        }
+        frontier_views -[flow]-> route_planner 'go to the first one'
+        opt 'no scored frontier is usable' {
+          exploration -[flow]-> route_planner 'go to a fallback goal'
+        }
+        route_planner -[flow]-> navigation 'follow the route'
+        navigation -[flow]-> agent 'steps to walk'
+        opt 'a look to the side is worth it' {
+          exploration -[flow]-> agent 'turn in place'
+        }
+      }
+    }
+    agent -[flow]-> simulator 'one action'
+    include exploration with { title 'Glances and fallback'; summary 'Looks along the way, and what to do when no scored frontier is usable. ASCENT does the first look-around' }
+    style ascent, ascent_models { color green }
+    autoLayout TopBottom 90 60
+  }
+
+  dynamic view version_ours {
+    title 'Version 2: our closing'
+    description 'Press Start to play one step. ASCENT only detects here; the moves it proposes are ignored. Green blocks are what differs between versions.'
+    simulator -[flow]-> agent 'camera, depth and pose'
+    agent -[flow]-> policy 'observation'
+    policy -[flow]-> frame_log 'keep this picture'
+    policy -[flow]-> ascent 'is the target here?'
+    ascent -[flow]-> ascent_models 'boxes and masks'
+    policy -[flow]-> multifloor 'any stairs or drops?'
+    ascent -[flow]-> perception 'boxes and masks'
+    perception -[flow]-> closing 'target in 3D'
+    policy -[flow]-> world_model 'add depth to the map'
+    multifloor -[flow]-> world_model 'block the stairs and drops'
+    world_model -[flow]-> frontiers 'where does the known floor end?'
+    frontiers -[flow]-> frontier_views 'frontier groups'
+    opt 'during the first look-around' {
+      frontier_views -[flow]-> ascent_models 'score new frontiers early'
+    }
+    alt {
+      when 'it started on a staircase' {
+        multifloor -[flow]-> agent 'walk off the stairs'
+      }
+      when 'our closing is active' {
+        closing -[flow]-> route_planner 'go to a standing point near it'
+        route_planner -[flow]-> navigation 'follow the route'
+        navigation -[flow]-> agent 'steps to walk'
+        closing -[flow]-> agent 'or turn, look, STOP'
+      }
+      when 'first look-around' {
+        exploration -[flow]-> agent 'turn in place'
+      }
+      else 'searching' {
+        frame_log -[flow]-> frontier_views 'pictures that show each one'
+        opt 'a frontier has no score yet' {
+          frontier_views -[flow]-> ascent_models 'BLIP-2: does it match the target?'
+        }
+        opt 'the visiting order is out of date' {
+          frontier_views -[flow]-> rpt_star 'best visiting order?'
+        }
+        frontier_views -[flow]-> route_planner 'go to the first one'
+        opt 'no scored frontier is usable' {
+          exploration -[flow]-> route_planner 'go to a fallback goal'
+        }
+        route_planner -[flow]-> navigation 'follow the route'
+        navigation -[flow]-> agent 'steps to walk'
+        opt 'a look to the side is worth it' {
+          exploration -[flow]-> agent 'turn in place'
+        }
+      }
+    }
+    agent -[flow]-> simulator 'one action'
+    include ascent with { title 'ASCENT target actor (detection only)'; summary 'Finds and masks the target. The moves it proposes are ignored' }
+    style ascent, ascent_models, closing { color green }
+    autoLayout TopBottom 90 60
+  }
+
+  dynamic view version_ground_truth {
+    title 'Version 3: perfect perception'
+    description 'Press Start to play one step. Frontiers are scored by the VLM, or by BLIP-2 with --frontier-scorer blip2. Green blocks are what differs between versions.'
+    simulator -[flow]-> agent 'camera, depth and pose'
+    agent -[flow]-> policy 'observation'
+    policy -[flow]-> frame_log 'keep this picture'
+    policy -[flow]-> perception 'is the target here?'
+    perception -[flow]-> ground_truth 'true boxes and masks'
+    policy -[flow]-> multifloor 'any stairs or drops?'
+    perception -[flow]-> closing 'target in 3D'
+    policy -[flow]-> world_model 'add depth to the map'
+    multifloor -[flow]-> world_model 'block the stairs and drops'
+    world_model -[flow]-> frontiers 'where does the known floor end?'
+    frontiers -[flow]-> frontier_views 'frontier groups'
+    opt 'during the first look-around' {
+      frontier_views -[flow]-> vlm 'score new frontiers early'
+    }
+    alt {
+      when 'it started on a staircase' {
+        multifloor -[flow]-> agent 'walk off the stairs'
+      }
+      when 'our closing is active' {
+        closing -[flow]-> route_planner 'go to a standing point near it'
+        route_planner -[flow]-> navigation 'follow the route'
+        navigation -[flow]-> agent 'steps to walk'
+        closing -[flow]-> agent 'or turn, look, STOP'
+      }
+      when 'first look-around' {
+        exploration -[flow]-> agent 'turn in place'
+      }
+      else 'searching' {
+        frame_log -[flow]-> frontier_views 'pictures that show each one'
+        opt 'a frontier has no score yet' {
+          frontier_views -[flow]-> vlm 'is the target likely there?'
+        }
+        opt 'the visiting order is out of date' {
+          frontier_views -[flow]-> rpt_star 'best visiting order?'
+        }
+        frontier_views -[flow]-> route_planner 'go to the first one'
+        opt 'no scored frontier is usable' {
+          exploration -[flow]-> route_planner 'go to a fallback goal'
+        }
+        route_planner -[flow]-> navigation 'follow the route'
+        navigation -[flow]-> agent 'steps to walk'
+        opt 'a look to the side is worth it' {
+          exploration -[flow]-> agent 'turn in place'
+        }
+      }
+    }
+    agent -[flow]-> simulator 'one action'
+    style ground_truth, vlm, closing { color green }
+    autoLayout TopBottom 90 60
+  }
+
+  view ascent_networks of ascent_models {
+    title 'ASCENT model server: who uses which network'
+    include ascent, frontier_views, ascent_models, ascent_models.*
+    exclude ascent_models.* where kind is file
+    include ascent_models.all_files with { navigateTo view_ascent_models }
+    exclude * -> * where kind is not flow
+    autoLayout LeftRight 120 50
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "sparx-architecture-map",
+  "private": true,
+  "description": "LikeC4, the viewer of the clickable architecture map. See README.md.",
+  "dependencies": {
+    "likec4": "1.62.0"
+  }
+}

@@ -1,0 +1,50 @@
+// The vocabulary of the map: what a box can be and what an arrow can mean.
+specification {
+  tag alternative
+
+  element version {
+    notation "A version you can run"
+    style { color primary; size large }
+  }
+  element external {
+    notation "Outside our code"
+    style { color muted; shape browser }
+  }
+  element block {
+    notation "Block of the algorithm"
+    style { color primary }
+  }
+  element stage {
+    notation "Stage of the closing"
+    style { color sky }
+  }
+  element files {
+    notation "Opens the files"
+    style { color indigo; size small }
+  }
+  element file {
+    notation "Python file"
+    style { color indigo; shape component }
+  }
+  element class {
+    notation "Class"
+    style { color green }
+  }
+  element function {
+    notation "Function or method"
+    style { color slate }
+  }
+
+  // Data moving at run time. Hand-written.
+  relationship flow { color amber; line solid }
+  // From one stage of a closing to the next. Hand-written.
+  relationship then { color amber; line solid }
+  // Which closing a version uses. Hand-written.
+  relationship closes { color green; line solid }
+  // The code that carries out a stage. Hand-written.
+  relationship code { color gray; line dashed }
+  // One file importing another. Generated.
+  relationship imports { color gray; line dotted }
+  // One function calling another in the same file. Generated.
+  relationship calls { color gray; line solid }
+}

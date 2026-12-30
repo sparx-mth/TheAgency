@@ -1,0 +1,172 @@
+// How each closing works, stage by stage, written by hand.
+// Our stages point at the functions that carry them out; generate.py refuses a
+// pointer to code that is gone. ASCENT's stages link to its pinned source.
+model {
+  extend ascent {
+    all_files = files 'Our files around ASCENT' { summary 'The code that loads ASCENT, feeds it and passes its moves on' }
+    stage_detect = stage '1. Detect' {
+      summary 'Look for the target in every picture, and cut out its exact pixels'
+      description 'D-FINE for COCO classes (0.80 or more), GroundingDINO for the rest (0.40 or more), then MobileSAM. Every detection is used; there is no wait for a second frame.'
+      link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/map_controller.py#L693 'ASCENT source'
+    }
+    stage_cloud = stage '2. Remember where it is' {
+      summary 'Add the pixels, with their depth, to a cloud of 3D points for this target on this floor'
+      description 'One cloud per target name and floor, not one per object. Far or edge-of-picture points are provisional and are dropped when a closer look does not confirm them.'
+      link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/mapping/object_point_cloud_map.py#L65 'ASCENT source'
+    }
+    stage_walk = stage '3. Walk to it' {
+      summary 'A trained PointNav network picks each step toward the nearest target point'
+      description 'Starts as soon as the cloud holds a point, once the first look-around is done. It does not use our A* or our map.'
+      link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/ascent_policy.py#L876 'ASCENT source'
+    }
+    stage_verify = stage '4. Verify on the way' {
+      summary 'BLIP-2 must match the whole picture to the target at 0.15 or more, once'
+      description 'Checked when the target is detected again while walking. The score is of the previous picture. Once passed, it stays passed for the episode.'
+      link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/map_controller.py#L771 'ASCENT source'
+    }
+    stage_near = stage '5. Last metre' {
+      summary 'Under 1 m: step straight forward until 0.6 m, or until it stops getting closer'
+      link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/ascent_policy.py#L911 'ASCENT source'
+    }
+    stage_stop = stage '6. STOP' {
+      summary 'Arrived and verified: the episode ends'
+      description 'ASCENT also stops on the last allowed step, whatever it sees.'
+      style { color green }
+      link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/ascent_policy.py#L911 'ASCENT source'
+    }
+    stage_reject = stage 'Give up on it' {
+      summary 'Arrived but not verified, or 100 steps of walking: erase the target and block that spot'
+      style { color red }
+      link https://github.com/Zeying-Gong/ascent/blob/8f7bbf906c84/ascent/ascent_policy.py#L917 'ASCENT source'
+    }
+    stage_search = stage 'Our search continues' {
+      summary 'ASCENT asks to explore; our frontier search takes this same move'
+      style { color muted }
+    }
+  }
+
+  extend closing {
+    all_files = files 'All the files' { summary 'Every file, class and function of our closing' }
+    stage_candidate = stage '1. Take over' {
+      summary 'A box of the target with usable depth (0.50 or more) pauses the search'
+    }
+    stage_bearing = stage 'Box without depth' {
+      summary 'Too far to measure: walk toward the box until the depth is good'
+    }
+    stage_backoff = stage 'Too close, too sudden' {
+      summary 'First seen under 1.3 m: step back for a wider view, unless the box is very confident'
+    }
+    stage_verify = stage '2. Verify' {
+      summary 'Two frames in a row must agree on where it is; four, from two spots, if it looks doubtful'
+    }
+    stage_approach = stage '3. Approach' {
+      summary 'Pick a standing point on floor we have seen, and walk there with A*'
+    }
+    stage_no_path = stage 'No way there' {
+      summary 'Walk to the nearest floor, look down around the feet, try the long way round'
+    }
+    stage_inspect = stage '4. Inspect' {
+      summary 'About 1 m away: turn and tilt to centre it, step closer if still out of range'
+    }
+    stage_check = stage '5. Last check' {
+      summary 'Weak or cut-off box: one more look before deciding'
+    }
+    stage_stop = stage '6. STOP' {
+      summary 'Walk on to the benchmark stop distance if one is set, then end the episode'
+      style { color green }
+    }
+    stage_release = stage 'Give up on it' {
+      summary 'Not confirmed in 12 moves, stuck, or nothing there: remember the spot and let go'
+      style { color red }
+    }
+    stage_search = stage 'Our search continues' {
+      summary 'The frontier search takes the next move'
+      style { color muted }
+    }
+  }
+
+  ascent.stage_detect -[then]-> ascent.stage_cloud 'target pixels'
+  ascent.stage_cloud -[then]-> ascent.stage_walk 'target known'
+  ascent.stage_cloud -[then]-> ascent.stage_search 'no target known'
+  ascent.stage_walk -[then]-> ascent.stage_verify 'seen again'
+  ascent.stage_walk -[then]-> ascent.stage_near 'under 1 m'
+  ascent.stage_verify -[then]-> ascent.stage_near 'result is remembered'
+  ascent.stage_near -[then]-> ascent.stage_stop 'verified'
+  ascent.stage_near -[then]-> ascent.stage_reject 'not verified'
+  ascent.stage_walk -[then]-> ascent.stage_reject '100 steps'
+  ascent.stage_reject -[then]-> ascent.stage_search 'same move'
+
+  closing.stage_bearing -[then]-> closing.stage_candidate 'depth found'
+  closing.stage_bearing -[then]-> closing.stage_release 'lost it'
+  closing.stage_candidate -[then]-> closing.stage_verify
+  closing.stage_candidate -[then]-> closing.stage_backoff 'suddenly close'
+  closing.stage_backoff -[then]-> closing.stage_verify 'stands back'
+  closing.stage_verify -[then]-> closing.stage_approach 'confirmed'
+  closing.stage_verify -[then]-> closing.stage_release 'not confirmed'
+  closing.stage_approach -[then]-> closing.stage_no_path 'no route'
+  closing.stage_no_path -[then]-> closing.stage_approach 'route found'
+  closing.stage_no_path -[then]-> closing.stage_release 'still none'
+  closing.stage_approach -[then]-> closing.stage_inspect 'arrived'
+  closing.stage_approach -[then]-> closing.stage_release 'no progress'
+  closing.stage_inspect -[then]-> closing.stage_check 'seen, in range'
+  closing.stage_inspect -[then]-> closing.stage_approach 'still too far'
+  closing.stage_inspect -[then]-> closing.stage_release 'nothing there'
+  closing.stage_check -[then]-> closing.stage_stop
+  closing.stage_release -[then]-> closing.stage_search
+
+  closing.stage_candidate -[code]-> closing.file_target_closing.item_TargetClosing.item__candidates
+  closing.stage_candidate -[code]-> closing.file_target_closing.item_TargetClosing.item_observe
+  closing.stage_bearing -[code]-> closing.file_target_closing.item_TargetClosing.item__start_bearing
+  closing.stage_bearing -[code]-> closing.file_target_closing.item_TargetClosing.item__track_bearing
+  closing.stage_bearing -[code]-> closing.file_target_closing.item_TargetClosing.item__bearing_command
+  closing.stage_backoff -[code]-> closing.file_target_closing.item_TargetClosing.item__backoff_command
+  closing.stage_backoff -[code]-> closing.file_target_backoff.item_BackoffManeuver
+  closing.stage_verify -[code]-> closing.file_target_closing.item_TargetClosing.item__confirmed
+  closing.stage_verify -[code]-> closing.file_target_closing.item_TargetClosing.item__suspect
+  closing.stage_verify -[code]-> closing.file_target_closing.item_TargetClosing.item__scan
+  closing.stage_approach -[code]-> closing.file_target_path.item_TargetApproachPath
+  closing.stage_approach -[code]-> closing.file_target_closing.item_TargetClosing.item_standing_floor
+  closing.stage_approach -[code]-> closing.file_target_closing.item_TargetClosing.item__walk
+  closing.stage_no_path -[code]-> closing.file_target_closing.item_TargetClosing.item__no_path
+  closing.stage_no_path -[code]-> closing.file_target_closing.item_TargetClosing.item__nearest_reachable
+  closing.stage_no_path -[code]-> closing.file_target_closing.item_TargetClosing.item__footing_command
+  closing.stage_inspect -[code]-> closing.file_target_closing.item_TargetClosing.item__inspect
+  closing.stage_inspect -[code]-> closing.file_target_closing.item_TargetClosing.item__centred
+  closing.stage_check -[code]-> closing.file_target_closing.item_TargetClosing.item__before_stop
+  closing.stage_check -[code]-> closing.file_target_closing.item_TargetClosing.item__verification_view
+  closing.stage_stop -[code]-> closing.file_target_closing.item_TargetClosing.item__terminal
+  closing.stage_stop -[code]-> closing.file_target_closing.item_TargetClosing.item__stop_approach_step
+  closing.stage_stop -[code]-> closing.file_stop_criterion.item_stop_range_m
+  closing.stage_release -[code]-> closing.file_target_closing.item_TargetClosing.item__release
+  closing.stage_release -[code]-> closing.file_target_closing.item_TargetClosing.item__release_bound
+}
+
+views {
+  view closing_ascent of ascent {
+    title 'Closing: ASCENT'
+    description 'How ASCENT closes on a target. Each stage links to its original source.'
+    include ascent, ascent.*
+    exclude ascent.* where kind is file
+    include ascent.all_files with { navigateTo view_ascent }
+    autoLayout TopBottom 80 70
+  }
+  view closing_ours of closing {
+    title 'Closing: ours'
+    description 'How our own closing works. Open a stage to see the functions that do it.'
+    include closing, closing.*
+    exclude closing.* where kind is file
+    include closing.all_files with { navigateTo view_closing }
+    autoLayout TopBottom 80 70
+  }
+
+  view stage_candidate of closing.stage_candidate { title 'Closing stages / Take over'; include closing.stage_candidate -[code]-> * }
+  view stage_bearing of closing.stage_bearing { title 'Closing stages / Box without depth'; include closing.stage_bearing -[code]-> * }
+  view stage_backoff of closing.stage_backoff { title 'Closing stages / Too close, too sudden'; include closing.stage_backoff -[code]-> * }
+  view stage_verify of closing.stage_verify { title 'Closing stages / Verify'; include closing.stage_verify -[code]-> * }
+  view stage_approach of closing.stage_approach { title 'Closing stages / Approach'; include closing.stage_approach -[code]-> * }
+  view stage_no_path of closing.stage_no_path { title 'Closing stages / No way there'; include closing.stage_no_path -[code]-> * }
+  view stage_inspect of closing.stage_inspect { title 'Closing stages / Inspect'; include closing.stage_inspect -[code]-> * }
+  view stage_check of closing.stage_check { title 'Closing stages / Last check'; include closing.stage_check -[code]-> * }
+  view stage_stop of closing.stage_stop { title 'Closing stages / STOP'; include closing.stage_stop -[code]-> * }
+  view stage_release of closing.stage_release { title 'Closing stages / Give up on it'; include closing.stage_release -[code]-> * }
+}

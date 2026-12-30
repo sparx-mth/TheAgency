@@ -1,0 +1,142 @@
+// The blocks of the algorithm and the data between them, written by hand.
+// versions.c4 plays each version step by step; closings.c4 opens up the
+// two closings. What is INSIDE each block is generated from the code (../blocks.py).
+model {
+  simulator = external 'Simulator' {
+    summary 'Habitat: camera, depth and pose out, one discrete action in'
+  }
+  vlm = external 'Vision-language model' {
+    summary 'Looks at a boxed picture and answers how likely the target is behind it'
+  }
+
+  agent = block 'Agent and action converter' {
+    summary 'The outer loop: shows each frame to the policy and sends one legal action back'
+  }
+  policy = block 'Policy (the conductor)' {
+    summary 'Runs the other blocks in order on each frame and decides which one owns the next move'
+    description '''
+      `policy_factory.py` builds the version you asked for.
+      `factory.py` picks the closing from `target_closing.method`.
+    '''
+  }
+  frame_log = block 'Frame log' {
+    summary 'Remembers every picture of the episode and where it was taken from'
+  }
+  perception = block 'Perception' {
+    summary 'Turns boxes and masks into positions in 3D'
+  }
+  world_model = block 'World model' {
+    summary 'The map built so far: free, occupied and unknown floor, what was looked at, and stairs'
+  }
+  frontiers = block 'Frontier extraction' {
+    summary 'Finds the reachable edges between known and unknown floor and groups them'
+  }
+  frontier_views = block 'Frontier scoring' {
+    summary 'Picks one to three past pictures per frontier, asks a model, and keeps the score'
+  }
+  rpt_star = block 'RPT* ordering' {
+    summary 'Orders the frontiers so the target is expected to be found soonest'
+  }
+  exploration = block 'Warm-up, glances and fallback' {
+    summary 'First look-around, looks along the way, and what to do when no scored frontier is usable'
+  }
+  multifloor = block 'Floors and stairs' {
+    summary 'Marks stairs and drops as blocked, and walks off the stairs if the episode starts on them'
+    description 'None of the versions here goes to another floor on purpose.'
+  }
+  route_planner = block 'Route planner (A*)' {
+    summary 'Finds a safe route on observed floor, then the exact steps and turns that walk it'
+  }
+  navigation = block 'Narrow passages and camera' {
+    summary 'Follows the route through doorways and tilts the camera'
+  }
+
+  ascent = block 'ASCENT target actor' {
+    summary 'The original ASCENT code: finds the target, walks to it, verifies it and stops'
+    description '''
+      Runs the released `Ascent_Policy.act()` at commit `8f7bbf90`, from a checkout
+      outside this repository (`ASCENT_ROOT`). The files here load it, feed it, and
+      hand the move back to our search whenever ASCENT asks to explore.
+
+      ASCENT's own exploration and floor planner are **not** used.
+    '''
+  }
+  ascent_models = block 'ASCENT model server' {
+    summary 'One server for all the networks: detectors, masks, image-text score and tags'
+
+    all_files = files 'Our files for the server' { summary 'The code that starts it, checks its weights and names its classes' }
+    dfine = external 'D-FINE-X' {
+      summary 'Boxes for targets that are COCO classes. Kept at 0.80 or more'
+    }
+    gdino = external 'GroundingDINO' {
+      summary 'Boxes for the other targets, 0.40 or more, and stairs, 0.60 or more'
+    }
+    mobile_sam = external 'MobileSAM' {
+      summary 'Turns a box into the exact pixels of the object'
+    }
+    blip2 = external 'BLIP-2' {
+      summary 'How well a picture matches "Seems like there is a <target> ahead." Scores frontiers and verifies the target'
+    }
+    ram = external 'RAM++' {
+      summary 'Names what is in the picture. Used only inside the ASCENT actor'
+    }
+  }
+  closing = block 'Our target closing' {
+    summary 'Our own code: verify the target, walk to a safe point near it, inspect it, STOP'
+  }
+  ground_truth = block 'Simulator annotations' {
+    summary 'Perfect boxes and masks from the simulator, in place of any detector'
+  }
+
+  alternatives = block 'Older and optional code' {
+    #alternative
+    summary 'In no version shown here: the room-based agent, FALCON exploration, the YOLO baseline and the PIGEON closing'
+    description '''
+      Reached only with `--agent rpt_room_llm`, `--agent falcon-yolo`,
+      FALCON local exploration, or `--preset pigeon`.
+    '''
+    style { color muted }
+  }
+
+  // In every version
+  simulator -[flow]-> agent 'camera, depth, pose'
+  agent -[flow]-> policy 'observation'
+  policy -[flow]-> frame_log 'every picture'
+  policy -[flow]-> world_model 'depth and pose'
+  world_model -[flow]-> frontiers 'observed map'
+  frontiers -[flow]-> frontier_views 'frontier groups'
+  frame_log -[flow]-> frontier_views 'past pictures'
+  frontier_views -[flow]-> rpt_star 'scores → visiting order'
+  frontier_views -[flow]-> route_planner 'chosen frontier'
+  world_model -[flow]-> exploration 'unknown areas'
+  exploration -[flow]-> route_planner 'fallback goal'
+  exploration -[flow]-> agent 'turns in place'
+  policy -[flow]-> multifloor 'depth and pose'
+  multifloor -[flow]-> world_model 'stairs and drops to avoid'
+  multifloor -[flow]-> agent 'steps off a staircase'
+  route_planner -[flow]-> navigation 'route'
+  navigation -[flow]-> agent 'steps to walk'
+  agent -[flow]-> simulator 'one action'
+
+  // Who finds the target
+  policy -[flow]-> ascent 'picture, depth, pose'
+  ascent -[flow]-> ascent_models.dfine 'picture → boxes'
+  ascent -[flow]-> ascent_models.gdino 'picture → boxes'
+  ascent -[flow]-> ascent_models.mobile_sam 'box → mask'
+  ascent -[flow]-> ascent_models.ram 'picture → names'
+  ascent -[flow]-> ascent_models.blip2 'picture → match score'
+  policy -[flow]-> perception 'picture and depth'
+  perception -[flow]-> ground_truth 'true boxes and masks'
+  ascent -[flow]-> perception 'boxes and masks'
+
+  // Who scores the frontiers
+  frontier_views -[flow]-> ascent_models.blip2 'boxed pictures → score'
+  frontier_views -[flow]-> vlm 'boxed pictures → probability'
+
+  // Who closes on the target
+  ascent -[flow]-> agent 'move toward the target, or STOP'
+  perception -[flow]-> closing 'target in 3D'
+  world_model -[flow]-> closing 'floor safe to stand on'
+  closing -[flow]-> route_planner 'standing point'
+  closing -[flow]-> agent 'turn, look, or STOP'
+}
