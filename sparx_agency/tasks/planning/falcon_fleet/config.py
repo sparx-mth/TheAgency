@@ -49,7 +49,7 @@ class SearchSettings:
     radius_m: float = 0.1   # half the object's width
     prior_labels: Tuple[str, ...] = ()   # landmark types that point to the target; empty: no prior
     prior_discount: float = 0.3
-    prior_radius_m: float = 15.0
+    prior_radius_m: float = 10.0
 
     def __post_init__(self):
         self.prior()

@@ -24,7 +24,8 @@ LANDMARK_PREFIX = "landmark:"
 class PriorSettings:
     labels: Tuple[str, ...] = ()   # landmark types that point to the target; empty means no prior
     discount: float = 0.3
-    radius_m: float = 15.0
+    # 10 m beat 15 and 25 in the 29.12 sweep: a wider disc spreads the pull over too many frontiers.
+    radius_m: float = 10.0
 
     def __post_init__(self):
         if not 0 < self.discount <= 1:

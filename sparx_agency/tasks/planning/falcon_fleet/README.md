@@ -87,8 +87,13 @@ stride 4. The odom z the explorer gets is the camera height, as the shim gives i
 `--prior oracle` gives the search the landmark types of the target's zone (`zone:` in the zones file;
 `with_target(..., prior=True)` writes them as `search.prior_labels`). A drone that sees one of them, within 15 m
 and with a clear line through the scan, reports it once as a `landmark:<type>` Detection, which every drone hears
-in every sharing arm. From then on a relocation counts frontiers within `prior_radius_m` (15 m) of any sighted
-landmark as `prior_discount` (0.3) times as far (`core/.../fleet/search_prior.py`). The association is by type,
+in every sharing arm. From then on a relocation counts frontiers within `prior_radius_m` (10 m) of any sighted
+landmark as `prior_discount` (0.3) times as far (`core/.../fleet/search_prior.py`). `--prior-discount` and
+`--prior-radius` override both. In the 29.12 sweep (discount 0.15/0.3/0.5 x radius 10/15/25 m, Soldier, Citizen
+and Enemy, 20 seeds each) the radius mattered most: 10 m cut the mean restricted time-to-find (to 600 s) from
+380 s to 228 s, 25 m only to 341 s. On fresh seeds 20-39 the 0.3 / 10 m prior found all 60 targets, against 47
+without it, and cut that mean from 412 s to 220 s (log-rank p < 0.001 for each target). All of it is an upper
+bound: the oracle never misses a landmark. The association is by type,
 so the decoy zone E attracts the Jeep and crate searches too: a ceiling for what VLM guidance could buy, not
 knowledge of where the target is. Local FALCON coverage is unchanged. Each run writes `landmarks_<id>.jsonl`.
 

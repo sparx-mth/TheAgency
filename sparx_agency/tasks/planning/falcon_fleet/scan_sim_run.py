@@ -22,6 +22,7 @@ import yaml
 
 from sparx_agency.core.planning.exploration.fleet.explorer import VelocityCommand
 from sparx_agency.core.planning.exploration.fleet.own_map import BodyPose
+from sparx_agency.core.planning.exploration.fleet.search_prior import PriorSettings
 from sparx_agency.core.planning.exploration.fleet.radio import Radio
 from sparx_agency.robots.ROBOTICAN import scan_depth
 from sparx_agency.robots.ROBOTICAN.fleet_shim import pinhole_from_calib
@@ -198,6 +199,8 @@ def campaign(args, settings: SimSettings, response: DroneResponse) -> None:
         for target in targets:
             poses = starts[target][seed % len(starts[target])]
             raw = sim_config(with_target(base_raw, zones, target, prior=oracle), seed)
+            if oracle:
+                raw["search"].update(prior_discount=args.prior_discount, prior_radius_m=args.prior_radius)
             run_id = "%s_s%02d" % (target, seed)
             began = time.time()
             found = run_search(raw, world, jittered_starts(poses, world, cfg.explorer.flight_altitude_m,
@@ -221,6 +224,8 @@ def main() -> None:
     parser.add_argument("--duration", type=float, default=SimSettings.duration_s)
     parser.add_argument("--prior", choices=("none", "oracle"), default="none",
                         help="oracle: the target zone's landmark types steer relocation once any drone sees one")
+    parser.add_argument("--prior-discount", type=float, default=PriorSettings.discount)
+    parser.add_argument("--prior-radius", type=float, default=PriorSettings.radius_m)
     parser.add_argument("--lag", type=float, default=DroneResponse.translation_lag_s)
     parser.add_argument("--yaw-lag", type=float, default=DroneResponse.yaw_lag_s)
     args = parser.parse_args()
