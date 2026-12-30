@@ -176,7 +176,7 @@ class _ObservedSearchPolicy:
                 "local_exploration": self.settings.local_exploration,
                 "falcon_running": self.settings.local_exploration == "falcon",
                 "falcon_source": dict(FALCON_SOURCE) if self.settings.local_exploration == "falcon" else None,
-                "ground_truth_semantics": ground_truth_semantics(self.detector, self.segmenter),
+                "ground_truth_semantics": ground_truth_semantics(self.detector, self.segmenter, self.ascent),
                 "ground_truth_stairs": False,
                 "stair_source": self.settings.multifloor.stair_source, "training_free": True,
                 "allow_stair_traversal": self.settings.allow_stair_traversal,

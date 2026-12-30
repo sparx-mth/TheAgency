@@ -35,7 +35,9 @@ def check_selection(settings, args, mapper, oracle):
         raise ValueError("pigeon comparison requires the pigeon detector backend")
     if selected == presets / "ascent-legacy-closing.json" and backend != "ascent":
         raise ValueError("ascent comparison requires the ascent detector backend")
-    if (backend == "ascent" or pigeon_arm) and (args.agent != "rpt" or oracle or not settings.segmentation
+    if pigeon_arm and oracle:
+        raise ValueError("pigeon perception has no ground-truth arm; only the ascent actor takes simulator boxes")
+    if (backend == "ascent" or pigeon_arm) and (args.agent != "rpt" or not settings.segmentation
                                               or mapper.name != "mp3d" or method not in (backend, "legacy")):
         raise ValueError(f"{backend} perception requires MP3D visual RPT, MobileSAM and {backend} or legacy closing")
     return pigeon_arm
@@ -138,6 +140,8 @@ def configure_ascent(policy, info):
 
     pipeline = policy.ascent
     info['ascent_runtime'] = pipeline.receipt
+    if pipeline.ground_truth is not None:
+        info['ascent_ground_truth'] = pipeline.ground_truth.describe()
     info['ascent_perception'] = dict(caption=CAPTION + ' stair .', mixed_fallback_caption=CAPTION,
                                      closed_threshold=COCO_SCORE, open_threshold=OPEN_SCORE,
                                      episode_scope='VLFM task ID after full-caption inference')

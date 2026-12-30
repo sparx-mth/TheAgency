@@ -235,7 +235,7 @@ def prepare(args):
     if args.record_log_only:
         args.record = True          # the log-only recording is a recording without its video
     protocol = protocol_for(args.version).with_split(args.split)
-    native = args.detector_backend == 'ascent' and args.perception == PERCEPTION_SERVICE
+    native = args.detector_backend == 'ascent'  # with either perception: ground truth feeds the same released actor
     if native:
         protocol = protocol.with_ascent_runtime()
         if args.agent != 'rpt':
@@ -319,8 +319,9 @@ def prepare(args):
                     ground_truth = GroundTruthSource(mapper, MP3D_TABLE, vocabulary=detector_vocabulary(args.agent, mapper))
             if native:
                 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.environment import AscentEnv
-                env = AscentEnv(dataset, protocol, args.seed)
-                runtime['ascent_sensors'] = env.sensor_contract
+                if not oracle or ground_truth is not None:
+                    env = AscentEnv(dataset, protocol, args.seed, ground_truth=ground_truth)
+                    runtime['ascent_sensors'] = env.sensor_contract
             elif not oracle or ground_truth is not None:
                 # habitat-sim matches gpu_device_id against the EGL devices' CUDA ids; -1 skips the match
                 # and takes EGL device 0, which the software-render launch makes Mesa's llvmpipe.

@@ -38,7 +38,12 @@ What "ideal" means here, exactly:
   Where it has nothing to judge an instance against it reports the instance
   as rendered and counts it (``unjudged`` in the frame diagnostics), so a
   hand-off that is missing is visible in the record rather than inferred
-  from a score.
+  from a score;
+* a pixel beyond the depth range has no point to judge. By default it stays
+  with its instance, which our own closing tolerates: it takes no position
+  from such a box. ``judge_beyond_range`` (the native ASCENT actor's oracle)
+  keeps it only where its ray crosses the instance's box beyond that range,
+  because ASCENT walks to such a box as if it stood AT the range limit.
 
 The on-object filter is the oracle's alone. It runs inside
 :meth:`GroundTruthDetector.detect`, on the semantic sensor's pixels and the
@@ -100,7 +105,7 @@ class GroundTruthDetector:
     ground_truth_semantics = True
 
     def __init__(self, source: GroundTruthSource, min_pixels: int = DEFAULT_MIN_PIXELS,
-                 on_object_m: float = DEFAULT_ON_OBJECT_M, *, episode_scoped=False):
+                 on_object_m: float = DEFAULT_ON_OBJECT_M, *, episode_scoped=False, judge_beyond_range=False):
         if type(min_pixels) is not int or min_pixels < 1:
             raise ValueError("min_pixels must be a positive integer, got %r" % (min_pixels,))
         if isinstance(on_object_m, bool) or not math.isfinite(float(on_object_m)) or float(on_object_m) < 0.0:
@@ -111,6 +116,7 @@ class GroundTruthDetector:
         self._prompts = None
         self.min_pixels = min_pixels
         self.on_object_m = float(on_object_m)
+        self.judge_beyond_range = bool(judge_beyond_range)
         #: ``instance -> HxW bool`` of the last frame's on-box pixels, for the segmenter (filter on only).
         self.last_consistent: Dict[int, np.ndarray] = {}
         self.off_object_instances = 0
@@ -136,6 +142,7 @@ class GroundTruthDetector:
                              "checkpoint_sha256": self.source.categories.sha256(),
                              "detector_config": {"conf_thresh": 0.0, "min_pixels": self.min_pixels,
                                                  "on_object_m": self.on_object_m,
+                                                 **({"judge_beyond_range": True} if self.judge_beyond_range else {}),
                                                  "label_table": self.source.label_mapper.name}}}
 
     def set_episode_prompts(self, prompts):
@@ -208,6 +215,18 @@ class GroundTruthDetector:
         transform = world_T_camera_optical(pose, camera)
         return optical @ transform[:3, :3].T + transform[:3, 3]
 
+    def _crosses_box_beyond_range(self, mask, lo, hi):
+        """Per pixel of ``mask``: does its ray leave the box ``[lo, hi]`` farther than the depth range reaches?"""
+        from sparx_agency.core.planning.objnav.camera_geometry import world_T_camera_optical
+        camera = self.source.camera
+        k, transform = camera.intrinsics, world_T_camera_optical(self.source.pose, camera)
+        v, u = np.nonzero(mask)
+        rays = np.stack(((u - k.cx) / k.fx, (v - k.cy) / k.fy, np.ones(u.shape)), axis=-1) @ transform[:3, :3].T
+        rays = np.where(np.abs(rays) < 1e-9, 1e-9, rays)               # per metre of depth, never parallel to a face
+        near, far = (lo - transform[:3, 3]) / rays, (hi - transform[:3, 3]) / rays
+        enter, leave = np.minimum(near, far).max(axis=1), np.maximum(near, far).min(axis=1)
+        return (leave >= enter) & (leave >= camera.max_depth_m)
+
     def _on_object(self, ids, instance, extent, points):
         """The instance's extent over the pixels whose depth puts them on its box; None when most lie off it.
 
@@ -219,12 +238,17 @@ class GroundTruthDetector:
         mask = ids == instance
         pts = points[mask]
         readable = np.isfinite(pts[:, 0])
-        if int(readable.sum()) < ON_OBJECT_MIN_READINGS:
+        judged = readable | np.isposinf(np.asarray(self.source.depth)[mask]) if self.judge_beyond_range else readable
+        if int(judged.sum()) < ON_OBJECT_MIN_READINGS:
             return extent
         center, half = self.source.boxes[instance]
         lo = np.asarray(center) - np.asarray(half) - self.on_object_m
         hi = np.asarray(center) + np.asarray(half) + self.on_object_m
         inside = readable & np.all((pts >= lo) & (pts <= hi), axis=1)
+        if self.judge_beyond_range:
+            beyond = np.isposinf(np.asarray(self.source.depth)[mask])
+            inside |= beyond & self._crosses_box_beyond_range(mask, lo, hi)
+            readable |= beyond
         fraction = float(inside.sum()) / float(readable.sum())
         if fraction < ON_OBJECT_MIN_FRACTION:
             return None

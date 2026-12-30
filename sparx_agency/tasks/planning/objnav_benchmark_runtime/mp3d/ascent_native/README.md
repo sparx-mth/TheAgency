@@ -6,6 +6,10 @@ The native actor owns detector routing, MobileSAM, filtered-depth goal clouds, B
 
 One BLIP-2 checkpoint serves both roles. `/frontier_itc` scores the existing sheet of one to three marked frontier views against `Seems like there is a <target> ahead.` RPT* receives the similarity clipped to [0,1], not a calibrated probability. `/blip2itm` still receives the whole unmarked frame; only this call updates native verification state. No Qwen or Ollama server is needed. Restart any older native host and use a new output directory.
 
+## Ground truth in place of the detectors
+
+`--perception ground-truth --detector-backend ascent --policy-config ../presets/ascent.json` keeps this actor and simulator and replaces only its three perception clients (`ground_truth.py`): boxes score 1.0 under ASCENT's own class names, and masks are the instance's pixels. BLIP-2, RAM++, RedNet, PointNav, object memory, rejection and STOP stay the release's. A semantic sensor is added beside Lab's RGB-D with MP3D's published scene config; it does not change RGB, depth or the navmesh. The run is diagnostic, never publishable. Full split: [`scripts/run_gt_ascent_closing.py`](../../../../../../scripts/run_gt_ascent_closing.py).
+
 ## Provision once, outside this repository
 
 1. Use a recursive checkout of [ASCENT at 8f7bbf90](https://github.com/Zeying-Gong/ascent/tree/8f7bbf906c84). Check out that revision, then update submodules recursively **at their gitlinks**, not the newest upstream branches. `ASCENT_ROOT` is its absolute root. Keep the checkout and its git metadata. Write access to `lockfiles/` there is required by the original clients.

@@ -59,8 +59,9 @@ class NativeHost:
     backbone = "Swin-T OGC"
     profile = 'release'
 
-    def __init__(self, args, *, legacy=False):
-        self.legacy, self.url = legacy, args.detector_url
+    def __init__(self, args, *, legacy=False, ground_truth=None):
+        self.legacy, self.url, self.ground_truth = legacy, args.detector_url, ground_truth
+        self.ground_truth_semantics = ground_truth is not None
         self.receipt = {'packages': {'profile': self.profile}}
 
     def reset(self, episode):

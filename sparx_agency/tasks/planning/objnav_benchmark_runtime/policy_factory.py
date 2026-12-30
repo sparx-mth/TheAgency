@@ -23,6 +23,9 @@ its environment publishes frames to, the detector and the segmenter are built
 on it, ``segmentation`` is on unless the policy config says otherwise (the
 instance masks are the point), and the run is **non-publishable**: it is the
 method's upper bound under ideal perception, not a benchmark result.
+With ``--detector-backend ascent`` (MP3D) the same oracle answers the released
+ASCENT actor's own detector and mask calls (``mp3d/ascent_native/ground_truth.py``),
+so its memory, verification, PointNav and STOP run on ideal perception.
 
 RPT's frontier VLM reads from its episode frame log. ``OBJNAV_FRAME_LOG_DIR=<dir>``
 puts the frames on disk instead of in RAM. With another agent the disk override
@@ -130,7 +133,10 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
     overrides = json.loads(args.policy_config.read_text()) if args.policy_config else {}
     if not isinstance(overrides, dict):
         raise ValueError("--policy-config must hold a JSON object")
-    if visual and not oracle and args.detector_backend == 'ascent':
+    native = visual and args.detector_backend == 'ascent'
+    if native and blip_frontiers:
+        raise ValueError("The ASCENT host already scores frontiers with BLIP-2; drop --frontier-scorer")
+    if native:
         overrides.setdefault('segmentation', True)
         closing = overrides.setdefault('target_closing', {})
         if not isinstance(closing, dict):
@@ -189,7 +195,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.blip2_frontier import Blip2FrontierClient
         client = Blip2FrontierClient(args.frontier_blip_url, timeout_s=getattr(args, "detector_timeout_s", 30.0))
         services.append(("VLM", client))
-    elif not baseline and (oracle or args.detector_backend != 'ascent'):
+    elif not baseline and not native:
         from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
         from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
@@ -211,11 +217,18 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         on_object = getattr(args, "ground_truth_on_object_m", None)
         detector = GroundTruthDetector(ground_truth, DEFAULT_MIN_PIXELS if min_pixels is None else min_pixels,
                                        on_object_m=DEFAULT_ON_OBJECT_M if on_object is None else on_object,
-                                       episode_scoped=visual)
+                                       episode_scoped=visual, judge_beyond_range=native)
         services.append(("detector", detector))
         if settings.segmentation:
             segmenter = GroundTruthSegmenter(detector)
             services.append(("segmenter", segmenter))
+        if native:
+            from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.ground_truth import GroundTruthClients
+            from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import NativePipeline
+            ascent = client = NativePipeline(args, legacy=settings.target_closing.method == 'legacy',
+                                             ground_truth=GroundTruthClients(detector, segmenter))
+            services = [('ascent', ascent)]
+            oracle_identity = dict(detector=detector.health(), segmenter=segmenter.health())
     else:
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_detector import HttpDetector
         if getattr(args, "ground_truth_min_pixels", None) is not None:
@@ -275,7 +288,9 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
         floor = settings.detection_confidence
     elif visual:
         from sparx_agency.core.planning.object_search.policy import RPTSearchPolicy
-        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log, ascent=ascent)
+        # The native actor owns the oracle: RPT reads its targets and masks from the actor's update, never beside it.
+        own = (None, None) if ascent is not None else (detector, segmenter)
+        policy = RPTSearchPolicy(own[0], client, settings, segmenter=own[1], frame_log=frame_log, ascent=ascent)
         floor = target_mask_floor(settings)
     else:
         from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy
@@ -324,6 +339,10 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
             info.update(llm_answers=answers.describe())
         if exclusive is not None:
             info.update(llm_exclusive=exclusive.describe())
+    if ascent is not None and oracle:
+        # The native host still serves BLIP-2 and RAM++; its detector and mask models are loaded but never asked.
+        host_identity, identities = identities, dict(identities, **oracle_identity)
+        info['ascent_host'] = {name: host_identity[name]['model'] for name in ('detector', 'segmenter')}
     if oracle:
         # No service, no URL, no timeout: the identity says what answered. A perception upper
         # bound is a diagnostic of the method, never a benchmark result -- publishable=False,
@@ -339,7 +358,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
                                   "category_table_sha256": identities["detector"]["metadata"]["checkpoint_sha256"]})
         if segmenter is not None:
             info.update(segmenter=identities["segmenter"], segmenter_url=None)
-        return policy, info
+        if ascent is None:
+            return policy, info
     if ascent is not None:
         from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import FRONTIER_MODEL, FRONTIER_PROMPT
         info['frontier_search'].update(model=FRONTIER_MODEL, caption=FRONTIER_PROMPT)
@@ -348,7 +368,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
                     episode_detector_prompts={c: policy.episode_prompts(label_mapper.target_labels(c))
                                               for c in label_mapper.categories()})
         info.update(detector=identities['detector'], segmenter=identities['segmenter'], blip2=identities['blip2'],
-                    ram=identities['ram'], detector_url=ascent.url, segmenter_url=ascent.url)
+                    ram=identities['ram'], **({'ascent_url': ascent.url} if oracle else
+                                              {'detector_url': ascent.url, 'segmenter_url': ascent.url}))
         return policy, info
     info.update(detector=identities["detector"], detector_url=args.detector_url, detector_timeout_s=detector.timeout_s)
     if segmenter is not None:

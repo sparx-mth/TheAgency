@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Added (2026-12-29, MP3D ground truth through ASCENT's closing)
+- `--perception ground-truth --detector-backend ascent` feeds simulator boxes and masks to the released ASCENT actor in place of D-FINE, GroundingDINO and MobileSAM. Its memory, BLIP-2 check, PointNav, rejection and STOP are unchanged, on its own Habitat 0.3.1 setup. [`run_gt_ascent_closing.py`](scripts/run_gt_ascent_closing.py) runs the full split → [entry 068](docs/progress/entries/068-mp3d-gt-ascent-closing.md).
+
 ### Added (2026-12-29, SLAM simulator agents)
 - [`slam_simulator`](sparx_agency/tasks/planning/slam_simulator/README.md#agents) gains random, frontier, hybrid and DQN agents, a DQN trainer and a coverage reward, recovered from the 2025 `gym_wrapper_pygame` and `RL-Planner` branches. The frontier agent completes all 12 house maps; no DQN result is claimed.
 

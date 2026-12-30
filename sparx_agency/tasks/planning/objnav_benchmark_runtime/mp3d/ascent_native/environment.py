@@ -74,9 +74,11 @@ class LabSimulator(HabitatRGBDSimulator):
     measurements. Do not convert that lossy metric view back to a Lab depth.
     """
 
-    def __init__(self, dataset, protocol):
+    def __init__(self, dataset, protocol, *, semantic=False):
         super().__init__(protocol.camera(), protocol.actions(), protocol.agent_radius_m, protocol.allow_sliding,
-                         height_m=protocol.agent_height_m, navmesh=protocol.navmesh, depth_holes=protocol.depth_holes())
+                         height_m=protocol.agent_height_m, navmesh=protocol.navmesh, depth_holes=protocol.depth_holes(),
+                         semantic=semantic,
+                         scene_dataset_config=dataset.semantic_scene_dataset_config() if semantic else None)
         if dataset.category_to_task_category_id != {c: i for i, c in enumerate(GOALS)}:
             raise ValueError('ASCENT needs the published 21 MP3D task IDs in VLFM order')
         _, self.config, _ = load_reference(checkout())
@@ -93,9 +95,22 @@ class LabSimulator(HabitatRGBDSimulator):
             ds.data_path = str(self.dataset.episodes_dir / '{split}.json.gz')
             ds.scenes_dir = str(self.dataset.scenes_dir)
             ds.content_scenes = [scene]
-        self.lab = habitat.Env(config=cfg)
+            if self.semantic:
+                self._add_semantic_sensor(cfg.habitat.simulator)
+        annotated = None
+        if self.semantic:
+            # habitat.Env replaces the simulator's scene config with the first episode's own ("default").
+            annotated = habitat.make_dataset(id_dataset=cfg.habitat.dataset.type, config=cfg.habitat.dataset)
+            for episode in annotated.episodes:
+                episode.scene_dataset_config = self.scene_dataset_config
+        self.lab = habitat.Env(config=cfg, dataset=annotated)
         self._sim = self.lab.sim
+        if self.semantic and self._sim.sim_config.sim_cfg.scene_dataset_config_file != self.scene_dataset_config:
+            raise RuntimeError('The live simulator did not load the MP3D scene config: annotations would be misplaced')
         self._scene = str(self._sim.habitat_config.scene)
+        if self.semantic:
+            self._semantic_names = {}
+            self._semantic_objects = self._read_semantic_objects(self._scene)
         self.lab.seed(cfg.habitat.seed)
         self.active = active_settings(self._sim)
         if any(self.contract['renderer'][k] != v for k, v in self.active['renderer'].items()):
@@ -113,6 +128,22 @@ class LabSimulator(HabitatRGBDSimulator):
             attribute = name if name == 'include_static_objects' else 'agent_' + name
             if not np.isclose(getattr(actual, attribute), value, atol=1e-7, rtol=0):
                 raise RuntimeError(f'Wrong active MP3D navmesh: {attribute}')
+
+    def _add_semantic_sensor(self, sim):
+        """Render instance ids beside Lab's RGB-D, through the depth camera's own mount and lens.
+
+        The publisher's scene config only registers the annotation mesh: with
+        ``default`` the ids are painted in the wrong frame, without an error.
+        RGB, depth and the recomputed navmesh do not depend on it.
+        """
+        fields = import_module('habitat.config.default_structured_configs')
+        sensors = sim.agents.main_agent.sim_sensors
+        depth = sensors.depth_sensor
+        sensor = import_module('omegaconf').OmegaConf.structured(fields.HabitatSimSemanticSensorConfig(
+            height=depth.height, width=depth.width, hfov=depth.hfov, position=list(depth.position),
+            orientation=list(depth.orientation), sensor_subtype=depth.sensor_subtype))
+        sensors['semantic_sensor'] = sensor
+        sim.scene_dataset = self.scene_dataset_config
 
     def navmesh_provenance(self):
         return dict(super().navmesh_provenance(), active=self.active)
@@ -150,13 +181,15 @@ class LabSimulator(HabitatRGBDSimulator):
         if self.lab is not None:
             self.lab.close()
         self.lab = self._scene = self._sim = None
+        self._semantic_objects = self.last_semantic = None
 
 
 class AscentEnv(MP3DEnv):
     """Use the identical scorer and Lab pathfinder for preflight and scored steps."""
 
-    def __init__(self, dataset, protocol, seed):
-        super().__init__(dataset, protocol, seed, simulator=LabSimulator(dataset, protocol))
+    def __init__(self, dataset, protocol, seed, *, ground_truth=None):
+        super().__init__(dataset, protocol, seed, ground_truth=ground_truth,
+                         simulator=LabSimulator(dataset, protocol, semantic=ground_truth is not None))
 
     @property
     def sensor_contract(self):
@@ -167,4 +200,5 @@ class AscentEnv(MP3DEnv):
 
     def _observation_from(self, frame):
         rgb, metric, pose, sensors = frame
+        self._publish_ground_truth(rgb, metric, pose)
         return AscentObservation(rgb, metric, pose, self._camera, self._episode.target_category, self._steps, sensors)

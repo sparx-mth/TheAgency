@@ -11,6 +11,20 @@ Format per entry:
 
 ---
 
+## 2026-12-29 — Ground truth inside ASCENT's Lab environment was painted in the wrong place
+
+**Symptom:** GT boxes through the released ASCENT closing failed every sanity episode at 500 steps (legacy GT needs
+15–148). Labels existed, but a "chair" mask lay on a TV, and the actor walked 1–3 m past the object.
+**Root cause:** `habitat.Env.__init__` overwrites `simulator.scene_dataset` with the first *episode's*
+`scene_dataset_config` (`"default"`). The semantic mesh then loads in the wrong frame, with no error; RGB, depth and
+navmesh are unaffected. A standalone simulator with the same config was correct, which hid it.
+**Fix:** set `scene_dataset_config` on the dataset's episodes and check the *live* `sim_cfg`
+(`ascent_native/environment.py`). Check registration by looking at goals from their published view points: 177/177
+visible with MP3D's config, 12/177 with `default`, identically on 0.2.4 and 0.3.1.
+**Also:** pixels past the 5 m depth range escaped the on-object filter. Our closing ignores such boxes; ASCENT reads
+them AT 5 m and walks there, so its oracle checks the ray instead (`judge_beyond_range`).
+**Don't** trust box counts or a configured value as evidence that annotations are registered. Look at the picture.
+
 ## 2026-12-22 — Hospital 4090 capture and head attribution
 
 - **Symptom** — FFV1 file present, but no timing sidecar; FFmpeg reports a corrupt final raw packet.

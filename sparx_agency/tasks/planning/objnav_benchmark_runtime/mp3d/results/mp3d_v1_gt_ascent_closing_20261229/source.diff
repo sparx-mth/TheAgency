@@ -1,0 +1,1146 @@
+diff --git a/CHANGELOG.md b/CHANGELOG.md
+index 318bc033..5ccad9a5 100644
+--- a/CHANGELOG.md
++++ b/CHANGELOG.md
+@@ -6,6 +6,9 @@ future-you, not for a commit log.
+ 
+ ## [Unreleased]
+ 
++### Added (2026-12-29, MP3D ground truth through ASCENT's closing)
++- `--perception ground-truth --detector-backend ascent` feeds simulator boxes and masks to the released ASCENT actor in place of D-FINE, GroundingDINO and MobileSAM. Its memory, BLIP-2 check, PointNav, rejection and STOP are unchanged, on its own Habitat 0.3.1 setup. [`run_gt_ascent_closing.py`](scripts/run_gt_ascent_closing.py) runs the full split → [entry 068](docs/progress/entries/068-mp3d-gt-ascent-closing.md).
++
+ ### Added (2026-12-29, SLAM simulator agents)
+ - [`slam_simulator`](sparx_agency/tasks/planning/slam_simulator/README.md#agents) gains random, frontier, hybrid and DQN agents, a DQN trainer and a coverage reward, recovered from the 2025 `gym_wrapper_pygame` and `RL-Planner` branches. The frontier agent completes all 12 house maps; no DQN result is claimed.
+ 
+diff --git a/LESSONS.md b/LESSONS.md
+index 45dfee4f..070da359 100644
+--- a/LESSONS.md
++++ b/LESSONS.md
+@@ -11,6 +11,20 @@ Format per entry:
+ 
+ ---
+ 
++## 2026-12-29 — Ground truth inside ASCENT's Lab environment was painted in the wrong place
++
++**Symptom:** GT boxes through the released ASCENT closing failed every sanity episode at 500 steps (legacy GT needs
++15–148). Labels existed, but a "chair" mask lay on a TV, and the actor walked 1–3 m past the object.
++**Root cause:** `habitat.Env.__init__` overwrites `simulator.scene_dataset` with the first *episode's*
++`scene_dataset_config` (`"default"`). The semantic mesh then loads in the wrong frame, with no error; RGB, depth and
++navmesh are unaffected. A standalone simulator with the same config was correct, which hid it.
++**Fix:** set `scene_dataset_config` on the dataset's episodes and check the *live* `sim_cfg`
++(`ascent_native/environment.py`). Check registration by looking at goals from their published view points: 177/177
++visible with MP3D's config, 12/177 with `default`, identically on 0.2.4 and 0.3.1.
++**Also:** pixels past the 5 m depth range escaped the on-object filter. Our closing ignores such boxes; ASCENT reads
++them AT 5 m and walks there, so its oracle checks the ray instead (`judge_beyond_range`).
++**Don't** trust box counts or a configured value as evidence that annotations are registered. Look at the picture.
++
+ ## 2026-12-22 — Hospital 4090 capture and head attribution
+ 
+ - **Symptom** — FFV1 file present, but no timing sidecar; FFmpeg reports a corrupt final raw packet.
+diff --git a/docs/progress/ROADMAP.md b/docs/progress/ROADMAP.md
+index b0108b44..8966b4b2 100644
+--- a/docs/progress/ROADMAP.md
++++ b/docs/progress/ROADMAP.md
+@@ -4,6 +4,7 @@ High-level direction only — no implementation detail here. Each line becomes a
+ entry under `entries/` when work actually starts on it.
+ 
+ ## Now
++- [ ] MP3D: ground truth through ASCENT's released closing on Habitat 0.3.1, to separate closing faults from detector faults → [entry 068](entries/068-mp3d-gt-ascent-closing.md)
+ - [ ] MP3D household ObjectNav: recover visible boxes and close on the verified instance; measure paired gains **and losses** → [entry 058](entries/058-mp3d-ascent-instance-closing.md)
+ - [ ] Full stable ZSON validation, four fresh VLM arms on MP3D followed by four on HM3D → [entry 054](entries/054-zson-weekend-validation.md)
+ - [ ] Four-model, two-policy MP3D hard-400 campaign and target-switching audit → `entries/052-mp3d-hard400.md`
+diff --git a/docs/progress/entries/068-mp3d-gt-ascent-closing.md b/docs/progress/entries/068-mp3d-gt-ascent-closing.md
+new file mode 100644
+index 00000000..e9c0ac60
+--- /dev/null
++++ b/docs/progress/entries/068-mp3d-gt-ascent-closing.md
+@@ -0,0 +1,34 @@
++# 068 - Ground truth through ASCENT's released closing
++
++**Branch:** `integration/objectnav-nadav`
++**Status:** running
++**Roadmap item:** [Closing or detector](../ROADMAP.md#now)
++
++## Goal
++Run GT boxes and masks through ASCENT's released closing (memory, BLIP-2 check, PointNav, rejection, STOP) on
++Habitat 0.3.1, over all 2,195 MP3D v1 val starts.
++
++## Why
++GT runs used our `legacy` closing on 0.2.4; ASCENT's closing only ever ran behind the detector, on 0.3.1. The gap
++between them mixes perception, closing and simulator.
++
++**Bar, fixed before the full run:** SR >= 62 % and SPL >= 28 % ("roughly 65 / 30").
++- Met: the closing integration works; look at the detector and at exploration.
++- Missed: compare failures with the paired `mp3d_gt_blip` episodes, by ASCENT stop gate.
++
++## Steps
++- [x] Replace only the actor's three perception clients; keep everything else the release's.
++- [x] Render annotations in ASCENT's own Lab environment; RGB, depth and navmesh unchanged.
++- [x] Find and fix two label faults (misplaced annotation mesh, paint past the depth range), see [LESSONS](../../../LESSONS.md).
++- [x] 17 sanity episodes across four scenes before launch.
++- [ ] Full split, with the contract checked on every shard.
++
++## Notes
++- Same GT definition as `mp3d_gt_blip` (64 px, 0.25 m on-object), plus the ray check past the depth range.
++- Frontiers are BLIP-2, as in that reference and today's default. The partial Hybrid run used Qwen3-VL instead.
++- A pass does not isolate the simulator by itself: closing and simulator change together against the reference. If the
++  result is low, `--policy-config presets/ascent-legacy-closing.json` with the same flags is the arm that separates them.
++
++## Result
++<!-- result -->
++Pending.
+diff --git a/scripts/run_gt_ascent_closing.py b/scripts/run_gt_ascent_closing.py
+new file mode 100644
+index 00000000..eee24b90
+--- /dev/null
++++ b/scripts/run_gt_ascent_closing.py
+@@ -0,0 +1,340 @@
++#!/usr/bin/env python3
++"""Ground truth through ASCENT's released closing on the full MP3D v1 val split, unattended.
++
++One arm: GT boxes and masks behind the pinned ASCENT actor (``mp3d/ascent_native/ground_truth.py``), habitat-sim
++0.3.1 in ASCENT's own Lab setup, BLIP-2 frontiers, cognav_cc, seed 17. The reference is ``mp3d_gt_blip`` of
++``run_gt_validation.py``: same ground truth, frontier scorer and exploration, but our ``legacy`` closing on 0.2.4.
++
++Every finished shard is checked against ``CONTRACT`` and per-episode evidence; one violation stops the campaign.
++
++    python3 scripts/run_gt_ascent_closing.py --root R               # run / resume, then report, commit and push
++    python3 scripts/run_gt_ascent_closing.py --root R --report-only # tables from what exists; no git
++    echo 4 > R/jobs                                                 # change the worker cap live (0 drains)
++"""
++from __future__ import annotations
++
++import argparse
++import csv
++import json
++import math
++import os
++from pathlib import Path
++import shutil
++import subprocess
++import sys
++import time
++
++sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
++from scripts.run_gt_validation import (  # noqa: E402
++    ASCENT_ROOT, BLIP_URL, DATASETS, P31, PKG, Gate, alive, dig, fmt, log, metrics, paired, read_cap, scene_counts)
++
++REPO = Path.home() / 'GIT/TheAgency'
++BRANCH = 'integration/objectnav-nadav'
++NAME = 'mp3d_v1_gt_ascent_closing_20261229'
++RUNTIME = Path('sparx_agency/tasks/planning/objnav_benchmark_runtime')
++RESULTS = RUNTIME / 'mp3d/results' / NAME
++ENTRY = Path('docs/progress/entries/068-mp3d-gt-ascent-closing.md')
++B4 = REPO.parent / 'TheAgency.worktrees/copilot-worktree-2026-12-09T07-27-04-b4b4/runs'
++EPISODES, SHARD_EPISODES, MAX_ATTEMPTS = 2195, 10, 4
++#: Fixed before the full run: the user's "roughly 65 / 30", with about three points of slack.
++PASS_SR, PASS_SPL = 0.62, 0.28
++CODE = [RUNTIME / p for p in (
++    'habitat/env.py', 'ground_truth/perception.py', 'policy_factory.py', 'preset_services.py', 'mp3d/run.py',
++    'mp3d/ascent_native/environment.py', 'mp3d/ascent_native/ground_truth.py', 'mp3d/ascent_native/pipeline.py',
++    'mp3d/ascent_native/README.md', 'tests/test_ascent_ground_truth.py', 'tests/test_ascent_preset.py')] + [
++    Path('sparx_agency/core/planning/object_search/policy.py'), Path('scripts/run_gt_ascent_closing.py'),
++    Path('CHANGELOG.md'), Path('LESSONS.md'), Path('docs/progress/ROADMAP.md'), ENTRY]
++CONTRACT = {
++    'method.ascent_runtime.simulator.version': '0.3.1', 'reference_habitat_sim_version_match': True,
++    'starts_validated': True, 'published_geodesic_agreement.accepted': True, 'protocol.navmesh': 'agent',
++    'method.target_closing.method': 'ascent', 'method.ascent_closing.implementation': 'Ascent_Policy.act',
++    'method.ascent_closing.verification': 'BLIP-2 pretrain ITC',
++    'method.ascent_closing.controller': 'WrappedPointNavResNetPolicy',
++    'method.ascent_runtime.packages.profile': 'release', 'method.perception': 'ground-truth',
++    'method.ground_truth_semantics': True, 'method.detector.metadata.backend': 'ground_truth',
++    'method.segmenter.metadata.backend': 'ground_truth', 'method.detector.metadata.detector_config.judge_beyond_range': True,
++    'method.ground_truth.min_pixels': 64, 'method.ground_truth.on_object_m': 0.25, 'method.llm.backend': 'blip2',
++    'method.frontier_search.lifecycle.partition': 'cognav_cc', 'seed': 17}
++
++
++def plan(root):
++    jobs = []
++    for scene, count in scene_counts('mp3d').items():
++        shards = math.ceil(count / SHARD_EPISODES)
++        jobs.append([dict(scene=scene, shards=shards, index=i, out=root / 'arm' / scene / ('shard_%d' % i))
++                     for i in range(shards)])
++    return [row[i] for i in range(max(map(len, jobs))) for row in jobs if i < len(row)]  # every scene advances
++
++
++def command(root, job):
++    data = DATASETS['mp3d']
++    argv = [str(P31), '-m', PKG + '.mp3d.run', '--version', 'v1', '--split', 'val', '--episodes-dir', str(data['episodes']),
++            '--scenes-dir', str(data['scenes']), '--scenes', job['scene'], '--shards', str(job['shards']),
++            '--shard-index', str(job['index']), '--output', str(job['out']), '--perception', 'ground-truth',
++            '--detector-backend', 'ascent', '--detector-url', BLIP_URL, '--segmentation', '--explorer', 'frontier',
++            '--policy-config', str(root / 'source' / RUNTIME / 'presets/ascent.json'), '--seed', '17', '--gpu-device', '0',
++            '--allow-shared-gpu', '--validate-starts', '--record-log-only']
++    return argv + (['--resume'] if (job['out'] / 'run.json').is_file() else [])
++
++
++def worker_env(root):
++    return dict(ASCENT_ROOT=str(ASCENT_ROOT), PYTHONPATH=str(root / 'source'), PYTHONNOUSERSITE='1', CUDA_VISIBLE_DEVICES='0',
++                PYTHONDONTWRITEBYTECODE='1', HF_HUB_OFFLINE='1', TRANSFORMERS_OFFLINE='1', HABITAT_SIM_LOG='quiet',
++                MAGNUM_LOG='quiet', OMP_NUM_THREADS='1')
++
++
++def ensure_host(root, state):
++    """The pinned ASCENT model host: BLIP-2 and RAM++ are used; its detector and SAM are loaded but never asked."""
++    if alive(BLIP_URL + '/health'):
++        return
++    if state.get('host') is not None and state['host'].poll() is None:
++        return  # still loading, or busy
++    log('ASCENT host is down: starting it')
++    state['host'] = subprocess.Popen(
++        [str(P31), '-u', '-m', PKG + '.mp3d.ascent_native.serve', '--port', BLIP_URL.rsplit(':', 1)[1]],
++        env=dict(os.environ, **worker_env(root)), stdout=open(root / 'services/ascent_host.log', 'a'), stderr=subprocess.STDOUT)
++
++
++def read_rows(folder):
++    path = folder / 'episodes.jsonl'
++    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()] if path.is_file() else []
++
++
++def verify(folder):
++    """Every reason this shard is not GT through ASCENT's own closing on a matching 0.3.1 navmesh."""
++    config = json.loads((folder / 'run.json').read_text())['config']
++    wrong = ['%s=%r' % (k, dig(config, k)) for k, v in CONTRACT.items() if dig(config, k) != v]
++    boxes = masks = unjudged = 0
++    for row in read_rows(folder):
++        closing = dig(row, 'agent_info.policy.target_closing') or {}
++        fed = dig(closing, 'trace.ground_truth')
++        if row.get('agent_error'):
++            continue  # a recorded failure; its last trace may predate the first frame
++        if closing.get('method') != 'ascent' or fed is None:
++            wrong.append('%s: no ground-truth evidence from the ASCENT actor' % row['episode_id'])
++            continue
++        boxes, masks = boxes + fed.get('target_boxes', 0) + fed.get('stair_boxes', 0), masks + fed.get('masks', 0)
++        unjudged += fed.get('unjudged', 0)
++        # ASCENT detects on every frame but the first of a floor; the oracle must have answered all of those.
++        if fed.get('frames', 0) < min(row['steps'] - 6, 0.9 * (row['steps'] - 1)):
++            wrong.append('%s: ground truth answered %d of %d frames' % (row['episode_id'], fed.get('frames', 0), row['steps']))
++    agreement = config.get('published_geodesic_agreement') or {}
++    return wrong, 'sim %s | starts %s/%s within 1 mm, worst %.6f m | closing %s | GT boxes %d, masks %d, unjudged %d' % (
++        dig(config, 'method.ascent_runtime.simulator.version'), agreement.get('within_1mm'), agreement.get('episodes'),
++        agreement.get('max_abs_m', float('nan')), dig(config, 'method.ascent_closing.implementation'), boxes, masks, unjudged)
++
++
++def all_rows(root):
++    return {r['episode_id']: r for f in sorted((root / 'arm').glob('*/shard_*')) for r in read_rows(f)}
++
++
++def progress(root, running, pending):
++    rows = list(all_rows(root).values())
++    n = max(len(rows), 1)
++    state = dict(utc=time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime()), done=len(rows), total=EPISODES, running=running,
++                 pending_shards=pending, sr=round(sum(bool(r['success']) for r in rows) / n, 4),
++                 spl=round(sum(r['spl'] for r in rows) / n, 4), agent_errors=sum(bool(r.get('agent_error')) for r in rows))
++    (root / 'progress.json').write_text(json.dumps(state, indent=1))
++
++
++def run(root):
++    from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.shard_pool import PoolJob, VramGate, run_pool
++    (root / 'services').mkdir(parents=True, exist_ok=True)
++    state, attempts_file = {}, root / 'attempts.json'
++    attempts = json.loads(attempts_file.read_text()) if attempts_file.is_file() else {}
++    while True:
++        todo = [j for j in plan(root) if not (j['out'] / 'summary.json').is_file()]
++        exhausted = [str(j['out']) for j in todo if attempts.get(str(j['out']), 0) >= MAX_ATTEMPTS]
++        if exhausted:
++            raise RuntimeError('Shards failed %d times: %s' % (MAX_ATTEMPTS, exhausted))
++        if not todo:
++            return
++        ensure_host(root, state)
++        for _ in range(60):
++            if alive(BLIP_URL + '/health'):
++                break
++            time.sleep(10)
++        else:
++            raise RuntimeError('ASCENT host did not come up; see services/ascent_host.log')
++        jobs = []
++        for j in todo:
++            attempts[str(j['out'])] = attempts.get(str(j['out']), 0) + 1
++            jobs.append(PoolJob('%s/shard_%d' % (j['scene'], j['index']), command(root, j),
++                                j['out'].parent / ('shard_%d.console.log' % j['index']), worker_env(root), directory=j['out']))
++        attempts_file.write_text(json.dumps(attempts, indent=1))
++        log('round: %d shards to run' % len(jobs))
++
++        def beat(running, pending):
++            ensure_host(root, state)
++            progress(root, running, pending)
++
++        def finished(job, code):
++            if code == 0:
++                wrong, line = verify(job.directory)
++                log('%s %s: %s' % ('VERIFIED' if not wrong else 'VIOLATION', job.key, line if not wrong else wrong[:5]))
++                if wrong:
++                    raise RuntimeError('%s is not the experiment: %s' % (job.key, wrong[:5]))
++
++        codes, unstarted = run_pool(jobs, cap=lambda: read_cap(6, root / 'jobs'), on_exit=finished,
++                                    gate=Gate(VramGate(2300, 0.92, spacing_s=30.0), root), heartbeat=beat, heartbeat_s=60.0,
++                                    log=log, stall_s=45 * 60.0)
++        progress(root, 0, 0)
++        if unstarted:
++            log('drained with %d shards unstarted; run again to resume' % len(unstarted))
++            raise SystemExit(3)
++        failed = [k for k, c in codes.items() if c]
++        log('round done: %d ok, %d failed %s' % (len(codes) - len(failed), len(failed), failed[:10]))
++
++
++def references():
++    """Other arms on the same episodes. Raw journals of the detector runs exist on this machine only."""
++    def number(row):
++        return dict(row, success=str(row['success']).lower() in ('1', 'true'), spl=float(row['spl']))
++    def journal(*patterns):
++        rows = {}
++        for pattern in patterns:
++            for path in sorted(pattern[0].glob(pattern[1])):
++                rows.update({r['episode_id']: r for r in map(json.loads, filter(str.strip, open(path)))})
++        return rows
++    with open(REPO / RUNTIME / 'mp3d/results/mp3d_v1_gt_validation_20261224/episodes.csv') as stream:
++        legacy = {r['episode_id']: number(r) for r in csv.DictReader(stream) if r['arm'] == 'mp3d_gt_blip'}
++    hybrid = B4 / 'val2195_hybrid_qwen_blip_20261221'
++    found = {'GT, legacy closing, sim 0.2.4 (`mp3d_gt_blip`)': legacy,
++             'detector, ASCENT closing, sim 0.3.1, Qwen frontiers (Hybrid, partial)':
++                 journal((hybrid, 'val01/*/episodes.jsonl'), (hybrid, 'val02_metrics/*/episodes.jsonl')),
++             'detector, ASCENT closing, sim 0.3.1, BLIP-2 frontiers (partial)':
++                 journal((B4 / 'val2195_native_blip_20261220', 'val01/*/episodes.jsonl')),
++             'detector, custom closing, sim 0.2.4 (pruning OFF)':
++                 journal((REPO.parent / 'mp3d-pruning-4390/runs/mp3d_val_ascent_cognav_pruning_4090', 'off/*/shard_*/episodes.jsonl'))}
++    return {name: rows for name, rows in found.items() if rows}
++
++
++def mcnemar(a, b):
++    n, k = a + b, min(a, b)
++    return 1.0 if not n else min(1.0, 2 * sum(math.comb(n, i) for i in range(k + 1)) / 2 ** n)
++
++
++def share(rows, ids):
++    return '%.1f / %.1f' % tuple(100 * sum(float(rows[i][k]) for i in ids) / len(ids) for k in ('success', 'spl'))
++
++
++def report(root):
++    """Write the committed bundle under ``<root>/publish`` and return the summary text."""
++    mine, dest = all_rows(root), root / 'publish' / RESULTS
++    dest.mkdir(parents=True, exist_ok=True)
++    m = metrics(list(mine.values()))
++    folders = [f for f in sorted((root / 'arm').glob('*/shard_*')) if read_rows(f)]
++    bad = [w for f in folders for w in verify(f)[0]]
++    starts = [dig(json.loads((f / 'run.json').read_text()), 'config.published_geodesic_agreement') for f in folders]
++    complete = len(mine) == EPISODES and not bad
++    passed = m['sr'][0] >= PASS_SR and m['spl'][0] >= PASS_SPL
++    verdict = ('INCOMPLETE' if not complete else 'PASS' if passed else 'FAIL')
++    lines = ['# MP3D v1 val: ground truth through ASCENT\'s released closing (%s)' % NAME, '',
++             '**%s** against the bar fixed before the run (SR >= %.2f and SPL >= %.2f, for "roughly 65 / 30").'
++             % (verdict, PASS_SR, PASS_SPL), '',
++             '| episodes | SR [95% CI] | SPL [95% CI] | SoftSPL | DTG m | steps | agent errors |', '|---|---|---|---|---|---|---|',
++             '| %d of %d | %s | %s | %.3f | %.2f | %.0f | %d |' % (m['n'], EPISODES, fmt(m['sr']), fmt(m['spl']), m['soft_spl'],
++                                                                 m['dtg'], m['steps'], m['errors']), '',
++             '## Same episodes, other arms (SR / SPL %)', '',
++             '| other arm | shared | this run | other | dSR [95% CI] | dSPL [95% CI] | only this won / only other won | McNemar p |',
++             '|---|---|---|---|---|---|---|---|']
++    refs = references()
++    for name, other in refs.items():
++        ids = sorted(set(mine) & set(other))
++        if not ids:
++            continue
++        win = sum(bool(mine[i]['success']) and not other[i]['success'] for i in ids)
++        lose = sum(bool(other[i]['success']) and not mine[i]['success'] for i in ids)
++        dsr, dspl = (paired(mine, other, lambda r, k=k: float(r[k]))[1] for k in ('success', 'spl'))
++        lines.append('| %s | %d | %s | %s | %s | %s | %d / %d | %.2g |' % (
++            name, len(ids), share(mine, ids), share(other, ids), fmt(dsr), fmt(dspl), win, lose, mcnemar(win, lose)))
++    legacy = next(iter(refs.values()))
++    lines += ['', 'The legacy arm differs in closing **and** simulator; the detector rows differ in perception (the first one '
++              'also in frontier scorer).', '', '## Per category (SR)', '', '| category | n | this run | GT, legacy closing |', '|---|---|---|---|']
++    for cat in sorted({r['target_category'] for r in mine.values()}):
++        ids = [i for i, r in mine.items() if r['target_category'] == cat and i in legacy]
++        lines.append('| %s | %d | %s | %s |' % (cat, len(ids), share(mine, ids).split(' /')[0], share(legacy, ids).split(' /')[0]))
++    ends = {}
++    for r in mine.values():
++        trace = dig(r, 'agent_info.policy.target_closing.trace') or {}
++        key = ('error' if r.get('agent_error') else trace.get('stop') or 'exploration ended')
++        ends.setdefault(key, [0, 0])[0 if r['success'] else 1] += 1
++    lines += ['', '## How episodes ended', '', '| ASCENT gate | successes | failures |', '|---|---|---|']
++    lines += ['| %s | %d | %d |' % (k, *v) for k, v in sorted(ends.items(), key=lambda kv: -sum(kv[1]))]
++    lines += ['', '## Checked on every shard', '',
++              '- %d shards, %d contract violations%s.' % (len(folders), len(bad), ': %s' % bad[:3] if bad else ''),
++              '- Starts: %d of %d reproduce the published geodesic within 1 mm; worst %.4f m; every shard accepted.'
++              % (sum(s['within_1mm'] for s in starts), sum(s['episodes'] for s in starts), max(s['max_abs_m'] for s in starts)),
++              '- Contract: ' + ', '.join('`%s` = `%s`' % kv for kv in CONTRACT.items()) + '.',
++              '- Code: `%s` plus `source.diff` beside this file. Raw step logs: `%s/arm` on the machine that ran it.'
++              % (subprocess.check_output(['git', '-C', str(root / 'source'), 'rev-parse', '--short', 'HEAD'], text=True).strip(), root), '']
++    text = '\n'.join(lines)
++    (dest / 'summary.md').write_text(text)
++    fields = ['episode_id', 'scene_id', 'target_category', 'success', 'spl', 'soft_spl', 'distance_to_goal_m', 'shortest_path_m',
++              'path_length_m', 'steps', 'termination', 'ascent_stop', 'agent_error', 'wall_s']
++    with open(dest / 'episodes.csv', 'w', newline='') as stream:
++        writer = csv.DictWriter(stream, fields, extrasaction='ignore')
++        writer.writeheader()
++        for key in sorted(mine):
++            r = mine[key]
++            writer.writerow(dict(r, success=int(bool(r['success'])), ascent_stop=dig(r, 'agent_info.policy.target_closing.trace.stop')))
++    shutil.copy(folders[0] / 'run.json', dest / 'run.json')
++    shutil.copy(root / 'source.diff', dest / 'source.diff')
++    log('report: %s | SR %.4f SPL %.4f on %d episodes' % (verdict, m['sr'][0], m['spl'][0], m['n']))
++    return verdict, m
++
++
++def git(tree, *args, **kwargs):
++    return subprocess.run(['git', '-C', str(tree)] + [str(a) for a in args], check=True, text=True, **kwargs)
++
++
++def publish(root, verdict, m):
++    """Commit exactly this experiment's files on BRANCH and push. Never touches other work in the checkout."""
++    current = git(REPO, 'rev-parse', '--abbrev-ref', 'HEAD', capture_output=True).stdout.strip()
++    untouched = all((REPO / p).is_file() and (REPO / p).read_bytes() == (root / 'source' / p).read_bytes() for p in CODE)
++    if current == BRANCH and untouched:
++        tree = REPO
++    else:
++        log('the checkout moved on (%s): publishing from a separate worktree, leaving it alone' % current)
++        tree = root / 'publish_tree'
++        git(REPO, 'fetch', 'origin', BRANCH)
++        git(REPO, 'worktree', 'add', '--detach', tree, 'origin/' + BRANCH)
++        git(tree, 'apply', '--3way', root / 'source.diff')
++    shutil.copytree(root / 'publish' / RESULTS, tree / RESULTS, dirs_exist_ok=True)
++    entry = tree / ENTRY
++    text = entry.read_text().replace('**Status:** running', '**Status:** done').replace('- [ ] Full split', '- [x] Full split')
++    head, _ = text.split('<!-- result -->')
++    entry.write_text(head + '<!-- result -->\n**%s**: SR %.1f%%, SPL %.1f%% on %d of %d episodes. [Full tables](../../../%s/summary.md).\n'
++                     % (verdict, 100 * m['sr'][0], 100 * m['spl'][0], m['n'], EPISODES, RESULTS))
++    paths = CODE + [RESULTS]
++    git(tree, 'add', '--', *paths)
++    git(tree, 'commit', '-m', 'exp: run GT perception through ASCENT\'s released closing on full MP3D val\n\n'
++        '- Feed simulator boxes and masks to the pinned ASCENT actor in place of D-FINE, GroundingDINO and MobileSAM.\n'
++        '- Render MP3D annotations in ASCENT\'s own Habitat 0.3.1 Lab environment without changing RGB, depth or navmesh.\n'
++        '- Reject annotation paint past the depth range, which ASCENT would walk to.\n'
++        '- Record %s: SR %.1f%%, SPL %.1f%% on %d episodes, with paired comparisons.\n'
++        % (verdict, 100 * m['sr'][0], 100 * m['spl'][0], m['n']), '--', *paths)
++    git(tree, 'push', 'origin', 'HEAD:' + BRANCH)
++    sha = git(tree, 'rev-parse', 'HEAD', capture_output=True).stdout.strip()
++    (root / 'PUBLISHED').write_text(sha + '\n')
++    log('pushed %s to %s' % (sha, BRANCH))
++
++
++def main():
++    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
++    parser.add_argument('--root', type=Path, required=True)
++    parser.add_argument('--report-only', action='store_true')
++    args = parser.parse_args()
++    root = args.root.resolve()
++    if args.report_only:
++        report(root)
++        return
++    run(root)
++    verdict, m = report(root)
++    if verdict == 'INCOMPLETE':
++        raise SystemExit('Refusing to publish an incomplete or unverified split; see publish/')
++    publish(root, verdict, m)
++
++
++if __name__ == '__main__':
++    main()
+diff --git a/sparx_agency/core/planning/object_search/policy.py b/sparx_agency/core/planning/object_search/policy.py
+index 0eec24d5..e5b24161 100644
+--- a/sparx_agency/core/planning/object_search/policy.py
++++ b/sparx_agency/core/planning/object_search/policy.py
+@@ -176,7 +176,7 @@ class _ObservedSearchPolicy:
+                 "local_exploration": self.settings.local_exploration,
+                 "falcon_running": self.settings.local_exploration == "falcon",
+                 "falcon_source": dict(FALCON_SOURCE) if self.settings.local_exploration == "falcon" else None,
+-                "ground_truth_semantics": ground_truth_semantics(self.detector, self.segmenter),
++                "ground_truth_semantics": ground_truth_semantics(self.detector, self.segmenter, self.ascent),
+                 "ground_truth_stairs": False,
+                 "stair_source": self.settings.multifloor.stair_source, "training_free": True,
+                 "allow_stair_traversal": self.settings.allow_stair_traversal,
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/ground_truth/perception.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/ground_truth/perception.py
+index 0b2bc2b7..6e15cc86 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/ground_truth/perception.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/ground_truth/perception.py
+@@ -38,7 +38,12 @@ What "ideal" means here, exactly:
+   Where it has nothing to judge an instance against it reports the instance
+   as rendered and counts it (``unjudged`` in the frame diagnostics), so a
+   hand-off that is missing is visible in the record rather than inferred
+-  from a score.
++  from a score;
++* a pixel beyond the depth range has no point to judge. By default it stays
++  with its instance, which our own closing tolerates: it takes no position
++  from such a box. ``judge_beyond_range`` (the native ASCENT actor's oracle)
++  keeps it only where its ray crosses the instance's box beyond that range,
++  because ASCENT walks to such a box as if it stood AT the range limit.
+ 
+ The on-object filter is the oracle's alone. It runs inside
+ :meth:`GroundTruthDetector.detect`, on the semantic sensor's pixels and the
+@@ -100,7 +105,7 @@ class GroundTruthDetector:
+     ground_truth_semantics = True
+ 
+     def __init__(self, source: GroundTruthSource, min_pixels: int = DEFAULT_MIN_PIXELS,
+-                 on_object_m: float = DEFAULT_ON_OBJECT_M, *, episode_scoped=False):
++                 on_object_m: float = DEFAULT_ON_OBJECT_M, *, episode_scoped=False, judge_beyond_range=False):
+         if type(min_pixels) is not int or min_pixels < 1:
+             raise ValueError("min_pixels must be a positive integer, got %r" % (min_pixels,))
+         if isinstance(on_object_m, bool) or not math.isfinite(float(on_object_m)) or float(on_object_m) < 0.0:
+@@ -111,6 +116,7 @@ class GroundTruthDetector:
+         self._prompts = None
+         self.min_pixels = min_pixels
+         self.on_object_m = float(on_object_m)
++        self.judge_beyond_range = bool(judge_beyond_range)
+         #: ``instance -> HxW bool`` of the last frame's on-box pixels, for the segmenter (filter on only).
+         self.last_consistent: Dict[int, np.ndarray] = {}
+         self.off_object_instances = 0
+@@ -136,6 +142,7 @@ class GroundTruthDetector:
+                              "checkpoint_sha256": self.source.categories.sha256(),
+                              "detector_config": {"conf_thresh": 0.0, "min_pixels": self.min_pixels,
+                                                  "on_object_m": self.on_object_m,
++                                                 **({"judge_beyond_range": True} if self.judge_beyond_range else {}),
+                                                  "label_table": self.source.label_mapper.name}}}
+ 
+     def set_episode_prompts(self, prompts):
+@@ -208,6 +215,18 @@ class GroundTruthDetector:
+         transform = world_T_camera_optical(pose, camera)
+         return optical @ transform[:3, :3].T + transform[:3, 3]
+ 
++    def _crosses_box_beyond_range(self, mask, lo, hi):
++        """Per pixel of ``mask``: does its ray leave the box ``[lo, hi]`` farther than the depth range reaches?"""
++        from sparx_agency.core.planning.objnav.camera_geometry import world_T_camera_optical
++        camera = self.source.camera
++        k, transform = camera.intrinsics, world_T_camera_optical(self.source.pose, camera)
++        v, u = np.nonzero(mask)
++        rays = np.stack(((u - k.cx) / k.fx, (v - k.cy) / k.fy, np.ones(u.shape)), axis=-1) @ transform[:3, :3].T
++        rays = np.where(np.abs(rays) < 1e-9, 1e-9, rays)               # per metre of depth, never parallel to a face
++        near, far = (lo - transform[:3, 3]) / rays, (hi - transform[:3, 3]) / rays
++        enter, leave = np.minimum(near, far).max(axis=1), np.maximum(near, far).min(axis=1)
++        return (leave >= enter) & (leave >= camera.max_depth_m)
++
+     def _on_object(self, ids, instance, extent, points):
+         """The instance's extent over the pixels whose depth puts them on its box; None when most lie off it.
+ 
+@@ -219,12 +238,17 @@ class GroundTruthDetector:
+         mask = ids == instance
+         pts = points[mask]
+         readable = np.isfinite(pts[:, 0])
+-        if int(readable.sum()) < ON_OBJECT_MIN_READINGS:
++        judged = readable | np.isposinf(np.asarray(self.source.depth)[mask]) if self.judge_beyond_range else readable
++        if int(judged.sum()) < ON_OBJECT_MIN_READINGS:
+             return extent
+         center, half = self.source.boxes[instance]
+         lo = np.asarray(center) - np.asarray(half) - self.on_object_m
+         hi = np.asarray(center) + np.asarray(half) + self.on_object_m
+         inside = readable & np.all((pts >= lo) & (pts <= hi), axis=1)
++        if self.judge_beyond_range:
++            beyond = np.isposinf(np.asarray(self.source.depth)[mask])
++            inside |= beyond & self._crosses_box_beyond_range(mask, lo, hi)
++            readable |= beyond
+         fraction = float(inside.sum()) / float(readable.sum())
+         if fraction < ON_OBJECT_MIN_FRACTION:
+             return None
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/habitat/env.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/habitat/env.py
+index 0c35a227..6cf760fd 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/habitat/env.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/habitat/env.py
+@@ -302,13 +302,16 @@ class HabitatObjNavEnv(ObjNavEnv):
+ 
+     def _observation_from(self, frame):
+         rgb, depth, pose = frame
++        self._publish_ground_truth(rgb, depth, pose)
++        return ObjNavObservation(rgb, depth, pose, self._camera,
++                                 self._episode.target_category, self._steps)
++
++    def _publish_ground_truth(self, rgb, depth, pose):
+         if self._ground_truth is not None:
+             ids = getattr(self._simulator, "last_semantic", None)
+             if ids is None:
+                 raise EnvContractError("The simulator rendered no semantic frame for the ground-truth perception")
+             self._ground_truth.publish(rgb, ids, depth=depth, pose=pose, camera=self._camera)
+-        return ObjNavObservation(rgb, depth, pose, self._camera,
+-                                 self._episode.target_category, self._steps)
+ 
+     def _habitat_position(self):
+         """Our ENU pose back in Habitat's +Y-up frame, for the pathfinder."""
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/README.md b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/README.md
+index d0b0ba3a..fc54efe0 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/README.md
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/README.md
+@@ -6,6 +6,10 @@ The native actor owns detector routing, MobileSAM, filtered-depth goal clouds, B
+ 
+ One BLIP-2 checkpoint serves both roles. `/frontier_itc` scores the existing sheet of one to three marked frontier views against `Seems like there is a <target> ahead.` RPT* receives the similarity clipped to [0,1], not a calibrated probability. `/blip2itm` still receives the whole unmarked frame; only this call updates native verification state. No Qwen or Ollama server is needed. Restart any older native host and use a new output directory.
+ 
++## Ground truth in place of the detectors
++
++`--perception ground-truth --detector-backend ascent --policy-config ../presets/ascent.json` keeps this actor and simulator and replaces only its three perception clients (`ground_truth.py`): boxes score 1.0 under ASCENT's own class names, and masks are the instance's pixels. BLIP-2, RAM++, RedNet, PointNav, object memory, rejection and STOP stay the release's. A semantic sensor is added beside Lab's RGB-D with MP3D's published scene config; it does not change RGB, depth or the navmesh. The run is diagnostic, never publishable. Full split: [`scripts/run_gt_ascent_closing.py`](../../../../../../scripts/run_gt_ascent_closing.py).
++
+ ## Provision once, outside this repository
+ 
+ 1. Use a recursive checkout of [ASCENT at 8f7bbf90](https://github.com/Zeying-Gong/ascent/tree/8f7bbf906c84). Check out that revision, then update submodules recursively **at their gitlinks**, not the newest upstream branches. `ASCENT_ROOT` is its absolute root. Keep the checkout and its git metadata. Write access to `lockfiles/` there is required by the original clients.
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/environment.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/environment.py
+index 943498a3..00cc8b17 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/environment.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/environment.py
+@@ -74,9 +74,11 @@ class LabSimulator(HabitatRGBDSimulator):
+     measurements. Do not convert that lossy metric view back to a Lab depth.
+     """
+ 
+-    def __init__(self, dataset, protocol):
++    def __init__(self, dataset, protocol, *, semantic=False):
+         super().__init__(protocol.camera(), protocol.actions(), protocol.agent_radius_m, protocol.allow_sliding,
+-                         height_m=protocol.agent_height_m, navmesh=protocol.navmesh, depth_holes=protocol.depth_holes())
++                         height_m=protocol.agent_height_m, navmesh=protocol.navmesh, depth_holes=protocol.depth_holes(),
++                         semantic=semantic,
++                         scene_dataset_config=dataset.semantic_scene_dataset_config() if semantic else None)
+         if dataset.category_to_task_category_id != {c: i for i, c in enumerate(GOALS)}:
+             raise ValueError('ASCENT needs the published 21 MP3D task IDs in VLFM order')
+         _, self.config, _ = load_reference(checkout())
+@@ -93,9 +95,22 @@ class LabSimulator(HabitatRGBDSimulator):
+             ds.data_path = str(self.dataset.episodes_dir / '{split}.json.gz')
+             ds.scenes_dir = str(self.dataset.scenes_dir)
+             ds.content_scenes = [scene]
+-        self.lab = habitat.Env(config=cfg)
++            if self.semantic:
++                self._add_semantic_sensor(cfg.habitat.simulator)
++        annotated = None
++        if self.semantic:
++            # habitat.Env replaces the simulator's scene config with the first episode's own ("default").
++            annotated = habitat.make_dataset(id_dataset=cfg.habitat.dataset.type, config=cfg.habitat.dataset)
++            for episode in annotated.episodes:
++                episode.scene_dataset_config = self.scene_dataset_config
++        self.lab = habitat.Env(config=cfg, dataset=annotated)
+         self._sim = self.lab.sim
++        if self.semantic and self._sim.sim_config.sim_cfg.scene_dataset_config_file != self.scene_dataset_config:
++            raise RuntimeError('The live simulator did not load the MP3D scene config: annotations would be misplaced')
+         self._scene = str(self._sim.habitat_config.scene)
++        if self.semantic:
++            self._semantic_names = {}
++            self._semantic_objects = self._read_semantic_objects(self._scene)
+         self.lab.seed(cfg.habitat.seed)
+         self.active = active_settings(self._sim)
+         if any(self.contract['renderer'][k] != v for k, v in self.active['renderer'].items()):
+@@ -114,6 +129,22 @@ class LabSimulator(HabitatRGBDSimulator):
+             if not np.isclose(getattr(actual, attribute), value, atol=1e-7, rtol=0):
+                 raise RuntimeError(f'Wrong active MP3D navmesh: {attribute}')
+ 
++    def _add_semantic_sensor(self, sim):
++        """Render instance ids beside Lab's RGB-D, through the depth camera's own mount and lens.
++
++        The publisher's scene config only registers the annotation mesh: with
++        ``default`` the ids are painted in the wrong frame, without an error.
++        RGB, depth and the recomputed navmesh do not depend on it.
++        """
++        fields = import_module('habitat.config.default_structured_configs')
++        sensors = sim.agents.main_agent.sim_sensors
++        depth = sensors.depth_sensor
++        sensor = import_module('omegaconf').OmegaConf.structured(fields.HabitatSimSemanticSensorConfig(
++            height=depth.height, width=depth.width, hfov=depth.hfov, position=list(depth.position),
++            orientation=list(depth.orientation), sensor_subtype=depth.sensor_subtype))
++        sensors['semantic_sensor'] = sensor
++        sim.scene_dataset = self.scene_dataset_config
++
+     def navmesh_provenance(self):
+         return dict(super().navmesh_provenance(), active=self.active)
+ 
+@@ -150,13 +181,15 @@ class LabSimulator(HabitatRGBDSimulator):
+         if self.lab is not None:
+             self.lab.close()
+         self.lab = self._scene = self._sim = None
++        self._semantic_objects = self.last_semantic = None
+ 
+ 
+ class AscentEnv(MP3DEnv):
+     """Use the identical scorer and Lab pathfinder for preflight and scored steps."""
+ 
+-    def __init__(self, dataset, protocol, seed):
+-        super().__init__(dataset, protocol, seed, simulator=LabSimulator(dataset, protocol))
++    def __init__(self, dataset, protocol, seed, *, ground_truth=None):
++        super().__init__(dataset, protocol, seed, ground_truth=ground_truth,
++                         simulator=LabSimulator(dataset, protocol, semantic=ground_truth is not None))
+ 
+     @property
+     def sensor_contract(self):
+@@ -167,4 +200,5 @@ class AscentEnv(MP3DEnv):
+ 
+     def _observation_from(self, frame):
+         rgb, metric, pose, sensors = frame
++        self._publish_ground_truth(rgb, metric, pose)
+         return AscentObservation(rgb, metric, pose, self._camera, self._episode.target_category, self._steps, sensors)
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/ground_truth.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/ground_truth.py
+new file mode 100644
+index 00000000..230ea3e6
+--- /dev/null
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/ground_truth.py
+@@ -0,0 +1,122 @@
++"""Simulator boxes and masks behind the three clients the released ASCENT actor calls for perception.
++
++``map_controller.py:693-798`` reaches perception through exactly three objects:
++``_coco_object_detector`` (D-FINE), ``_object_detector`` (GroundingDINO) and
++``_mobile_sam``. Replacing those, and nothing else, puts ideal perception in
++front of ASCENT's own routing, score gates, erosion, DBSCAN, object memory,
++BLIP-2 verification, PointNav, rejection and STOP. The answers use the
++release's ``ObjectDetections`` and its 0/1 ``uint8`` mask.
++
++What is reported is the :class:`GroundTruthDetector`'s decision (publisher's
++goal instances, pixel floor, on-object filter), so a run here sees the same
++ground truth as a ``legacy``-closing one. Only the names change, to ASCENT's:
++each target instance is reported once, by the detector ASCENT would accept it
++from (COCO names from the closed one, the rest from the open one).
++"""
++from __future__ import annotations
++
++from collections import Counter
++from importlib import import_module
++
++import numpy as np
++
++from sparx_agency.core.mapping.detection.ascent_vocabulary import COCO, GOALS
++from sparx_agency.core.planning.object_search.perception.target_prompts import STAIR_LABELS
++from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.mp3d_categories import GOAL_LABELS
++
++STAIR = 'stair'
++
++
++def native_name(category):
++    """``(phrase, closed)``: one name ASCENT accepts for the category, and whether it reads it from D-FINE."""
++    names = GOALS[category].split('|')
++    for name in names:
++        if name in COCO:
++            return name, True
++    return names[0], False
++
++
++class GroundTruthClients:
++    """The oracle's answer to one frame, split over ASCENT's detector and mask clients.
++
++    Args:
++        detector: The oracle detector the factory built on the environment's source.
++        segmenter: Its exact-mask counterpart.
++        detections_type: ``vlfm.vlm.detections.ObjectDetections``; imported from the release by default.
++    """
++
++    def __init__(self, detector, segmenter, detections_type=None):
++        self.detector, self.segmenter = detector, segmenter
++        self._type = detections_type
++        self.phrases = {}
++        self.counts = Counter()
++        self.closed, self.open = _Detector(self, True), _Detector(self, False)
++        self.masks = _Masks(self)
++
++    def begin_episode(self, category):
++        label = GOAL_LABELS[category]
++        self.phrases = {label: native_name(category), **{stair: (STAIR, False) for stair in STAIR_LABELS}}
++        self.detector.set_episode_prompts(tuple(self.phrases))
++        self.counts.clear()
++
++    def install(self, controller):
++        """Replace the perception clients of one ``MapController``; every other client stays the release's."""
++        for attr, client in (('_coco_object_detector', self.closed), ('_object_detector', self.open),
++                             ('_mobile_sam', self.masks)):
++            if not hasattr(controller, attr):
++                raise ObjNavInternalError('ASCENT has no %s to replace' % attr)
++            setattr(controller, attr, client)
++
++    def detections(self, image, closed):
++        # The strict lookup ends the run unless this is the frame the simulator published.
++        if self.detector.source.lookup(image) is not self.detector._last_ids:
++            self.detector.detect(image)
++            self.counts['frames'] += 1
++            for key in ('off_object', 'trimmed_to_object', 'unjudged'):
++                self.counts[key] += self.detector.last_diagnostics[key]
++        chosen = [(self.phrases[d.cls][0], d) for d in self.detector.last_detections
++                  if self.phrases[d.cls][1] is closed]
++        height, width = image.shape[:2]
++        size = np.array([width, height, width, height], dtype=np.float64)
++        if self._type is None:
++            self._type = import_module('vlfm.vlm.detections').ObjectDetections
++        for phrase, _ in chosen:
++            self.counts['stair_boxes' if phrase == STAIR else 'target_boxes'] += 1
++        return self._type.from_json(dict(boxes=[(np.asarray(d.xyxy) / size).tolist() for _, d in chosen],
++                                         logits=[float(d.conf) for _, d in chosen],
++                                         phrases=[phrase for phrase, _ in chosen]), image_source=image)
++
++    def mask(self, image, bbox):
++        # ASCENT hands back normalised float32 boxes in pixels; the oracle's are whole pixels.
++        box = tuple(float(round(v)) for v in bbox)
++        if box not in self.detector.last_instances_by_box or not np.allclose(box, bbox, atol=1e-2, rtol=0):
++            raise ObjNavInternalError('ASCENT asked for a mask of a box the ground truth did not report: %r' % (bbox,))
++        mask = self.segmenter.segment(image, [box])[0].astype(np.uint8)
++        self.counts['masks'] += 1
++        self.counts['mask_pixels'] += int(mask.sum())
++        return mask
++
++    def describe(self):
++        return dict(replaced={'_coco_object_detector': 'D-FINE-X', '_object_detector': 'GroundingDINO',
++                              '_mobile_sam': 'MobileSAM'},
++                    kept=['BLIP-2 ITC', 'RAM++', 'RedNet', 'Places365', 'PointNav', 'ObjectPointCloudMap'],
++                    score=1.0, target_names={c: native_name(c)[0] for c in GOALS})
++
++
++class _Detector:
++    """``predict`` with both release signatures: D-FINE's has no caption, GroundingDINO's does."""
++
++    def __init__(self, clients, closed):
++        self.clients, self.is_closed = clients, closed
++
++    def predict(self, image_numpy, caption=''):
++        return self.clients.detections(image_numpy, self.is_closed)
++
++
++class _Masks:
++    def __init__(self, clients):
++        self.clients = clients
++
++    def segment_bbox(self, image, bbox):
++        return self.clients.mask(image, bbox)
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/pipeline.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/pipeline.py
+index 3ab2546c..db0e421c 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/pipeline.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/ascent_native/pipeline.py
+@@ -82,7 +82,8 @@ def _owned_action(actor, index, input_pitch):
+ class NativePipeline:
+     """One single-environment ASCENT actor per benchmark worker, lazily allocated."""
+ 
+-    def __init__(self, args, *, legacy=False):
++    def __init__(self, args, *, legacy=False, ground_truth=None):
++        self.ground_truth = ground_truth  # GroundTruthClients in place of D-FINE, GroundingDINO and MobileSAM.
+         self.url = public_service_url(args.detector_url)
+         if (getattr(args, 'segmenter_url', None) and public_service_url(args.segmenter_url) != self.url
+                 or getattr(args, 'segmenter_model', None) not in (None, 'mobile_sam.pt')):
+@@ -98,6 +99,10 @@ class NativePipeline:
+         self._np_state = np.random.RandomState(seed).get_state()
+         self._random_state = random.Random(seed).getstate()
+ 
++    @property
++    def ground_truth_semantics(self):
++        return self.ground_truth is not None
++
+     def health(self):
+         response = requests.get(self.url + '/health', timeout=self.timeout_s)
+         response.raise_for_status()
+@@ -151,8 +156,12 @@ class NativePipeline:
+                 self.actor.eval()
+                 for attr, route in ROUTES.items():
+                     getattr(self.actor._map_controller, attr).url = f'{self.url}/{route}'
++                if self.ground_truth is not None:
++                    self.ground_truth.install(self.actor._map_controller)
+                 self.actor.evidence = Evidence(self.actor)
+         self.goal_id = CATEGORIES.index(episode.target_category)
++        if self.ground_truth is not None:
++            self.ground_truth.begin_episode(episode.target_category)
+         self.next_step = 0
+         self.pending = False
+ 
+@@ -177,6 +186,8 @@ class NativePipeline:
+         if action is None and index != PENDING:
+             update.trace['exploration_proposal'] = DiscreteAction(index).name
+         update.trace.update(filtered_depth=evidence.filtered_depth, camera_to_episode=evidence.transform)
++        if self.ground_truth is not None:
++            update.trace['ground_truth'] = dict(self.ground_truth.counts)
+         self.pending = True
+         self.next_step += 1
+         return update
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run.py
+index 2c9ebb6c..f76c47e4 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/mp3d/run.py
+@@ -235,7 +235,7 @@ def prepare(args):
+     if args.record_log_only:
+         args.record = True          # the log-only recording is a recording without its video
+     protocol = protocol_for(args.version).with_split(args.split)
+-    native = args.detector_backend == 'ascent' and args.perception == PERCEPTION_SERVICE
++    native = args.detector_backend == 'ascent'  # with either perception: ground truth feeds the same released actor
+     if native:
+         protocol = protocol.with_ascent_runtime()
+         if args.agent != 'rpt':
+@@ -319,8 +319,9 @@ def prepare(args):
+                     ground_truth = GroundTruthSource(mapper, MP3D_TABLE, vocabulary=detector_vocabulary(args.agent, mapper))
+             if native:
+                 from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.environment import AscentEnv
+-                env = AscentEnv(dataset, protocol, args.seed)
+-                runtime['ascent_sensors'] = env.sensor_contract
++                if not oracle or ground_truth is not None:
++                    env = AscentEnv(dataset, protocol, args.seed, ground_truth=ground_truth)
++                    runtime['ascent_sensors'] = env.sensor_contract
+             elif not oracle or ground_truth is not None:
+                 # habitat-sim matches gpu_device_id against the EGL devices' CUDA ids; -1 skips the match
+                 # and takes EGL device 0, which the software-render launch makes Mesa's llvmpipe.
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py
+index b2ee7537..1f190eef 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/policy_factory.py
+@@ -23,6 +23,9 @@ its environment publishes frames to, the detector and the segmenter are built
+ on it, ``segmentation`` is on unless the policy config says otherwise (the
+ instance masks are the point), and the run is **non-publishable**: it is the
+ method's upper bound under ideal perception, not a benchmark result.
++With ``--detector-backend ascent`` (MP3D) the same oracle answers the released
++ASCENT actor's own detector and mask calls (``mp3d/ascent_native/ground_truth.py``),
++so its memory, verification, PointNav and STOP run on ideal perception.
+ 
+ RPT's frontier VLM reads from its episode frame log. ``OBJNAV_FRAME_LOG_DIR=<dir>``
+ puts the frames on disk instead of in RAM. With another agent the disk override
+@@ -130,7 +133,10 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
+     overrides = json.loads(args.policy_config.read_text()) if args.policy_config else {}
+     if not isinstance(overrides, dict):
+         raise ValueError("--policy-config must hold a JSON object")
+-    if visual and not oracle and args.detector_backend == 'ascent':
++    native = visual and args.detector_backend == 'ascent'
++    if native and blip_frontiers:
++        raise ValueError("The ASCENT host already scores frontiers with BLIP-2; drop --frontier-scorer")
++    if native:
+         overrides.setdefault('segmentation', True)
+         closing = overrides.setdefault('target_closing', {})
+         if not isinstance(closing, dict):
+@@ -189,7 +195,7 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
+         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.blip2_frontier import Blip2FrontierClient
+         client = Blip2FrontierClient(args.frontier_blip_url, timeout_s=getattr(args, "detector_timeout_s", 30.0))
+         services.append(("VLM", client))
+-    elif not baseline and (oracle or args.detector_backend != 'ascent'):
++    elif not baseline and not native:
+         from sparx_agency.core.mapping.topology.llm_client import LLMClient, LLMConfig
+         from sparx_agency.core.planning.object_search.frontier_views.scoring import frontier_probability
+         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.llm import VerifiedLLMClient, VerifiedRoomClient
+@@ -211,11 +217,18 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
+         on_object = getattr(args, "ground_truth_on_object_m", None)
+         detector = GroundTruthDetector(ground_truth, DEFAULT_MIN_PIXELS if min_pixels is None else min_pixels,
+                                        on_object_m=DEFAULT_ON_OBJECT_M if on_object is None else on_object,
+-                                       episode_scoped=visual)
++                                       episode_scoped=visual, judge_beyond_range=native)
+         services.append(("detector", detector))
+         if settings.segmentation:
+             segmenter = GroundTruthSegmenter(detector)
+             services.append(("segmenter", segmenter))
++        if native:
++            from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.ground_truth import GroundTruthClients
++            from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import NativePipeline
++            ascent = client = NativePipeline(args, legacy=settings.target_closing.method == 'legacy',
++                                             ground_truth=GroundTruthClients(detector, segmenter))
++            services = [('ascent', ascent)]
++            oracle_identity = dict(detector=detector.health(), segmenter=segmenter.health())
+     else:
+         from sparx_agency.tasks.planning.objnav_benchmark_runtime.services.http_detector import HttpDetector
+         if getattr(args, "ground_truth_min_pixels", None) is not None:
+@@ -275,7 +288,9 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
+         floor = settings.detection_confidence
+     elif visual:
+         from sparx_agency.core.planning.object_search.policy import RPTSearchPolicy
+-        policy = RPTSearchPolicy(detector, client, settings, segmenter=segmenter, frame_log=frame_log, ascent=ascent)
++        # The native actor owns the oracle: RPT reads its targets and masks from the actor's update, never beside it.
++        own = (None, None) if ascent is not None else (detector, segmenter)
++        policy = RPTSearchPolicy(own[0], client, settings, segmenter=own[1], frame_log=frame_log, ascent=ascent)
+         floor = target_mask_floor(settings)
+     else:
+         from sparx_agency.core.planning.object_search.rooms.legacy_policy import LegacyRoomSearchPolicy
+@@ -324,6 +339,10 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
+             info.update(llm_answers=answers.describe())
+         if exclusive is not None:
+             info.update(llm_exclusive=exclusive.describe())
++    if ascent is not None and oracle:
++        # The native host still serves BLIP-2 and RAM++; its detector and mask models are loaded but never asked.
++        host_identity, identities = identities, dict(identities, **oracle_identity)
++        info['ascent_host'] = {name: host_identity[name]['model'] for name in ('detector', 'segmenter')}
+     if oracle:
+         # No service, no URL, no timeout: the identity says what answered. A perception upper
+         # bound is a diagnostic of the method, never a benchmark result -- publishable=False,
+@@ -339,7 +358,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
+                                   "category_table_sha256": identities["detector"]["metadata"]["checkpoint_sha256"]})
+         if segmenter is not None:
+             info.update(segmenter=identities["segmenter"], segmenter_url=None)
+-        return policy, info
++        if ascent is None:
++            return policy, info
+     if ascent is not None:
+         from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.pipeline import FRONTIER_MODEL, FRONTIER_PROMPT
+         info['frontier_search'].update(model=FRONTIER_MODEL, caption=FRONTIER_PROMPT)
+@@ -348,7 +368,8 @@ def build_policy(args, label_mapper, defaults=None, ground_truth=None):
+                     episode_detector_prompts={c: policy.episode_prompts(label_mapper.target_labels(c))
+                                               for c in label_mapper.categories()})
+         info.update(detector=identities['detector'], segmenter=identities['segmenter'], blip2=identities['blip2'],
+-                    ram=identities['ram'], detector_url=ascent.url, segmenter_url=ascent.url)
++                    ram=identities['ram'], **({'ascent_url': ascent.url} if oracle else
++                                              {'detector_url': ascent.url, 'segmenter_url': ascent.url}))
+         return policy, info
+     info.update(detector=identities["detector"], detector_url=args.detector_url, detector_timeout_s=detector.timeout_s)
+     if segmenter is not None:
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/preset_services.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/preset_services.py
+index 3e3fb304..3d4a610f 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/preset_services.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/preset_services.py
+@@ -35,7 +35,9 @@ def check_selection(settings, args, mapper, oracle):
+         raise ValueError("pigeon comparison requires the pigeon detector backend")
+     if selected == presets / "ascent-legacy-closing.json" and backend != "ascent":
+         raise ValueError("ascent comparison requires the ascent detector backend")
+-    if (backend == "ascent" or pigeon_arm) and (args.agent != "rpt" or oracle or not settings.segmentation
++    if pigeon_arm and oracle:
++        raise ValueError("pigeon perception has no ground-truth arm; only the ascent actor takes simulator boxes")
++    if (backend == "ascent" or pigeon_arm) and (args.agent != "rpt" or not settings.segmentation
+                                               or mapper.name != "mp3d" or method not in (backend, "legacy")):
+         raise ValueError(f"{backend} perception requires MP3D visual RPT, MobileSAM and {backend} or legacy closing")
+     return pigeon_arm
+@@ -138,6 +140,8 @@ def configure_ascent(policy, info):
+ 
+     pipeline = policy.ascent
+     info['ascent_runtime'] = pipeline.receipt
++    if pipeline.ground_truth is not None:
++        info['ascent_ground_truth'] = pipeline.ground_truth.describe()
+     info['ascent_perception'] = dict(caption=CAPTION + ' stair .', mixed_fallback_caption=CAPTION,
+                                      closed_threshold=COCO_SCORE, open_threshold=OPEN_SCORE,
+                                      episode_scope='VLFM task ID after full-caption inference')
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_ascent_ground_truth.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_ascent_ground_truth.py
+new file mode 100644
+index 00000000..08d04b38
+--- /dev/null
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_ascent_ground_truth.py
+@@ -0,0 +1,145 @@
++"""Ground truth behind the released ASCENT actor: what its detector and mask calls receive, and what the run records."""
++import json
++from types import SimpleNamespace
++
++import numpy as np
++import pytest
++
++from sparx_agency.core.mapping.detection.ascent_vocabulary import COCO, GOALS
++from sparx_agency.core.planning.objnav.errors import ObjNavInternalError
++from sparx_agency.core.planning.objnav.labels.datasets.mp3d import mp3d_label_mapper
++from sparx_agency.core.planning.objnav.types.pose import AgentPose
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.detector_options import PERCEPTION_GROUND_TRUTH
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.mp3d_categories import MP3D_TABLE, MP3DAnnotation
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.perception import (
++    GROUND_TRUTH_BACKEND, GroundTruthDetector, GroundTruthSegmenter)
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.ground_truth.source import GroundTruthSource
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native import pipeline
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.ascent_native.ground_truth import (
++    GroundTruthClients, native_name)
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.protocol import MP3D_V1
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.policy_factory import build_policy, detector_vocabulary
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_ascent_preset import PRESETS, NativeHost
++from sparx_agency.tasks.planning.objnav_benchmark_runtime.tests.test_ground_truth_perception import arguments
++
++MAPPER = mp3d_label_mapper()
++
++
++class Boxes:
++    """The release's ``ObjectDetections.from_json`` with its float32 boxes, without Torch."""
++
++    @classmethod
++    def from_json(cls, data, image_source=None):
++        self = cls()
++        self.boxes, self.phrases = np.array(data['boxes'], np.float32), data['phrases']
++        self.logits, self.image_source = np.array(data['logits']), image_source
++        return self
++
++
++def scene(annotations, goals):
++    source = GroundTruthSource(MAPPER, MP3D_TABLE, vocabulary=detector_vocabulary('rpt', MAPPER))
++    source.begin_scene('house', {i: MP3DAnnotation(raw, cls) for i, (raw, cls) in annotations.items()}, goals)
++    detector = GroundTruthDetector(source, 64, on_object_m=0.0, episode_scoped=True)
++    return source, GroundTruthClients(detector, GroundTruthSegmenter(detector), Boxes)
++
++
++def published(source, **instances):
++    ids = np.zeros((480, 640), np.int32)
++    for name, (x1, y1, x2, y2) in instances.items():
++        ids[y1:y2, x1:x2] = int(name[1:])
++    rgb = np.random.default_rng(len(instances)).integers(256, size=(480, 640, 3), dtype=np.uint8)
++    source.publish(rgb, ids)
++    return rgb, ids
++
++
++def pixels(box):
++    return (box * np.array([640, 480, 640, 480])).tolist()  # map_controller.py:754
++
++
++@pytest.mark.parametrize('category', sorted(GOALS))
++def test_every_category_uses_one_name_ascent_accepts_from_the_detector_it_reads_it_from(category):
++    name, closed = native_name(category)
++    assert name in GOALS[category].split('|')
++    assert closed == (name in COCO) == any(n in COCO for n in GOALS[category].split('|'))
++
++
++def test_a_table_is_reported_once_and_never_again_by_the_mixed_retry():
++    source, clients = scene({1: ('coffee table', 'table'), 2: ('chair', 'chair'), 3: ('stairs', 'stairs')},
++                            {'table': frozenset({1}), 'chair': frozenset({2})})
++    clients.begin_episode('table')
++    rgb, _ = published(source, i1=(101, 200, 307, 333), i2=(400, 100, 480, 300), i3=(500, 0, 640, 200))
++    assert clients.closed.predict(rgb).phrases == ['dining table']
++    assert clients.open.predict(rgb, caption='chair . stair .').phrases == ['stair']
++    assert clients.counts['frames'] == 1
++
++
++def test_a_native_mask_request_returns_the_instances_own_pixels_in_the_release_dtype():
++    source, clients = scene({1: ('chair', 'chair'), 2: ('chair', 'chair')}, {'chair': frozenset({1, 2})})
++    clients.begin_episode('chair')
++    rgb, ids = published(source, i1=(101, 200, 307, 333), i2=(151, 211, 201, 301))  # 2 occludes part of 1
++    found = clients.closed.predict(rgb)
++    for instance, box in zip((1, 2), found.boxes):
++        mask = clients.masks.segment_bbox(rgb, pixels(box))
++        assert mask.dtype == np.uint8 and set(np.unique(mask)) == {0, 1}
++        np.testing.assert_array_equal(mask, ids == instance)
++    with pytest.raises(ObjNavInternalError, match='did not report'):
++        clients.masks.segment_bbox(rgb, [10., 10., 50., 50.])
++
++
++def test_an_instance_the_publisher_left_out_and_another_category_are_not_targets():
++    source, clients = scene({1: ('chair', 'chair'), 2: ('chair', 'chair'), 3: ('sofa', 'sofa')},
++                            {'chair': frozenset({1}), 'sofa': frozenset({3})})
++    clients.begin_episode('chair')
++    rgb, _ = published(source, i2=(0, 0, 100, 100), i3=(200, 0, 300, 100))
++    assert not clients.closed.predict(rgb).phrases and not clients.open.predict(rgb).phrases
++
++
++def test_ground_truth_never_answers_for_an_image_the_simulator_did_not_publish():
++    source, clients = scene({1: ('chair', 'chair')}, {'chair': frozenset({1})})
++    clients.begin_episode('chair')
++    rgb, _ = published(source, i1=(0, 0, 100, 100))
++    with pytest.raises(ObjNavInternalError, match='not the simulator'):
++        clients.closed.predict(rgb[..., ::-1])
++
++
++def test_only_the_three_perception_clients_are_replaced():
++    _, clients = scene({}, {})
++    maps = SimpleNamespace(_coco_object_detector=1, _object_detector=2, _mobile_sam=3, _itm='BLIP-2', _ram='RAM++')
++    clients.install(maps)
++    assert (maps._coco_object_detector, maps._object_detector, maps._mobile_sam) == (
++        clients.closed, clients.open, clients.masks)
++    assert (maps._itm, maps._ram) == ('BLIP-2', 'RAM++')
++
++
++@pytest.mark.parametrize('preset,closing', [('ascent', 'ascent'), ('ascent-legacy-closing', 'legacy')])
++def test_the_factory_gives_the_oracle_to_the_native_actor_and_records_both(monkeypatch, preset, closing):
++    monkeypatch.setattr(pipeline, 'NativePipeline', NativeHost)
++    source = GroundTruthSource(MAPPER, MP3D_TABLE, vocabulary=detector_vocabulary('rpt', MAPPER))
++    args = arguments(agent='rpt', detector_backend='ascent', policy_config=PRESETS / (preset + '.json'))
++    policy, method = build_policy(args, MAPPER, defaults={'body_height_m': 0.88, 'body_radius_m': 0.18}, ground_truth=source)
++    assert policy.detector is None and policy.segmenter is None and policy.ascent.ground_truth.detector.source is source
++    assert method['target_closing']['method'] == closing and ('ascent_closing' in method) == (closing == 'ascent')
++    assert method['perception'] == PERCEPTION_GROUND_TRUTH and method['publishable'] is False
++    assert method['ground_truth_semantics'] is True and method['detector_url'] is None
++    assert method['detector']['metadata']['backend'] == method['segmenter']['metadata']['backend'] == GROUND_TRUTH_BACKEND
++    assert method['ground_truth']['min_pixels'] == 64 and method['ground_truth']['on_object_m'] == 0.25
++    assert method['detector']['metadata']['detector_config']['judge_beyond_range'] is True
++    assert method['blip2']['match_head'] == 'itc' and method['llm']['backend'] == 'blip2'
++    json.dumps(method)
++
++
++@pytest.mark.parametrize('box_forward_m,reported', [(3.0, False), (8.0, True)])
++def test_a_label_painted_past_the_depth_range_counts_only_if_the_object_stands_there(box_forward_m, reported):
++    """MP3D paints chairs on far walls. ASCENT would walk to one: beyond range it reads the box AT the range limit."""
++    source, _ = scene({1: ('chair', 'chair')}, {'chair': frozenset({1})})
++    source.boxes = {1: ((box_forward_m, 0.0, 0.88), (0.5, 0.5, 0.5))}
++    ids = np.zeros((480, 640), np.int32)
++    ids[230:250, 310:330] = 1
++    rgb = np.zeros((480, 640, 3), np.uint8)
++    source.publish(rgb, ids, depth=np.full((480, 640), np.inf, np.float32), pose=AgentPose(0., 0., 0., 0.), camera=MP3D_V1.camera())
++    strict = GroundTruthDetector(source, 64, episode_scoped=True, judge_beyond_range=True)
++    legacy = GroundTruthDetector(source, 64, episode_scoped=True)
++    for detector in (strict, legacy):
++        detector.set_episode_prompts(('chair',))
++    assert bool(strict.detect(rgb)) is reported
++    assert legacy.detect(rgb) and 'judge_beyond_range' not in legacy.health()['metadata']['detector_config']
+diff --git a/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_ascent_preset.py b/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_ascent_preset.py
+index 886220a1..40f85000 100644
+--- a/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_ascent_preset.py
++++ b/sparx_agency/tasks/planning/objnav_benchmark_runtime/tests/test_ascent_preset.py
+@@ -59,8 +59,9 @@ class NativeHost:
+     backbone = "Swin-T OGC"
+     profile = 'release'
+ 
+-    def __init__(self, args, *, legacy=False):
+-        self.legacy, self.url = legacy, args.detector_url
++    def __init__(self, args, *, legacy=False, ground_truth=None):
++        self.legacy, self.url, self.ground_truth = legacy, args.detector_url, ground_truth
++        self.ground_truth_semantics = ground_truth is not None
+         self.receipt = {'packages': {'profile': self.profile}}
+ 
+     def reset(self, episode):

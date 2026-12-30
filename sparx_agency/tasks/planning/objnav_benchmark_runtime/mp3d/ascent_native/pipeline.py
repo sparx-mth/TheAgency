@@ -82,7 +82,8 @@ def _owned_action(actor, index, input_pitch):
 class NativePipeline:
     """One single-environment ASCENT actor per benchmark worker, lazily allocated."""
 
-    def __init__(self, args, *, legacy=False):
+    def __init__(self, args, *, legacy=False, ground_truth=None):
+        self.ground_truth = ground_truth  # GroundTruthClients in place of D-FINE, GroundingDINO and MobileSAM.
         self.url = public_service_url(args.detector_url)
         if (getattr(args, 'segmenter_url', None) and public_service_url(args.segmenter_url) != self.url
                 or getattr(args, 'segmenter_model', None) not in (None, 'mobile_sam.pt')):
@@ -97,6 +98,10 @@ class NativePipeline:
         seed = self.config.habitat.seed
         self._np_state = np.random.RandomState(seed).get_state()
         self._random_state = random.Random(seed).getstate()
+
+    @property
+    def ground_truth_semantics(self):
+        return self.ground_truth is not None
 
     def health(self):
         response = requests.get(self.url + '/health', timeout=self.timeout_s)
@@ -151,8 +156,12 @@ class NativePipeline:
                 self.actor.eval()
                 for attr, route in ROUTES.items():
                     getattr(self.actor._map_controller, attr).url = f'{self.url}/{route}'
+                if self.ground_truth is not None:
+                    self.ground_truth.install(self.actor._map_controller)
                 self.actor.evidence = Evidence(self.actor)
         self.goal_id = CATEGORIES.index(episode.target_category)
+        if self.ground_truth is not None:
+            self.ground_truth.begin_episode(episode.target_category)
         self.next_step = 0
         self.pending = False
 
@@ -177,6 +186,8 @@ class NativePipeline:
         if action is None and index != PENDING:
             update.trace['exploration_proposal'] = DiscreteAction(index).name
         update.trace.update(filtered_depth=evidence.filtered_depth, camera_to_episode=evidence.transform)
+        if self.ground_truth is not None:
+            update.trace['ground_truth'] = dict(self.ground_truth.counts)
         self.pending = True
         self.next_step += 1
         return update

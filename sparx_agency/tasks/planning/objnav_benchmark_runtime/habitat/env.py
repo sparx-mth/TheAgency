@@ -302,13 +302,16 @@ class HabitatObjNavEnv(ObjNavEnv):
 
     def _observation_from(self, frame):
         rgb, depth, pose = frame
+        self._publish_ground_truth(rgb, depth, pose)
+        return ObjNavObservation(rgb, depth, pose, self._camera,
+                                 self._episode.target_category, self._steps)
+
+    def _publish_ground_truth(self, rgb, depth, pose):
         if self._ground_truth is not None:
             ids = getattr(self._simulator, "last_semantic", None)
             if ids is None:
                 raise EnvContractError("The simulator rendered no semantic frame for the ground-truth perception")
             self._ground_truth.publish(rgb, ids, depth=depth, pose=pose, camera=self._camera)
-        return ObjNavObservation(rgb, depth, pose, self._camera,
-                                 self._episode.target_category, self._steps)
 
     def _habitat_position(self):
         """Our ENU pose back in Habitat's +Y-up frame, for the pathfinder."""
