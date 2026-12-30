@@ -1,5 +1,49 @@
 # Handoff — FALCON fleet object search (Sphera)
 
+## 2026-12-30 evening — stuck fixes in the simulator; plan for Sphera on 31.12
+
+Branch `daphna/falcon-fleet-sharing` at `747ecc64`. The stuck work below is **uncommitted** in this worktree (all
+tests pass). No Sphera tonight: Nadav's MP3D run holds the GPU until ~02:00-04:00, and an ASCENT control run is
+queued after it.
+
+### The stuck fixes, measured in the scan simulator (5 targets x 20 seeds)
+
+| Arm | Found /100 | Stuck events | s beside the Iskander |
+|---|---|---|---|
+| no fix | 90 | 388 | 9,544 |
+| trail fix | 89 | 190 | 8,110 |
+| trail + hysteresis + frame hold | 82 | 276 | 10,278 |
+| the same + "seen nothing" marking (= worktree now) | 87 | 263 | 9,254 |
+| the same without hysteresis | 87 | 263 | 9,254 |
+
+- **Trail fix** (`fleet_state` trails, `grid_merge.merged(freed=...)`): a drone's own flight path stops reading as
+  unexplored to the others. Halves stuck events at the same finds. Keep.
+- **Arrival hysteresis** (`ExplorerSettings.arrival_hysteresis_m`): no effect at all in the simulator, identical
+  runs with it at 0.
+- **Frame hold** (a view retires only after a depth frame taken from it): the likely cost; a drone whose yaw
+  drifts past the 20 deg tolerance restarts the wait and ends up stuck. Arm `nohold` (marking without the hold)
+  ran overnight: `/tmp/claude-1000/s/188017255111/scratchpad/trail_sim/all_nohold`, compare with `search_report`.
+- **"Seen nothing" marking** (`FleetFalconStep.mark_unseen`, `_behind_a_return`): unknown cells a reached view
+  still did not see, behind a nearer depth return, are planned as wall. Stops the pull into the Iskander's
+  interior. Too-near depth (NaN) counts as a return: drones pressed into the vehicle see under 0.1 m.
+
+### Tomorrow with Sphera, in order
+
+1. **Pick the code** from the `nohold` result: trail fix alone, or trail fix + marking without the frame hold.
+   Set it in this worktree, run the tests, commit only on approval.
+2. **Check before the GPU:** Nadav's MP3D run and the queued ASCENT control run finished or paused.
+3. **Short check of the stuck fixes (~1 h):** 4-5 runs on the targets that stuck most at the Iskander (Citizen,
+   Soldier). Does the simulator gain show in Sphera: less time pinned beside the vehicle, fewer stuck events?
+   If not, find out why before spending the day on the campaign.
+4. **The paired prior campaign** (`~/falcon_fleet_runs/sphera_prior/queue.sh`): oracle prior vs none, same code,
+   interleaved per round; ~5 runs an hour, so 3-4 rounds (30-40 runs) in a working day. Every run keeps frames
+   for the VLM set.
+5. The screen must stay unlocked while the queue runs: `reset_town.sh` clicks Sphera back to the spawns before
+   every run, not only on the 3-hourly restart.
+
+Not tomorrow: a new scan with Target_Crew (it is not in the current one), the takeoff groundings in the start
+area, and the no-gain escape branch (`claude/fleet-no-gain-escape`, still unpushed).
+
 ## 2026-12-28 evening — streets search baseline running overnight; plan for a day without Sphera
 
 Branch `daphna/falcon-fleet-sharing` at `6a603ca8` (pushed). Fix branch `claude/fleet-no-gain-escape` at
