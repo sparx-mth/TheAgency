@@ -1,0 +1,248 @@
+// FALCON fleet object search in Sphera, and the weekend experiments that run on it.
+// Preview: the LikeC4 VS Code extension, or `npx likec4 start docs/diagrams/falcon_fleet`.
+
+specification {
+  element actor {
+    style {
+      shape person
+    }
+  }
+  element system
+  element container
+  element component
+  element artifact {
+    style {
+      shape storage
+      color muted
+    }
+  }
+  element experiment {
+    style {
+      shape queue
+      color amber
+    }
+  }
+  relationship radio {
+    line dashed
+  }
+  tag weekend
+  tag gui_clicks
+}
+
+model {
+
+  operator = actor 'Operator' {
+    description 'Keeps Sphera on top and the screen unlocked while a queue runs'
+  }
+
+  sphera = system 'Sphera 1.5' {
+    description 'Unreal simulator, rooster-town-3 street grid, ROS 2 domain 6'
+
+    app = container 'Sphera app' {
+      #gui_clicks
+      description 'Scenario picker, Standalone, drone assignment, Play: GUI only'
+    }
+    roosters = container 'Rooster backends R1-R3' {
+      description 'One sphera-backend:rooster container per drone, started by Play'
+    }
+    app -> roosters 'starts on Play'
+  }
+
+  bridge = system 'Sphera bridge' {
+    description 'Containers it (Foxy) and robotican_dev (Humble)'
+
+    gtl = container 'Ground-truth localization' {
+      description 'rooster_ground_truth_localization: Sphera state to odometry'
+    }
+    depth = container 'Scan depth' {
+      description 'rooster_scan_depth_node: depth rendered from the packed voxel scan'
+    }
+    command_unit = container 'Command unit' {
+      description 'rooster_command_unit: takeoff and velocity commands to the FCU'
+    }
+    frames = container 'Frame publisher and keeper' {
+      description 'Full-resolution RGB every 2 s for the VLM set'
+    }
+    shim = container 'Fleet shim' {
+      description 'rooster_fleet_shim_node: one topic set per drone for the fleet nodes'
+    }
+    gtl -> shim 'odometry'
+    depth -> shim 'depth image'
+    shim -> command_unit 'cmd_vel, takeoff'
+  }
+
+  fleet = system 'FALCON fleet' {
+    description 'Container fleet_nodes_sphera: one explorer per drone and one radio'
+
+    node = container 'falcon_fleet_node (x3)' {
+      description 'Ticks the explorer, logs metrics, ground-truth sighting of the target'
+
+      explorer = component 'FleetExplorer' {
+        description 'Fly, retire views, detect stuck, share on a schedule'
+      }
+      own_map = component 'OwnMap' {
+        description '2.5D occupancy grid from this drone depth, 0.2 m'
+      }
+      fleet_state = component 'FleetState' {
+        description 'Merged peer grids, poses, trails, failed views, claims'
+      }
+      falcon_step = component 'FleetFalconStep' {
+        description 'Local FALCON views, nearest frontier relocation, A* cost'
+      }
+      search_prior = component 'Search prior' {
+        description 'A sighted landmark of the target zone makes nearby frontiers count as closer'
+      }
+      follower = component 'Path follower' {
+        description 'Multi-axis follower to velocity commands'
+      }
+      explorer -> own_map 'integrates depth'
+      explorer -> fleet_state 'merges peers, marks its trail'
+      explorer -> falcon_step 'plans the next target'
+      falcon_step -> search_prior 'scales relocation cost'
+      explorer -> follower 'path to fly'
+    }
+
+    radio_node = container 'fleet_radio_node' {
+      description 'Token bucket per sender, loss, latency, withheld message types'
+    }
+    recorder = container 'fleet_recorder_node' {
+      description 'Top-down video of maps, targets and paths'
+    }
+
+    node -[radio]-> radio_node 'PoseReport 1 s, GridPatch 3 s, Status, Detection'
+    radio_node -[radio]-> node 'delivered to every peer after 50 ms'
+  }
+
+  sim = system 'Scan simulator' {
+    description 'Headless, CPU only: the same explorer and radio, no ROS'
+
+    scan_world = container 'ScanWorld' {
+      description 'Packed voxel scan, depth render, wall contact at 0.1 m'
+    }
+    sim_drone = container 'SimDrone' {
+      description 'Rooster-like translation and yaw lag'
+    }
+    sim_drone -> scan_world 'depth, contact'
+    sim_drone -> fleet.node.explorer 'same code'
+    sim_drone -> fleet.radio_node 'same Radio class'
+  }
+
+  queue = system 'Run queue' {
+    description 'queue.sh and reset_town.sh on PCN87653'
+
+    queue_sh = container 'queue.sh' {
+      description 'Paired arms per target, shuffled per round, Sphera restart every 3 h'
+    }
+    reset = container 'reset_town.sh' {
+      #gui_clicks
+      description 'Clicks X, Standalone, assign, Play through sphera_ui.sh'
+    }
+    queue_sh -> reset 'before every run'
+  }
+
+  runs = system 'Run directory' {
+    description 'One folder per run under ~/falcon_fleet_runs'
+
+    drone_log = artifact 'drone_R?.jsonl' {
+      description 'Pose, mode, target, command, stuck events at 0.5 Hz'
+    }
+    stuck_log = artifact 'stuck_R?.jsonl' {
+      description 'Every stuck event with its target and push heading'
+    }
+    landmark_log = artifact 'landmarks_R?.jsonl' {
+      description 'Ground-truth landmark sightings'
+    }
+    search_json = artifact 'search_R?.json' {
+      description 'Who found the target, when, from where'
+    }
+    own_maps = artifact 'own_map_R?.npy' {
+      description 'Each drone final map'
+    }
+    traffic = artifact 'radio_traffic.jsonl' {
+      description 'Every message: payload, bytes, fate (sent, throttled, withheld, lost) and deliveries'
+    }
+    radio_stats = artifact 'radio.jsonl' {
+      description 'Byte and message counters every 5 s'
+    }
+    frames_dir = artifact 'frames/' {
+      description 'Full-resolution RGB every 2 s'
+    }
+  }
+
+  prior_exp = experiment 'Prior vs no prior' {
+    #weekend
+    description '10 rounds x 5 targets x 2 arms, about 18 h. Ceiling for VLM guidance'
+  }
+  sharing_exp = experiment 'Sharing on vs off, with the prior' {
+    #weekend
+    description '10 rounds, about 18 h. Does sharing pay in search, not only exploration?'
+  }
+
+  operator -> sphera.app 'keeps on top, screen unlocked'
+  sphera.roosters -> bridge.gtl 'state, 125 Hz'
+  sphera.roosters -> bridge.frames 'RGB'
+  bridge.command_unit -> sphera.roosters 'FCU velocity'
+  bridge.shim -> fleet.node 'odometry, depth, camera info'
+  fleet.node -> bridge.shim 'velocity, takeoff'
+  queue.reset -> sphera.app 'GUI clicks'
+  queue.queue_sh -> fleet 'run_fleet_sphera.sh per run'
+
+  fleet.node -> runs.drone_log 'writes'
+  fleet.node -> runs.stuck_log 'writes'
+  fleet.node -> runs.landmark_log 'writes'
+  fleet.node -> runs.search_json 'writes on the find'
+  fleet.node -> runs.own_maps 'writes at the end'
+  fleet.radio_node -> runs.traffic 'writes'
+  fleet.radio_node -> runs.radio_stats 'writes'
+  bridge.frames -> runs.frames_dir 'keeps'
+  sim -> runs 'writes the same files'
+
+  prior_exp -> fleet.node.search_prior 'switches on (--prior)'
+  sharing_exp -> fleet.radio_node 'withholds every type when off'
+  prior_exp -> queue.queue_sh 'runs in'
+  sharing_exp -> queue.queue_sh 'runs in (needs an arm option)'
+}
+
+views {
+
+  view index {
+    title 'FALCON fleet in Sphera: landscape'
+    include *
+    exclude runs
+  }
+
+  view sphera_run of fleet {
+    title 'One Sphera run: bridge, fleet nodes, radio'
+    include *, bridge.*, sphera.roosters
+  }
+
+  view drone of fleet.node {
+    title 'Inside one drone: falcon_fleet_node'
+    include *
+  }
+
+  view simulator of sim {
+    title 'Scan simulator: same explorer, same radio'
+    include *, fleet.node.explorer, fleet.radio_node
+  }
+
+  view recordings of runs {
+    title 'What a run records, and who writes it'
+    include *, fleet.node, fleet.radio_node, bridge.frames
+  }
+
+  view weekend {
+    title 'Weekend experiments, and what each one changes'
+    include element.tag = #weekend, fleet.node.search_prior, fleet.radio_node, queue.queue_sh, queue.reset, sphera.app
+  }
+
+  dynamic view radio_flow {
+    title 'Sharing: one GridPatch from R1 to its peers'
+    fleet.node.explorer -> fleet.node.own_map 'integrate a depth frame'
+    fleet.node -> fleet.radio_node 'GridPatch every 3 s, about 550 B'
+    fleet.radio_node -> runs.traffic 'logs payload and fate'
+    fleet.radio_node -> fleet.node 'delivered to R2 and R3 after 50 ms'
+    fleet.node.explorer -> fleet.node.fleet_state 'merge the peer grid'
+    fleet.node.explorer -> fleet.node.falcon_step 'plan on the merged map'
+  }
+}
