@@ -61,3 +61,26 @@ def test_withheld_types_never_go_on_the_air_or_count_as_sent():
 def test_a_misspelt_withheld_type_is_refused():
     with pytest.raises(ValueError, match="GridPatches"):
         RadioSettings(withheld_types=("GridPatches",))
+
+
+def test_the_record_says_what_each_message_carried_where_it_went_and_who_got_it():
+    events = []
+    radio = Radio(["d1", "d2", "d3"], RadioSettings(bytes_per_s=10, burst_bytes=10, latency_s=0.1,
+                                                     withheld_types=("Intent",)),
+                  record=lambda **event: events.append(event))
+    radio.send("d1", "hello", "Status", now_s=0.0)
+    radio.send("d1", "too long for it", "GridPatch", now_s=0.0)
+    radio.send("d2", "plan", "Intent", now_s=0.0)
+    radio.deliver(0.1)
+    sends = [(e["id"], e["kind"], e["fate"], e["bytes"], e["payload"]) for e in events if e["event"] == "send"]
+    assert sends == [(1, "Status", "sent", 5, "hello"), (2, "GridPatch", "throttled", 15, "too long for it"),
+                     (3, "Intent", "withheld", 4, "plan")]
+    assert sorted((e["id"], e["receiver"]) for e in events if e["event"] == "deliver") == [(1, "d2"), (1, "d3")]
+
+
+def test_a_lost_delivery_is_named_in_the_record():
+    events = []
+    radio = Radio(["d1", "d2"], RadioSettings(loss_probability=0.999, latency_s=0), record=lambda **e: events.append(e))
+    radio.send("d1", "m", "PoseReport", now_s=0.0)
+    assert events[0]["fate"] == "sent" and events[0]["lost_to"] == ["d2"]
+    assert radio.deliver(1.0) == []

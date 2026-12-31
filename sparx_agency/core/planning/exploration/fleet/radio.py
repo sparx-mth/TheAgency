@@ -10,7 +10,7 @@ from dataclasses import dataclass, field
 import heapq
 import math
 import random
-from typing import Dict, Iterable, List, Tuple
+from typing import Callable, Dict, Iterable, List, Optional, Tuple
 
 from sparx_agency.core.planning.exploration.fleet.codec import MESSAGE_TYPES
 
@@ -53,8 +53,11 @@ class Radio:
     """Token bucket per sender: a message over budget is dropped, never queued, so
     stale data does not pile up behind a burst."""
 
-    def __init__(self, members: Iterable[str], settings: RadioSettings = RadioSettings()):
+    def __init__(self, members: Iterable[str], settings: RadioSettings = RadioSettings(),
+                 record: Optional[Callable[..., None]] = None):
+        """record(**event), if given, hears every send with its payload and fate, and every delivery by id."""
         self.members = tuple(members)
+        self._record = record
         if len(set(self.members)) != len(self.members) or not self.members:
             raise ValueError("members must be unique and non-empty: %r" % (self.members,))
         self.settings = settings
@@ -62,43 +65,57 @@ class Radio:
         self._tokens = {member: settings.burst_bytes for member in self.members}
         self._last = {member: None for member in self.members}
         self._random = random.Random(settings.seed)
-        self._queue: List[Tuple[float, int, str, str]] = []
+        self._queue: List[Tuple[float, int, str, str, int]] = []
         self._order = 0
+        self._message_id = 0
 
     def send(self, sender: str, payload: str, kind: str, now_s: float) -> bool:
         """True if the message went on the air; peers may still lose it."""
         if sender not in self.stats:
             raise KeyError("Unknown radio member %r" % sender)
+        self._message_id += 1
+        size = len(payload.encode("utf-8"))
+        fate, lost = self._transmit(sender, payload, kind, size, now_s)
+        if self._record is not None:
+            self._record(t=now_s, event="send", id=self._message_id, sender=sender, kind=kind, bytes=size,
+                         fate=fate, lost_to=lost, payload=payload)
+        return fate == "sent"
+
+    def _transmit(self, sender: str, payload: str, kind: str, size: int, now_s: float) -> Tuple[str, List[str]]:
         stats = self.stats[sender]
         if kind in self.settings.withheld_types:
             stats.withheld_messages += 1
-            return False
+            return "withheld", []
         self._refill(sender, now_s)
-        size = len(payload.encode("utf-8"))
         if size > self._tokens[sender]:
             stats.throttled_messages += 1
-            return False
+            return "throttled", []
         self._tokens[sender] -= size
         stats.sent_bytes += size
         stats.sent_messages += 1
         stats.by_type[kind] += size
+        lost = []
         for receiver in self.members:
             if receiver == sender:
                 continue
             if self._random.random() < self.settings.loss_probability:
                 stats.lost_deliveries += 1
+                lost.append(receiver)
                 continue
             self._order += 1
-            heapq.heappush(self._queue, (now_s + self.settings.latency_s, self._order, receiver, payload))
+            heapq.heappush(self._queue,
+                           (now_s + self.settings.latency_s, self._order, receiver, payload, self._message_id))
             stats.delivered_bytes += size
-        return True
+        return "sent", lost
 
     def deliver(self, now_s: float) -> List[Tuple[str, str]]:
         """(receiver, payload) for everything whose latency has elapsed, in send order."""
         ready = []
         while self._queue and self._queue[0][0] <= now_s:
-            _, _, receiver, payload = heapq.heappop(self._queue)
+            _, _, receiver, payload, message_id = heapq.heappop(self._queue)
             ready.append((receiver, payload))
+            if self._record is not None:
+                self._record(t=now_s, event="deliver", id=message_id, receiver=receiver)
         return ready
 
     def _refill(self, sender: str, now_s: float) -> None:

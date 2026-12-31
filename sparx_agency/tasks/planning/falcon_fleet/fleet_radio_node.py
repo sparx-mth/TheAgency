@@ -30,7 +30,8 @@ class FleetRadioNode(Node):
         if not config_path or not run_dir:
             raise ValueError("config and run_dir parameters are required")
         cfg = fleet_config.load(config_path)
-        self.radio = Radio(list(cfg.drones), cfg.radio)
+        self.traffic = MetricsLog(os.path.join(run_dir, "radio_traffic.jsonl"))
+        self.radio = Radio(list(cfg.drones), cfg.radio, record=self.traffic.write)
         self.metrics = MetricsLog(os.path.join(run_dir, "radio.jsonl"))
         self.inboxes = {d: self.create_publisher(String, "/fleet/in/" + d, 100) for d in cfg.drones}
         for drone in cfg.drones:
