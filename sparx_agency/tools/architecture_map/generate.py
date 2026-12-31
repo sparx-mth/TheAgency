@@ -16,8 +16,10 @@ from sparx_agency.tools.architecture_map.outline import Item, Outline, read_outl
 MODEL_DIR = Path(__file__).resolve().parent / "model"
 OUTPUT = MODEL_DIR / "generated.c4"
 _SUMMARY_CHARS = 160
-#: Blocks whose own click opens a hand-written view (the stages of a closing, or the networks) instead of their files.
-_OPENED_BY_HAND = ("ascent", "ascent_models", "closing")
+#: Blocks that also hold hand-written boxes (the stages of a closing, or the networks): drawn without their neighbours.
+_PARTLY_BY_HAND = ("ascent", "ascent_models", "closing")
+#: The one whose own click opens a hand-written view. A playable view cannot be that: versions.c4 links to the closings.
+_OPENED_BY_HAND = ("ascent_models",)
 #: A block with more files than this is drawn without its neighbours: the arrows to them bury its own.
 _FILES_WITH_NEIGHBOURS = 10
 
@@ -194,7 +196,7 @@ def _views(blocks: Dict[str, List[FileNode]]) -> List[str]:
     for block, files in blocks.items():
         folder = ("Blocks", titles[block])
         crowded = len(files) > _FILES_WITH_NEIGHBOURS
-        out += _view(block, folder, ("%s, %s.*" % (block, block) if crowded or block in _OPENED_BY_HAND else "*",))
+        out += _view(block, folder, ("%s, %s.*" % (block, block) if crowded or block in _PARTLY_BY_HAND else "*",))
         for node in files:
             items = node.outline.items
             if not items:

@@ -34,7 +34,7 @@ python3 -m sparx_agency.tools.architecture_map.generate
 | read its description or open the code | click the card icon in its top right corner |
 | go back up | the path at the top, or the back arrow |
 | find a class or function | Ctrl+K |
-| see how a closing works | open a green closing box; its stages open to the functions, or link to ASCENT's source |
+| see how a closing works | open a green closing box and press Start, then Next; its stages open to the functions, or link to ASCENT's source |
 | play the algorithm in order | open a version and press Start, then Next |
 
 Orange arrows are data moving at run time, or one stage leading to the next. Dotted arrows are one file importing
@@ -46,7 +46,7 @@ another. Grey arrows between functions are calls.
 |---|---|
 | `model/zson.c4` | **by hand**: the blocks and the data between them |
 | `model/versions.c4` | **by hand**: the versions, and the steps each one plays |
-| `model/closings.c4` | **by hand**: the stages of both closings, and the functions behind ours |
+| `model/closings.c4` | **by hand**: the stages of both closings, the steps each one plays, and the functions behind ours |
 | `blocks.py` | **by hand**: which files belong to which block |
 | `model/spec.c4` | the kinds of box and arrow, and their colours |
 | `model/generated.c4` | **generated**, not in git: files, classes, functions, imports, calls |

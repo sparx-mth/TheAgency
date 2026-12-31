@@ -84,6 +84,16 @@ def test_a_hand_written_pointer_to_renamed_code_is_refused(tmp_path):
         generate.check_pointers(generate.read_blocks(), tmp_path)
 
 
+@pytest.mark.parametrize("view", ["closing_ascent", "closing_ours"])
+def test_playing_a_closing_visits_every_arrow_between_its_stages(view):
+    text = (generate.MODEL_DIR / "closings.c4").read_text(encoding="utf-8")
+    model, views = text.split("\nviews {")
+    played = views.split("dynamic view %s {" % view)[1].split("\n  }\n")[0]
+    arrow = r"^\s+((?:%s)\.stage_\w+ -\[then\]-> .+)$" % ("ascent" if view == "closing_ascent" else "closing")
+    steps = re.findall(arrow, played, re.M)
+    assert steps and sorted(steps) == sorted(re.findall(arrow, model, re.M))
+
+
 def test_a_file_pattern_that_matches_nothing_is_refused(tmp_path):
     with pytest.raises(FileNotFoundError, match="pigeon"):
         blocks.python_files("pkg/pigeon_*.py", tmp_path)

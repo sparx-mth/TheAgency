@@ -83,6 +83,7 @@ views {
     }
     agent -[flow]-> simulator 'one action'
     include exploration with { title 'Glances and fallback'; summary 'Looks along the way, and what to do when no scored frontier is usable. ASCENT does the first look-around' }
+    include ascent with { navigateTo closing_ascent }
     style ascent, ascent_models { color green }
     autoLayout TopBottom 90 60
   }
@@ -138,7 +139,8 @@ views {
       }
     }
     agent -[flow]-> simulator 'one action'
-    include ascent with { title 'ASCENT target actor (detection only)'; summary 'Finds and masks the target. The moves it proposes are ignored' }
+    include ascent with { title 'ASCENT target actor (detection only)'; summary 'Finds and masks the target. The moves it proposes are ignored'; navigateTo closing_ascent }
+    include closing with { navigateTo closing_ours }
     style ascent, ascent_models, closing { color green }
     autoLayout TopBottom 90 60
   }
@@ -193,6 +195,7 @@ views {
       }
     }
     agent -[flow]-> simulator 'one action'
+    include closing with { navigateTo closing_ours }
     style ground_truth, vlm, closing { color green }
     autoLayout TopBottom 90 60
   }
@@ -243,6 +246,7 @@ views {
     agent -[flow]-> simulator 'one action'
     include exploration with { title 'Glances and fallback'; summary 'Looks along the way, and what to do when no scored frontier is usable. ASCENT does the first look-around' }
     include ascent_models with { summary 'Only BLIP-2 and RAM++ are asked here. The detectors and MobileSAM are loaded but unused' }
+    include ascent with { navigateTo closing_ascent }
     style ascent, ascent_models, ground_truth { color green }
     autoLayout TopBottom 90 60
   }
@@ -251,6 +255,7 @@ views {
     title 'ASCENT model server: who uses which network'
     include ascent, frontier_views, ascent_models, ascent_models.*
     exclude ascent_models.* where kind is file
+    include ascent with { navigateTo closing_ascent }
     include ascent_models.all_files with { navigateTo view_ascent_models }
     exclude * -> * where kind is not flow
     autoLayout LeftRight 120 50

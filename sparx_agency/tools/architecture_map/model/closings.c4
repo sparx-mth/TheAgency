@@ -98,7 +98,7 @@ model {
 
   closing.stage_bearing -[then]-> closing.stage_candidate 'depth found'
   closing.stage_bearing -[then]-> closing.stage_release 'lost it'
-  closing.stage_candidate -[then]-> closing.stage_verify
+  closing.stage_candidate -[then]-> closing.stage_verify 'check it'
   closing.stage_candidate -[then]-> closing.stage_backoff 'suddenly close'
   closing.stage_backoff -[then]-> closing.stage_verify 'stands back'
   closing.stage_verify -[then]-> closing.stage_approach 'confirmed'
@@ -111,8 +111,8 @@ model {
   closing.stage_inspect -[then]-> closing.stage_check 'seen, in range'
   closing.stage_inspect -[then]-> closing.stage_approach 'still too far'
   closing.stage_inspect -[then]-> closing.stage_release 'nothing there'
-  closing.stage_check -[then]-> closing.stage_stop
-  closing.stage_release -[then]-> closing.stage_search
+  closing.stage_check -[then]-> closing.stage_stop 'sure enough'
+  closing.stage_release -[then]-> closing.stage_search 'let go'
 
   closing.stage_candidate -[code]-> closing.file_target_closing.item_TargetClosing.item__candidates
   closing.stage_candidate -[code]-> closing.file_target_closing.item_TargetClosing.item_observe
@@ -142,19 +142,110 @@ model {
 }
 
 views {
-  view closing_ascent of ascent {
+  dynamic view closing_ascent {
     title 'Closing: ASCENT'
-    description 'How ASCENT closes on a target. Each stage links to its original source.'
-    include ascent, ascent.*
-    exclude ascent.* where kind is file
+    description 'Press Start to play how ASCENT closes on a target, from a detection to a STOP. Each stage links to its original source.'
+    ascent.stage_detect -[then]-> ascent.stage_cloud 'target pixels'
+    alt {
+      when 'a target is known' {
+        ascent.stage_cloud -[then]-> ascent.stage_walk 'target known'
+        opt 'detected again while walking' {
+          ascent.stage_walk -[then]-> ascent.stage_verify 'seen again'
+        }
+        alt {
+          when 'it gets close' {
+            ascent.stage_walk -[then]-> ascent.stage_near 'under 1 m'
+            alt {
+              when 'BLIP-2 matched on the way' {
+                ascent.stage_verify -[then]-> ascent.stage_near 'result is remembered'
+                ascent.stage_near -[then]-> ascent.stage_stop 'verified'
+              }
+              else 'it never matched' {
+                ascent.stage_near -[then]-> ascent.stage_reject 'not verified'
+              }
+            }
+          }
+          else 'it takes too long' {
+            ascent.stage_walk -[then]-> ascent.stage_reject '100 steps'
+          }
+        }
+        opt 'it gave up' {
+          ascent.stage_reject -[then]-> ascent.stage_search 'same move'
+        }
+      }
+      else 'nothing to walk to' {
+        ascent.stage_cloud -[then]-> ascent.stage_search 'no target known'
+      }
+    }
+    include ascent
     include ascent.all_files with { navigateTo view_ascent }
     autoLayout TopBottom 80 70
   }
-  view closing_ours of closing {
+  dynamic view closing_ours {
     title 'Closing: ours'
-    description 'How our own closing works. Open a stage to see the functions that do it.'
-    include closing, closing.*
-    exclude closing.* where kind is file
+    description 'Press Start to play how our own closing works, from a box to a STOP. Open a stage to see the functions that do it.'
+    opt 'the box has no usable depth' {
+      alt {
+        when 'a closer frame has it' {
+          closing.stage_bearing -[then]-> closing.stage_candidate 'depth found'
+        }
+        else 'the box is gone' {
+          closing.stage_bearing -[then]-> closing.stage_release 'lost it'
+        }
+      }
+    }
+    alt {
+      when 'first seen from far enough' {
+        closing.stage_candidate -[then]-> closing.stage_verify 'check it'
+      }
+      else 'first seen under 1.3 m' {
+        closing.stage_candidate -[then]-> closing.stage_backoff 'suddenly close'
+        closing.stage_backoff -[then]-> closing.stage_verify 'stands back'
+      }
+    }
+    alt {
+      when 'the frames agree' {
+        closing.stage_verify -[then]-> closing.stage_approach 'confirmed'
+      }
+      else 'they do not' {
+        closing.stage_verify -[then]-> closing.stage_release 'not confirmed'
+      }
+    }
+    opt 'no standing point can be reached' {
+      closing.stage_approach -[then]-> closing.stage_no_path 'no route'
+      alt {
+        when 'a way opens' {
+          closing.stage_no_path -[then]-> closing.stage_approach 'route found'
+        }
+        else 'it stays shut' {
+          closing.stage_no_path -[then]-> closing.stage_release 'still none'
+        }
+      }
+    }
+    alt {
+      when 'it gets there' {
+        closing.stage_approach -[then]-> closing.stage_inspect 'arrived'
+      }
+      else 'it is stuck' {
+        closing.stage_approach -[then]-> closing.stage_release 'no progress'
+      }
+    }
+    alt {
+      when 'the target is in range' {
+        closing.stage_inspect -[then]-> closing.stage_check 'seen, in range'
+        closing.stage_check -[then]-> closing.stage_stop 'sure enough'
+      }
+      when 'it is still too far' {
+        closing.stage_inspect -[then]-> closing.stage_approach 'still too far'
+      }
+      else 'it is not there' {
+        closing.stage_inspect -[then]-> closing.stage_release 'nothing there'
+      }
+    }
+    opt 'it gave up' {
+      closing.stage_release -[then]-> closing.stage_search 'let go'
+    }
+    include closing
     include closing.all_files with { navigateTo view_closing }
     autoLayout TopBottom 80 70
   }
