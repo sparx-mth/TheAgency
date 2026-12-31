@@ -1,5 +1,68 @@
 # Handoff — FALCON fleet object search (Sphera)
 
+## 2026-12-31 — trail fix confirmed; the weekend Sphera queue (until Sunday 03.01 07:00)
+
+Branch `daphna/falcon-fleet-sharing` at `3775ebe4` (pushed). The fleet code is the **trail fix alone**. The
+"seen nothing" marking, the arrival hysteresis and the frame hold are parked, not committed:
+`~/falcon_fleet_runs/patches/stuck_all_20261231.patch` (diff against `747ecc64`).
+
+### Why the trail fix alone
+
+- **Marking without the frame hold** (arm `nohold`): 85/100 found, 252 stuck, least time at the Iskander (7,096 s).
+  The marking cuts the pull into the vehicle but adds stuck events elsewhere, cause not checked. The frame hold
+  was a small part (263 to 252); the hysteresis none at all.
+- **The simulator never withheld message types** (it gave the radio the kind `"fleet"`), so Intent and
+  FailedViewpoint flew there and not in Sphera. Fixed in `ada4e7f2`. Rerun on the corrected simulator:
+
+| Arm (corrected simulator, 5 targets x 20 seeds) | Found /100 | Stuck | s at the Iskander | Median find s |
+|---|---|---|---|---|
+| no fix | 92 | 377 | 9,644 | 236 |
+| trail fix | 88 | 185 | 8,318 | 235 |
+
+  Paired: stuck fewer in 62 runs, more in 2; when both find, the fix is faster in 29, slower in 11. Finds lost 5,
+  gained 1, all Citizen: watch it in the campaign. The withheld types barely moved any number (1-3%).
+- **Sphera check, 31.12** (`~/falcon_fleet_runs/sphera_check_20261231/`, 4 runs, no prior), per run against the
+  28.12 baseline: Citizen stuck 8.0 to 7.0, found 1/2; Soldier stuck 9.6 to 6.5, found 2/2 (the baseline's
+  Soldier finds are undercounted: old 0.3 m sighting radius). Too few runs to call; same direction as the
+  simulator, not the halving.
+
+### New since 30.12
+
+- **`radio_traffic.jsonl`** in every run, Sphera and simulator: each message with payload, bytes and fate
+  (sent, throttled, withheld, lost to whom), and each delivery by id. For debugging and offline replay.
+- **LikeC4 model** `docs/diagrams/falcon_fleet/fleet.c4`: views of the system, one drone, the simulator, what a
+  run records, the weekend experiments, and a dynamic view of one GridPatch. CLI in `~/tools/likec4`:
+  `~/tools/likec4/node_modules/.bin/likec4 start docs/diagrams/falcon_fleet` (validate: `... validate ...`).
+  PNG export needs a Playwright browser download, not done.
+- `sphera_ui.sh` is no longer in the main checkout: `reset_town.sh` and `queue.sh` in
+  `~/falcon_fleet_runs/sphera_prior/` now point at this worktree's copy (backups `*.bak_20261231`).
+
+### The weekend queue, in order
+
+| # | Experiment | Runs | About | Question |
+|---|---|---|---|---|
+| 1 | Prior vs no prior (`queue.sh` as it is) | 100 | 18 h | Does a sighted landmark speed up the find? The ceiling for VLM guidance |
+| 2 | Sharing on vs off, both with the prior | 100 | 18 h | Does sharing pay in search, not only in exploration? |
+| 3 | More rounds of #1 | the rest | ~20 h | Tighter confidence on the prior |
+
+About 5-6 runs an hour (flight up to 600 s, reset ~75 s), ~40 MB a run with frames; 287 GB free.
+
+**Before starting:**
+1. `queue.sh` knows only prior vs none: #2 needs an arm option (`--sharing off` in `run_fleet_sphera.sh`, the
+   prior on in both arms) and its own run folder.
+2. The GPU is free: Nadav's MP3D and ASCENT runs finished or paused.
+3. The screen stays unlocked all weekend (the user's call): every reset and every 3-hourly Sphera restart clicks
+   the GUI. If the screen locks or Sphera dies, the queue stops safely and closes Sphera.
+4. Last start: `queue.sh ROUNDS "sunday 07:00"`. `touch STOP` in the queue folder ends after the current run.
+
+**Watch out for:**
+- The queue imports this worktree's code at every run: no edits here while it runs.
+- Containers `it` and `robotican_dev` are the Sphera bridge (`run_fleet_sphera.sh` execs into them): never stop.
+- Sphera flies at most 3 Roosters; the queue checks the spawns before every run.
+
+Not this weekend: why the marking adds stuck events, a new scan with Target_Crew, the takeoff groundings, the
+no-gain escape branch (`claude/fleet-no-gain-escape`, unpushed), message compression.
+
 ## 2026-12-30 evening — stuck fixes in the simulator; plan for Sphera on 31.12
 
 Branch `daphna/falcon-fleet-sharing` at `747ecc64`. The stuck work below is **uncommitted** in this worktree (all
@@ -16,8 +79,8 @@ queued after it.
 | the same + "seen nothing" marking (= worktree now) | 87 | 263 | 9,254 |
 | the same without hysteresis | 87 | 263 | 9,254 |
 
-- **Trail fix** (`fleet_state` trails, `grid_merge.merged(freed=...)`): a drone's own flight path stops reading as
-  unexplored to the others. Halves stuck events at the same finds. Keep.
+- **Trail fix** (`fleet_state` trails, `grid_merge.merged(freed=...)`): each layer frees only the other drones'
+  trails; a drone's own trail had freed the walls it grazed. Halves stuck events at the same finds. Keep.
 - **Arrival hysteresis** (`ExplorerSettings.arrival_hysteresis_m`): no effect at all in the simulator, identical
   runs with it at 0.
 - **Frame hold** (a view retires only after a depth frame taken from it): the likely cost; a drone whose yaw
