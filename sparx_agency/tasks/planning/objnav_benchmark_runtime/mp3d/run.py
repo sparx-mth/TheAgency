@@ -266,12 +266,7 @@ def ground_truth_issues(dataset, episode_ids=None):
 
 
 def prepare(args):
-    """Assemble the exact run configuration, and every reason it could not run.
-
-    Returns:
-        ``(env, policy, label_mapper, config, issues)``. ``env`` is returned
-        even when ``issues`` is non-empty so the caller can close it.
-    """
+    """Return environment, policy, label mapper, configuration and preflight issues."""
     issues = []
     if args.record_frontier_clusters:
         if args.agent != 'rpt':
@@ -326,6 +321,14 @@ def prepare(args):
     except (OSError, ValueError, RuntimeError, subprocess.CalledProcessError) as exc:
         issues.append("Rendering GPU: %s" % exc)
     runtime = runtime_record(issues)
+    required_sim = os.environ.get("MP3D_REQUIRED_SIM")
+    if required_sim is not None:
+        import habitat_sim
+
+        installed = runtime.get("habitat-sim")
+        if not required_sim or installed != required_sim or habitat_sim.__version__ != required_sim:
+            raise RuntimeError(f"Required habitat-sim {required_sim!r}, found package {installed!r} "
+                               f"and module {habitat_sim.__version__!r}")
     sim_match = runtime.get("habitat-sim") == protocol.reference_habitat_sim_version
     oracle = args.perception == PERCEPTION_GROUND_TRUTH
     ground_truth = None

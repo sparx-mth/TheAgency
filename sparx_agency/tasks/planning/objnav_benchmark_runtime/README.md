@@ -67,6 +67,12 @@ If an unattended driver update leaves `nvidia-smi` reporting **driver/library ve
 
 ## Full HM3D and MP3D validation on one RTX 4090
 
+For [MP3D visual multi-floor](mp3d/README.md#visual-multi-floor-rpt), use the separate
+`supervise_visual` launcher. Durable `MP3D_ACTION_TRACE=1` logs need `--record-frontier-clusters`
+along with `--record-log-only --full-records`. Local RedNet `/stairs` requests contribute timing
+and status, not RGB-D or mask bytes. Unrecovered timeouts and server errors prevent a durable
+score append; resume retries that episode without dropping completed rows.
+
 By default these launchers run the visual `rpt` agent with YOLO-World, lean episode records and no video. They use
 the published splits without sampling or repeating episodes:
 

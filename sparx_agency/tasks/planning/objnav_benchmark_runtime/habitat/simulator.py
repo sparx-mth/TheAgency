@@ -409,10 +409,16 @@ class HabitatRGBDSimulator:
         config.enable_physics = False
         config.allow_sliding = self.allow_sliding
         if self.semantic:
-            # The annotated dataset config names each scene's .semantic.glb/.semantic.txt;
-            # without load_semantic_mesh the sensor renders instance 0 everywhere.
+            # Annotated config maps semantic meshes; load_semantic_mesh avoids all-zero ids.
             config.scene_dataset_config_file = self.scene_dataset_config
             config.load_semantic_mesh = True
+        if self.navmesh == NAVMESH_AGENT_RECOMPUTED and hasattr(config, "navmesh_settings"):
+            # habitat-sim 0.3+ skips automatic agent-dimension recompute unless navmesh_settings is set.
+            navmesh_settings = habitat_sim.NavMeshSettings()
+            navmesh_settings.set_defaults()
+            navmesh_settings.agent_radius = self.radius_m
+            navmesh_settings.agent_height = self.height_m
+            config.navmesh_settings = navmesh_settings
         agent = habitat_sim.agent.AgentConfiguration()
         agent.height = self.height_m
         agent.radius = self.radius_m

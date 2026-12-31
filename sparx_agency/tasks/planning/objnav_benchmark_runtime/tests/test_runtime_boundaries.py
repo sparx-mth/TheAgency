@@ -215,3 +215,45 @@ def test_real_http_service_pins_metadata_and_preserves_rgb():
         server.server_close()
         thread.join(timeout=5)
 
+
+def test_agent_navmesh_sets_habitat_031_navmesh_settings(monkeypatch):
+    class FakeNavMeshSettings:
+        def __init__(self):
+            self.defaults_set = False
+            self.agent_radius = None
+            self.agent_height = None
+
+        def set_defaults(self):
+            self.defaults_set = True
+
+    def fake_sim_module(has_navmesh_settings):
+        class SimCfg:
+            def __init__(self):
+                if has_navmesh_settings:
+                    self.navmesh_settings = None
+
+        return SimpleNamespace(
+            SimulatorConfiguration=SimCfg,
+            NavMeshSettings=FakeNavMeshSettings,
+            SensorType=SimpleNamespace(COLOR="color", DEPTH="depth", SEMANTIC="semantic"),
+            CameraSensorSpec=SimpleNamespace,
+            Configuration=lambda sim_cfg, agents: SimpleNamespace(sim_cfg=sim_cfg, agents=agents),
+            agent=SimpleNamespace(
+                AgentConfiguration=SimpleNamespace,
+                ActionSpec=lambda name, actuation: (name, actuation),
+                ActuationSpec=lambda amount: amount,
+            ),
+        )
+
+    monkeypatch.setitem(sys.modules, "habitat_sim", fake_sim_module(has_navmesh_settings=True))
+    agent_cfg = HabitatRGBDSimulator(camera(), actions(), 0.18, False, height_m=0.88, navmesh="agent")._configuration("scene.glb")
+    assert agent_cfg.sim_cfg.navmesh_settings.defaults_set is True
+    assert (agent_cfg.sim_cfg.navmesh_settings.agent_radius, agent_cfg.sim_cfg.navmesh_settings.agent_height) == (0.18, 0.88)
+
+    pub_cfg = HabitatRGBDSimulator(camera(), actions(), 0.18, False, height_m=0.88, navmesh="published")._configuration("scene.glb")
+    assert pub_cfg.sim_cfg.navmesh_settings is None
+
+    monkeypatch.setitem(sys.modules, "habitat_sim", fake_sim_module(has_navmesh_settings=False))
+    legacy_cfg = HabitatRGBDSimulator(camera(), actions(), 0.18, False, height_m=0.88, navmesh="agent")._configuration("scene.glb")
+    assert not hasattr(legacy_cfg.sim_cfg, "navmesh_settings")
+

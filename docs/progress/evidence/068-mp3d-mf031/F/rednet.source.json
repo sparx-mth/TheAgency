@@ -1,0 +1,11 @@
+{
+  "bytes": 656550984,
+  "commit": "8f7bbf906c8433a47c4d2c46a268cd1258c4057c",
+  "filename": "rednet_semmap_mp3d_40.pth",
+  "loader": "RedNet.RedNet_model",
+  "preprocessing_version": "rednet-rgbd-v1",
+  "repository": "https://github.com/Zeying-Gong/ascent.git",
+  "sha256": "f94d1c62a73bc05690ae29200d3dbd033ff243e7ce91755d1cd928bde844f995",
+  "stair_class_id": 17,
+  "url": "https://drive.google.com/file/d/1U0dS44DIPZ22nTjw0RfO431zV-lMPcvv"
+}

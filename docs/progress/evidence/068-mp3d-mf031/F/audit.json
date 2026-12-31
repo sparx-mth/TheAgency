@@ -1,0 +1,55 @@
+{
+  "calls": {
+    "/api/chat": 45464,
+    "/detect/scoped": 657209,
+    "/segment": 69289,
+    "/stairs": 657209
+  },
+  "counts": {
+    "actions": 658109,
+    "recovered_retries": 0,
+    "within_1mm": 2193
+  },
+  "method_sha256": "e7709fe3aa70a8df32a3df3e9fd9621725fd14b55d1763f9dae4a62c17ae9ed4",
+  "model": {
+    "digest": "367f8577c5bed4ca5fd016207ce7b069010734f599fd717d8833444373a9a318",
+    "manifest": "367f8577c5bed4ca5fd016207ce7b069010734f599fd717d8833444373a9a318",
+    "model": "qwen3-vl:8b-instruct",
+    "ollama": "0.40.16"
+  },
+  "overall": {
+    "distance_to_goal_m": 5.698410473680914,
+    "key": "all",
+    "mean_path_length_m": 33.59899004397657,
+    "mean_steps": 299.821867881549,
+    "n_episodes": 2195,
+    "n_unreachable_end": 0,
+    "soft_spl": 0.16430414752352768,
+    "spl": 0.12023639356408589,
+    "spl_ci": [
+      0.11124060502571348,
+      0.1288436465807927
+    ],
+    "success_rate": 0.35854214123006833,
+    "success_rate_ci": [
+      0.3387427850934007,
+      0.3788357617777951
+    ]
+  },
+  "preset": "ascent-multifloor",
+  "runtime": {
+    "habitat-sim": "0.3.1",
+    "networkx": "3.2.1",
+    "numpy": "1.26.4",
+    "numpy-quaternion": "2023.0.4",
+    "opencv-python": "4.10.0.84",
+    "requests": "2.28.1",
+    "scikit-image": "0.24.0",
+    "scipy": "1.13.1"
+  },
+  "seed": 17,
+  "shards": 112,
+  "source": "0ff37d1ba4025b629c733794e07e8c7bada705011e0be52dc0396fb4cf3005fc",
+  "successes": 787,
+  "unique_ids": 2195
+}

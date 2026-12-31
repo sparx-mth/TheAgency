@@ -1,0 +1,47 @@
+{
+  "cpu_pct": {
+    "mean": 16.6,
+    "median": 15.5,
+    "peak": 73.7
+  },
+  "first_utc": "2026-12-29T14:03:50Z",
+  "gpu_busy_share_above_80": 0.137,
+  "gpu_util_pct": {
+    "mean": 41.2,
+    "median": 40.0,
+    "peak": 100.0
+  },
+  "last_utc": "2026-12-31T01:02:30Z",
+  "load1": {
+    "mean": 4.0,
+    "median": 3.5,
+    "peak": 16.4
+  },
+  "ram_pct": {
+    "mean": 31.4,
+    "median": 32.2,
+    "peak": 65.2
+  },
+  "ram_used_mib": {
+    "mean": 20095.1,
+    "median": 20581.5,
+    "peak": 41692.0
+  },
+  "samples": 8370,
+  "span_h": 34.98,
+  "vram_pct": {
+    "mean": 60.8,
+    "median": 60.8,
+    "peak": 72.4
+  },
+  "vram_used_mib": {
+    "mean": 14925.5,
+    "median": 14925.0,
+    "peak": 17788.0
+  },
+  "workers": {
+    "mean": 2.6,
+    "median": 3.0,
+    "peak": 6.0
+  }
+}

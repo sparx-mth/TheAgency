@@ -1,0 +1,529 @@
+{
+  "agent": "sparx-rpt-vlm-frontiers",
+  "apexnav_radius": {
+    "extra_successes": 11,
+    "spl": 0.12131297633459044,
+    "success_distance_m": 0.2,
+    "success_rate": 0.36355353075170843
+  },
+  "by_category": [
+    {
+      "distance_to_goal_m": 6.706494579919511,
+      "key": "bathtub",
+      "mean_path_length_m": 38.55119399786966,
+      "mean_steps": 302.22222222222223,
+      "n_episodes": 9,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.24801370475098283,
+      "spl": 0.2245632546281452,
+      "spl_ci": [
+        0.07856927920810929,
+        0.3714866445926189
+      ],
+      "success_rate": 0.5555555555555556,
+      "success_rate_ci": [
+        0.26665129349549316,
+        0.8112214789023353
+      ]
+    },
+    {
+      "distance_to_goal_m": 10.378297405317426,
+      "key": "bed",
+      "mean_path_length_m": 37.35531504158549,
+      "mean_steps": 299.4791666666667,
+      "n_episodes": 48,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.16735877645888064,
+      "spl": 0.13679073291965613,
+      "spl_ci": [
+        0.07827761998200868,
+        0.19980306340402115
+      ],
+      "success_rate": 0.3958333333333333,
+      "success_rate_ci": [
+        0.2702082786059137,
+        0.5368959150745274
+      ]
+    },
+    {
+      "distance_to_goal_m": 5.12762142355916,
+      "key": "cabinet",
+      "mean_path_length_m": 22.724235140152086,
+      "mean_steps": 198.48333333333332,
+      "n_episodes": 180,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.19577829949147163,
+      "spl": 0.1076374789031736,
+      "spl_ci": [
+        0.08011881633222474,
+        0.13700053457492378
+      ],
+      "success_rate": 0.32222222222222224,
+      "success_rate_ci": [
+        0.2582814309650821,
+        0.3935925238514914
+      ]
+    },
+    {
+      "distance_to_goal_m": 4.666633155964066,
+      "key": "chair",
+      "mean_path_length_m": 25.1107343025535,
+      "mean_steps": 268.4216589861751,
+      "n_episodes": 434,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.20158725887573747,
+      "spl": 0.17839253597450583,
+      "spl_ci": [
+        0.15753559065613226,
+        0.20115525878875604
+      ],
+      "success_rate": 0.48847926267281105,
+      "success_rate_ci": [
+        0.4417588384181477,
+        0.535401844293502
+      ]
+    },
+    {
+      "distance_to_goal_m": 7.676788029187019,
+      "key": "chest_of_drawers",
+      "mean_path_length_m": 57.76501673975347,
+      "mean_steps": 445.4920634920635,
+      "n_episodes": 63,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.08000594157790668,
+      "spl": 0.03237672761404704,
+      "spl_ci": [
+        0.010993947393955754,
+        0.059945207344669536
+      ],
+      "success_rate": 0.15873015873015872,
+      "success_rate_ci": [
+        0.08857092396514156,
+        0.26811576781772545
+      ]
+    },
+    {
+      "distance_to_goal_m": 8.561533637195826,
+      "key": "clothes",
+      "mean_path_length_m": 51.186550353835315,
+      "mean_steps": 454.68,
+      "n_episodes": 25,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.09290875752154859,
+      "spl": 0.017662756298149195,
+      "spl_ci": [
+        0.0029911453283660854,
+        0.03530704316475099
+      ],
+      "success_rate": 0.16,
+      "success_rate_ci": [
+        0.0640345145667644,
+        0.3465362160717885
+      ]
+    },
+    {
+      "distance_to_goal_m": 8.351668589381557,
+      "key": "counter",
+      "mean_path_length_m": 55.30708209120697,
+      "mean_steps": 460.42424242424244,
+      "n_episodes": 66,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.075039363308677,
+      "spl": 0.036580692453553054,
+      "spl_ci": [
+        0.016515976635044907,
+        0.059481700845419844
+      ],
+      "success_rate": 0.18181818181818182,
+      "success_rate_ci": [
+        0.10718606405608065,
+        0.2914519267707184
+      ]
+    },
+    {
+      "distance_to_goal_m": 3.9763739969048975,
+      "key": "cushion",
+      "mean_path_length_m": 36.28915734580394,
+      "mean_steps": 309.489539748954,
+      "n_episodes": 239,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.1526257590096664,
+      "spl": 0.12634290984051638,
+      "spl_ci": [
+        0.09936480469653224,
+        0.15483597012656575
+      ],
+      "success_rate": 0.37656903765690375,
+      "success_rate_ci": [
+        0.3175501949249827,
+        0.4394929381276663
+      ]
+    },
+    {
+      "distance_to_goal_m": 7.089786123026473,
+      "key": "fireplace",
+      "mean_path_length_m": 29.79330592690223,
+      "mean_steps": 269.06666666666666,
+      "n_episodes": 30,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.15193181005656065,
+      "spl": 0.12320325649005434,
+      "spl_ci": [
+        0.058946718359964984,
+        0.19178306811662127
+      ],
+      "success_rate": 0.4,
+      "success_rate_ci": [
+        0.24590628116801863,
+        0.5767963974667752
+      ]
+    },
+    {
+      "distance_to_goal_m": 14.751311260614205,
+      "key": "gym_equipment",
+      "mean_path_length_m": 52.35470752823774,
+      "mean_steps": 423.6363636363636,
+      "n_episodes": 44,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.054638004390465615,
+      "spl": 0.021349991705080448,
+      "spl_ci": [
+        0.0,
+        0.049579210610005184
+      ],
+      "success_rate": 0.06818181818181818,
+      "success_rate_ci": [
+        0.023459395907381622,
+        0.18225044370221527
+      ]
+    },
+    {
+      "distance_to_goal_m": 4.676073341127138,
+      "key": "picture",
+      "mean_path_length_m": 24.63873978684366,
+      "mean_steps": 205.88198757763976,
+      "n_episodes": 161,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.175030815728533,
+      "spl": 0.06934507745772188,
+      "spl_ci": [
+        0.04435230054790305,
+        0.09798081328546121
+      ],
+      "success_rate": 0.16149068322981366,
+      "success_rate_ci": [
+        0.11265316804071332,
+        0.22610541381238422
+      ]
+    },
+    {
+      "distance_to_goal_m": 6.464766583469665,
+      "key": "plant",
+      "mean_path_length_m": 46.886400270012736,
+      "mean_steps": 408.1264367816092,
+      "n_episodes": 87,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.12324373267169053,
+      "spl": 0.06802301050627228,
+      "spl_ci": [
+        0.0347408192259436,
+        0.10650539023196322
+      ],
+      "success_rate": 0.16091954022988506,
+      "success_rate_ci": [
+        0.09834644398625852,
+        0.2521703710678001
+      ]
+    },
+    {
+      "distance_to_goal_m": 3.6651013214917234,
+      "key": "seating",
+      "mean_path_length_m": 49.753089222337714,
+      "mean_steps": 457.6666666666667,
+      "n_episodes": 87,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.05758410030198965,
+      "spl": 0.022979487420442396,
+      "spl_ci": [
+        0.01781885336346238,
+        0.028679191868728218
+      ],
+      "success_rate": 0.5287356321839081,
+      "success_rate_ci": [
+        0.42486359396824996,
+        0.6301773539085249
+      ]
+    },
+    {
+      "distance_to_goal_m": 7.978371874592267,
+      "key": "shower",
+      "mean_path_length_m": 52.90716553087797,
+      "mean_steps": 493.35714285714283,
+      "n_episodes": 70,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.03634880666432135,
+      "spl": 0.005134980912411751,
+      "spl_ci": [
+        0.0009703979260712661,
+        0.010993280204882171
+      ],
+      "success_rate": 0.05714285714285714,
+      "success_rate_ci": [
+        0.022443779100711256,
+        0.13791950474838227
+      ]
+    },
+    {
+      "distance_to_goal_m": 7.378683470394008,
+      "key": "sink",
+      "mean_path_length_m": 50.55380386716225,
+      "mean_steps": 446.5609756097561,
+      "n_episodes": 82,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.0754591434398862,
+      "spl": 0.03680004600223353,
+      "spl_ci": [
+        0.008859667579787957,
+        0.07333524179600255
+      ],
+      "success_rate": 0.0975609756097561,
+      "success_rate_ci": [
+        0.050268688282697954,
+        0.18087205761421207
+      ]
+    },
+    {
+      "distance_to_goal_m": 8.880178161229024,
+      "key": "sofa",
+      "mean_path_length_m": 35.49172146262128,
+      "mean_steps": 319.52830188679246,
+      "n_episodes": 53,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.1788795926316177,
+      "spl": 0.10741785299009575,
+      "spl_ci": [
+        0.05306254839842961,
+        0.17168677888482506
+      ],
+      "success_rate": 0.24528301886792453,
+      "success_rate_ci": [
+        0.14932902108056817,
+        0.37566557687351926
+      ]
+    },
+    {
+      "distance_to_goal_m": 10.223821771529723,
+      "key": "stool",
+      "mean_path_length_m": 26.83892525193905,
+      "mean_steps": 237.47058823529412,
+      "n_episodes": 68,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.16308960534788786,
+      "spl": 0.06529652952620928,
+      "spl_ci": [
+        0.030407215135832336,
+        0.10815005302702257
+      ],
+      "success_rate": 0.16176470588235295,
+      "success_rate_ci": [
+        0.09280092222804136,
+        0.26690027600612404
+      ]
+    },
+    {
+      "distance_to_goal_m": 2.667345683460521,
+      "key": "table",
+      "mean_path_length_m": 22.366853392501934,
+      "mean_steps": 186.40588235294118,
+      "n_episodes": 340,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.2602991260456296,
+      "spl": 0.23829864718091756,
+      "spl_ci": [
+        0.2148525734456406,
+        0.26247394757504466
+      ],
+      "success_rate": 0.6676470588235294,
+      "success_rate_ci": [
+        0.6159488505672291,
+        0.7155993006970095
+      ]
+    },
+    {
+      "distance_to_goal_m": 11.460459218427006,
+      "key": "toilet",
+      "mean_path_length_m": 44.25316568836905,
+      "mean_steps": 365.2857142857143,
+      "n_episodes": 28,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.09224190913816695,
+      "spl": 0.07301156588370797,
+      "spl_ci": [
+        0.01756465721335378,
+        0.14724728436197065
+      ],
+      "success_rate": 0.17857142857142858,
+      "success_rate_ci": [
+        0.07878501945604274,
+        0.3559142478934294
+      ]
+    },
+    {
+      "distance_to_goal_m": 7.968473368719833,
+      "key": "towel",
+      "mean_path_length_m": 40.40406348428471,
+      "mean_steps": 388.041095890411,
+      "n_episodes": 73,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.09648654035081153,
+      "spl": 0.04314616474384468,
+      "spl_ci": [
+        0.0172283845413476,
+        0.07196484508174042
+      ],
+      "success_rate": 0.1095890410958904,
+      "success_rate_ci": [
+        0.05658671784680626,
+        0.20162621987205231
+      ]
+    },
+    {
+      "distance_to_goal_m": 20.896272271871567,
+      "key": "tv_monitor",
+      "mean_path_length_m": 57.36179279196534,
+      "mean_steps": 456.375,
+      "n_episodes": 8,
+      "n_unreachable_end": 0,
+      "soft_spl": 0.06940830588935877,
+      "spl": 0.0,
+      "spl_ci": [
+        0.0,
+        0.0
+      ],
+      "success_rate": 0.0,
+      "success_rate_ci": [
+        0.0,
+        0.3244075648838801
+      ]
+    }
+  ],
+  "by_scene": [
+    {
+      "episodes": 200,
+      "finished": true,
+      "scene": "2azQ1b91cZZ",
+      "soft_spl": 0.21358868237390236,
+      "spl": 0.14845617844650189,
+      "success_rate": 0.435
+    },
+    {
+      "episodes": 201,
+      "finished": true,
+      "scene": "8194nk5LbLH",
+      "soft_spl": 0.13372032101619288,
+      "spl": 0.06828569612381366,
+      "success_rate": 0.15920398009950248
+    },
+    {
+      "episodes": 198,
+      "finished": true,
+      "scene": "EU6Fwq7SyZv",
+      "soft_spl": 0.19753219005496642,
+      "spl": 0.15501344518700816,
+      "success_rate": 0.4444444444444444
+    },
+    {
+      "episodes": 197,
+      "finished": true,
+      "scene": "QUCTc6BB5sX",
+      "soft_spl": 0.13898154382580916,
+      "spl": 0.08529549448621776,
+      "success_rate": 0.29949238578680204
+    },
+    {
+      "episodes": 200,
+      "finished": true,
+      "scene": "TbHJrupSAjP",
+      "soft_spl": 0.16853703193077652,
+      "spl": 0.10861372624731104,
+      "success_rate": 0.245
+    },
+    {
+      "episodes": 200,
+      "finished": true,
+      "scene": "X7HyMhZNoso",
+      "soft_spl": 0.09945001008961463,
+      "spl": 0.07037360698238725,
+      "success_rate": 0.185
+    },
+    {
+      "episodes": 200,
+      "finished": true,
+      "scene": "Z6MFQCViBuw",
+      "soft_spl": 0.193937176174943,
+      "spl": 0.16746187177646196,
+      "success_rate": 0.53
+    },
+    {
+      "episodes": 201,
+      "finished": true,
+      "scene": "oLBMNvg9in8",
+      "soft_spl": 0.23637187591286205,
+      "spl": 0.16583919781855927,
+      "success_rate": 0.4527363184079602
+    },
+    {
+      "episodes": 200,
+      "finished": true,
+      "scene": "pLe4wQe7qrG",
+      "soft_spl": 0.23864203547247445,
+      "spl": 0.2420394114831597,
+      "success_rate": 0.8
+    },
+    {
+      "episodes": 200,
+      "finished": true,
+      "scene": "x8F5xyUWy9e",
+      "soft_spl": 0.1404699307526612,
+      "spl": 0.0974947791560547,
+      "success_rate": 0.245
+    },
+    {
+      "episodes": 198,
+      "finished": true,
+      "scene": "zsNo4HB9uLZ",
+      "soft_spl": 0.044663439939197254,
+      "spl": 0.01250500409880669,
+      "success_rate": 0.14646464646464646
+    }
+  ],
+  "complete": true,
+  "dataset_version": "v1",
+  "episodes": 2195,
+  "episodes_published": 2195,
+  "overall": {
+    "distance_to_goal_m": 5.698410473680914,
+    "key": "all",
+    "mean_path_length_m": 33.59899004397657,
+    "mean_steps": 299.821867881549,
+    "n_episodes": 2195,
+    "n_unreachable_end": 0,
+    "soft_spl": 0.16430414752352768,
+    "spl": 0.12023639356408589,
+    "spl_ci": [
+      0.11124060502571348,
+      0.1288436465807927
+    ],
+    "success_rate": 0.35854214123006833,
+    "success_rate_ci": [
+      0.3387427850934007,
+      0.3788357617777951
+    ]
+  },
+  "scenes_expected": 11,
+  "scenes_published": 11,
+  "scenes_unfinished": [],
+  "scenes_with_rows": 11,
+  "scenes_without_rows": [],
+  "split": "val"
+}

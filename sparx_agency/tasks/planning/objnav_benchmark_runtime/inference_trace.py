@@ -23,7 +23,7 @@ def trace_action(policy):
     def timed(session, request, **kwargs):
         url = urlsplit(request.url)
         if (url.hostname not in ('localhost', '127.0.0.1') or request.method != 'POST'
-                or not url.path.startswith(('/api/chat', '/detect', '/segment'))):
+                or not (url.path.startswith(('/api/chat', '/detect', '/segment')) or url.path == '/stairs')):
             return original(session, request, **kwargs)
         event: Dict[str, Any] = {'path': url.path, 'port': url.port}
         events.append(event)

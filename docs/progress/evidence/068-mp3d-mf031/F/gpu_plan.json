@@ -1,0 +1,58 @@
+{
+  "gpu_index": 0,
+  "gpu_name": "NVIDIA GeForce RTX 4090",
+  "total_mib": 24564,
+  "used_mib": 8243,
+  "reserve_mib": 2048,
+  "free_mib": 14273,
+  "placements": [
+    {
+      "component": "llm",
+      "device": "gpu",
+      "need_mib": 0,
+      "granted_mib": 0,
+      "reason": "fits: 0 MiB of 7273 left (LLM_VRAM_MIB override) -- pinned (GPU_PLAN_LLM=gpu)"
+    },
+    {
+      "component": "yolo",
+      "device": "gpu",
+      "need_mib": 4096,
+      "granted_mib": 4096,
+      "reason": "fits: 4096 MiB of 7273 left (YOLO-World X-v2 + CLIP text encoder, 640x480) -- pinned (GPU_PLAN_YOLO=gpu)"
+    },
+    {
+      "component": "habitat",
+      "device": "gpu",
+      "need_mib": 7000,
+      "granted_mib": 7000,
+      "reason": "fits: 7000 MiB of 14273 left (5 renderers x 1400 MiB; habitat-sim headless EGL renderer; CPU only with HABITAT_CPU_RENDER=1 or GPU_PLAN_HABITAT=cpu (software EGL on Mesa llvmpipe)) -- pinned (GPU_PLAN_HABITAT=gpu)"
+    },
+    {
+      "component": "rednet",
+      "device": "gpu",
+      "need_mib": 1536,
+      "granted_mib": 1536,
+      "reason": "fits: 1536 MiB of 3177 left (shared RedNet service including optional scene model) -- pinned (GPU_PLAN_REDNET=gpu)"
+    }
+  ],
+  "shared": true,
+  "warnings": [],
+  "pins": {
+    "llm": "gpu",
+    "yolo": "gpu",
+    "habitat": "gpu",
+    "rednet": "gpu"
+  },
+  "environment": {
+    "OBJNAV_LLM_DEVICE": "gpu",
+    "OBJNAV_YOLO_DEVICE": "gpu",
+    "OBJNAV_HABITAT_DEVICE": "gpu",
+    "OLLAMA_CUDA_VISIBLE_DEVICES": "0",
+    "LLM_NUM_GPU": "-1",
+    "DETECTOR_DEVICE": "cuda:0",
+    "DETECTOR_CUDA_VISIBLE_DEVICES": "0",
+    "HABITAT_GPU_DEVICE": "0",
+    "HABITAT_SOFTWARE_RENDER": "0",
+    "ALLOW_SHARED_GPU": "1"
+  }
+}

@@ -1,0 +1,6 @@
+{
+  "digest": "367f8577c5bed4ca5fd016207ce7b069010734f599fd717d8833444373a9a318",
+  "manifest": "367f8577c5bed4ca5fd016207ce7b069010734f599fd717d8833444373a9a318",
+  "model": "qwen3-vl:8b-instruct",
+  "ollama": "0.40.16"
+}

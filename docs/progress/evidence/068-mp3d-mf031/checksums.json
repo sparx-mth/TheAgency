@@ -1,0 +1,16 @@
+{
+  "F/admission.json": "1c004388a4bade37828e8df36b39209b25426a158b3eb2c9bb1e9e136f1b86f9",
+  "F/audit.json": "98404be5cdebb0d0c9615d4ab6429be665a0dd3235d04545c71868661b5ad719",
+  "F/campaign_metrics.csv": "1813c267e731e924cec0068af7e22a71ec5266f445d007ec9b39b168e23c597d",
+  "F/campaign_summary.json": "2f81b9b8318380313761a88ecb9ee4497b6cf98f017f9d0c7a7541ecb58a09cb",
+  "F/episodes.csv": "67fc57183c11caed77c324a195dcadb0b735b96636f30246b70b4388ed9ab2b7",
+  "F/gpu_plan.json": "063803bcf14262ba7ef1f53f46a566417c3ab40b3c240d11da0acff75fa6559b",
+  "F/model.json": "ecfedc0c94a4945ef708b429ac99480d6d062896f7c6c3ae0399e599830badc8",
+  "F/rednet.source.json": "fab754c015c8cee5bd2293217d03a213e69603f958a8b63706f62821bccd8ada",
+  "F/report.json": "55f44b25e8c5900d335055ad2b0e1d7666ecce6f1967e6ccfb3aef5ebdac97a7",
+  "F/shard_plan.json": "ca5fd40d40f4512d071431639b6c65256fb3262edeb727b5842fb23dc1abc203",
+  "F/utilization_summary.json": "d92256279bc68b2730a33226a4ce186b5b574f07f4f3826f854a72507e25f1b2",
+  "provenance.json": "3eb3b0461cec2dcdde95acbafdcebf8b6552a9391ea5bd2555db186bbca07374",
+  "report.json": "55f44b25e8c5900d335055ad2b0e1d7666ecce6f1967e6ccfb3aef5ebdac97a7",
+  "report.md": "8496467a684c4bc1bf8bbae608758c45880eeb05e1664a27637cd02e5f34bb88"
+}

@@ -15,6 +15,34 @@ take `--ascent-priors-dir` (default `$MODELS/native-vision/ascent/statistic_prio
 and fetch data**. For authorized comparisons use new roots, identical selections and seeds,
 `--full-records --record-log-only`, and the same frozen source, perception, closing, VLM and renderer.
 
+For **Habitat-sim 0.3.1**, explicitly select the `ascent_nav` interpreter via `HAB_PY` and
+check `configuration.runtime["habitat-sim"]` in preflight and `config.runtime` in each shard.
+The protocol's 0.2.4 reference is historical, not a runtime selector. In `agent` mode the bridge
+requests an agent-sized mesh via `SimulatorConfiguration.navmesh_settings` on 0.3.1.
+Keep start validation enabled and check the actual 0.18 m radius and 0.88 m height in
+`navmesh_by_scene`. Never accept a geodesic mismatch or exclude starts to get a full score.
+The GT/YOLO map utility uses `hm3d.episode_levels.survey_levels` offline only; these labels
+are not available to either live service arm.
+
+`MP3D_REQUIRED_SIM=0.3.1` rejects a different package or module version before scene loading.
+On the 4090 workstation, start from a frozen source copy with both presets, the licensed split
+under `~/datasets` (scenes under `mp3d/scene_datasets`), local Qwen3-VL 8B Instruct, native
+ASCENT/MobileSAM and the RedNet receipt. Use an absolute, dedicated campaign `ROOT` outside the copy:
+
+```bash
+systemd-run --user --collect --unit=mp3d-visual-031 --working-directory="$PWD" \
+  -p KillMode=mixed -p TimeoutStopSec=180 -p Restart=on-failure -p RestartSec=90 \
+  "$HOME/miniconda3/envs/ascent_nav/bin/python" -u -m \
+  sparx_agency.tasks.planning.objnav_benchmark_runtime.mp3d.supervise_visual "$ROOT"
+```
+
+The supervisor uses private loopback ports 11563, 18413, 18416 and 18117. It sizes the pool
+after concurrent image requests, pins the service configuration, and replays the original GPU
+plan on restart. Reuse the same root and source to resume at the last finished episode, not
+mid-action. `F/` is the primary run; `--preset ascent` runs the control in `A/` only after
+the first service releases the root lock. Check `support/F/status.json` for `validated` and
+`support/F/report.json` for results. A completed aggregate alone is not validation.
+
 To analyze **completed** journals offline from the repository root:
 
 ```bash
