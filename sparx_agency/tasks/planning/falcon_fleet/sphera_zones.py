@@ -1,10 +1,11 @@
 """Search zones for a Sphera world: the objects to spawn before a run, and which of them a run hunts.
 
   python -m sparx_agency.tasks.planning.falcon_fleet.sphera_zones ZONES --spawn-commands
-  python -m sparx_agency.tasks.planning.falcon_fleet.sphera_zones ZONES --with-target CONFIG NAME OUT
+  python -m sparx_agency.tasks.planning.falcon_fleet.sphera_zones ZONES --with-target CONFIG NAME OUT [--prior]
 
 --spawn-commands prints one bash line per object: destroy any copy left from the last run, then spawn it
-through /sphera/<operator>/spawn. --with-target writes CONFIG with a `search` section for object NAME.
+through /sphera/<operator>/spawn. --with-target writes CONFIG with a `search` section for object NAME;
+--prior adds the target zone's landmark types to it, for the oracle prior.
 """
 from __future__ import annotations
 
@@ -138,7 +139,10 @@ def main() -> None:
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--spawn-commands", action="store_true")
     group.add_argument("--with-target", nargs=3, metavar=("CONFIG", "NAME", "OUT"))
+    parser.add_argument("--prior", action="store_true")
     args = parser.parse_args()
+    if args.prior and not args.with_target:
+        parser.error("--prior goes with --with-target")
     objects = load_zones(args.zones)
     if args.spawn_commands:
         print("\n".join(spawn_commands(objects, args.operator)))
@@ -147,7 +151,7 @@ def main() -> None:
     with open(config) as f:
         raw = yaml.safe_load(f)
     with open(out, "w") as f:
-        yaml.safe_dump(with_target(raw, objects, name), f, sort_keys=False)
+        yaml.safe_dump(with_target(raw, objects, name, prior=args.prior), f, sort_keys=False)
 
 
 if __name__ == "__main__":

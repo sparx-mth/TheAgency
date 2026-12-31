@@ -3,7 +3,7 @@
 # video, DA3 depth, command unit) plus rooster_fleet_shim_node, then the radio and one explorer per drone.
 #
 #   run_fleet_sphera.sh [--config FILE] [--drones R1,R2] [--sharing on|off] [--duration S] [--record]
-#                       [--control stick|velocity] [--depth da3|scan [--scan DIR]] [--zones FILE [--target NAME]]
+#                       [--control stick|velocity] [--depth da3|scan [--scan DIR]] [--zones FILE [--target NAME [--prior]]] [--keep-frames]
 #
 # --record adds fleet.mp4 + views.mp4 (map and cameras) and logs depth, rendered afterwards as voxels.mp4.
 # --control velocity (default) flies on the FCU's body-velocity setpoints in PX4 offboard; stick flies on stick
@@ -13,7 +13,9 @@
 # A config with a `search` section checks ground-truth sightings against that same scan, and the run ends once
 # every drone has stopped on the find (search_<id>.json), or at --duration.
 # --zones spawns that file's objects before takeoff (Sphera never saves spawned actors); --target names the
-# zone object the run hunts and writes its `search` section into the run's config.
+# zone object the run hunts and writes its `search` section into the run's config. --prior adds the oracle
+# prior: a sighted landmark of the target zone's type pulls every drone's relocations toward it.
+# --keep-frames saves each camera's full-resolution frame every 2 s as RUN_DIR/frames/<id>_<unix time>.jpg.
 #
 # Needs a Sphera scenario already playing with those Roosters (skill start-sphera), and the `it` (Foxy,
 # RQS interfaces) and `robotican_dev` (Humble, DA3 TensorRT) containers running. Everything is on ROS
@@ -31,6 +33,8 @@ DEPTH=da3
 SCAN_DIR="${HOME}/SpheraAssets/mapping/map_2026-12-21_14-50-52"
 ZONES=""
 TARGET=""
+PRIOR=""
+KEEP_FRAMES=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     --config) CONFIG="${2:?}"; shift 2 ;;
@@ -43,7 +47,9 @@ while [[ $# -gt 0 ]]; do
     --scan) SCAN_DIR="$(cd "${2:?}" && pwd)"; shift 2 ;;
     --zones) ZONES="$(realpath "${2:?}")"; shift 2 ;;
     --target) TARGET="${2:?}"; shift 2 ;;
-    -h|--help) sed -n '2,20p' "$0"; exit 0 ;;
+    --prior) PRIOR="--prior"; shift ;;
+    --keep-frames) KEEP_FRAMES=1; shift ;;
+    -h|--help) sed -n '2,22p' "$0"; exit 0 ;;
     *) echo "unknown option $1" >&2; exit 2 ;;
   esac
 done
@@ -52,6 +58,7 @@ done
 [[ "${DEPTH}" == da3 || "${DEPTH}" == scan ]] || { echo "--depth da3|scan" >&2; exit 2; }
 [[ "${DEPTH}" == da3 || -f "${SCAN_DIR}/scan.ply" ]] || { echo "no scan.ply in ${SCAN_DIR}" >&2; exit 2; }
 [[ -z "${TARGET}" || -n "${ZONES}" ]] || { echo "--target needs --zones" >&2; exit 2; }
+[[ -z "${PRIOR}" || -n "${TARGET}" ]] || { echo "--prior needs --target" >&2; exit 2; }
 SHARING_PARAM=$([[ "${SHARING}" == on ]] && echo true || echo false)
 # Scan depth is exact: snapping its wall bottoms to the floor erased walls (run 20261221_160331).
 FLOOR_MARGIN_M=$([[ "${DEPTH}" == scan ]] && echo 0.0 || echo 0.45)
@@ -79,13 +86,13 @@ RUN_DIR="$(realpath -m "${RUN_DIR}")"
 mkdir -p "${RUN_DIR}"
 if [[ -n "${TARGET}" ]]; then
   "${FLEET_PYTHON}" -m sparx_agency.tasks.planning.falcon_fleet.sphera_zones "${ZONES}" \
-    --with-target "${CONFIG}" "${TARGET}" "${RUN_DIR}/config.yaml"
+    --with-target "${CONFIG}" "${TARGET}" "${RUN_DIR}/config.yaml" ${PRIOR}
   CONFIG="${RUN_DIR}/config.yaml"
 else
   cp "${CONFIG}" "${RUN_DIR}/config.yaml"
 fi
 NODES_CONTAINER=fleet_nodes_sphera
-echo "[sphera] drones ${DRONES[*]}  sharing ${SHARING}  control ${CONTROL}  depth ${DEPTH}  ${DURATION_S}s  lan ${LAN_IP}${TARGET:+  target ${TARGET}}  -> ${RUN_DIR}"
+echo "[sphera] drones ${DRONES[*]}  sharing ${SHARING}  control ${CONTROL}  depth ${DEPTH}  ${DURATION_S}s  lan ${LAN_IP}${TARGET:+  target ${TARGET}}${PRIOR:+ (prior)}  -> ${RUN_DIR}"
 
 DDS="export ROS_DOMAIN_ID=6 RMW_IMPLEMENTATION=rmw_cyclonedds_cpp
 export CYCLONEDDS_URI='<CycloneDDS><Domain id=\"any\"><General><Interfaces><NetworkInterface address=\"${LAN_IP}\"/></Interfaces></General></Domain></CycloneDDS>'"
@@ -107,6 +114,7 @@ docker run -d --rm --name "${NODES_CONTAINER}" --net=host --user "$(id -u):$(id 
   -e HOME=/tmp -e ROS_LOG_DIR="${RUN_DIR}/ros_log" -e PYTHONPATH \
   -v "${REPO_ROOT}:${REPO_ROOT}:ro" -v "${fleet_venv}:${fleet_venv}:ro" -v "${RUN_DIR}:${RUN_DIR}" \
   $([[ -d "${SCAN_DIR}" ]] && echo "-v ${SCAN_DIR}:${SCAN_DIR}:ro") \
+  $([[ -n "${ZONES}" ]] && echo "-v ${ZONES}:${ZONES}:ro") \
   --entrypoint sleep "${NODES_IMAGE}" infinity >/dev/null
 in_nodes() {
   docker exec -w "${REPO_ROOT}" "${NODES_CONTAINER}" bash -c "${DDS}; source /opt/ros/humble/setup.bash; exec $1"
@@ -121,7 +129,15 @@ cleanup() {
   done
   docker exec "${NODES_CONTAINER}" pkill -INT -f sparx_agency.tasks.planning.falcon_fleet 2>/dev/null || true
   sleep 5   # the recorder closes its MP4s and the depth logger writes its last chunk
-  docker exec robotican_dev pkill -INT -f "rooster_fleet_shim_node|rooster_frame_dir_publisher|rooster_depth_processor" || true
+  docker exec robotican_dev pkill -INT -f "rooster_fleet_shim_node|rooster_frame_dir_publisher|rooster_depth_processor|frame_keeper.py" || true
+  if [[ "${KEEP_FRAMES}" -eq 1 ]]; then
+    sleep 3   # the keeper wakes every 2 s to see the stop
+    mkdir -p "${RUN_DIR}/frames"
+    for d in "${DRONES[@]}"; do
+      docker cp "robotican_dev:/tmp/kept_${d}/." "${RUN_DIR}/frames/" >/dev/null 2>&1 || echo "[sphera] no frames kept for ${d}" >&2
+      docker exec robotican_dev rm -r "/tmp/kept_${d}" 2>/dev/null || true
+    done
+  fi
   sleep 8   # the command units finish their landing sequences before they go
   docker exec robotican_dev pkill -INT -f "rooster_command_unit.py" || true
   docker exec it pkill -INT -f "rooster_ground_truth_localization|video_trigger.py" || true
@@ -160,6 +176,11 @@ for i in "${!DRONES[@]}"; do
     > "${RUN_DIR}/${id}_command_unit.log" 2>&1 & PIDS+=($!)
   in_dev "python3 ${D}/rooster_frame_dir_publisher.py --rooster-id ${id} --port ${port} \
     --out-dir /tmp/frames_${id} --path-topic /${id}/rgb_frame_path" > "${RUN_DIR}/${id}_frames.log" 2>&1 & PIDS+=($!)
+  if [[ "${KEEP_FRAMES}" -eq 1 ]]; then
+    docker exec robotican_dev rm -rf "/tmp/kept_${id}" || true
+    in_dev "python3 ${REPO_ROOT}/sparx_agency/tasks/planning/falcon_fleet/frame_keeper.py --src /tmp/frames_${id} \
+      --dst /tmp/kept_${id} --prefix ${id}" > "${RUN_DIR}/${id}_frame_keeper.log" 2>&1 & PIDS+=($!)
+  fi
   if [[ "${DEPTH}" == scan ]]; then
     in_nodes "${FLEET_PYTHON} -m sparx_agency.robots.ROBOTICAN.adapters.rooster_scan_depth_node --ros-args \
       -r __node:=rooster_scan_depth_${id} -p rooster_id:=${id} -p scan_dir:=${SCAN_DIR} \
@@ -194,7 +215,7 @@ for _ in $(seq 1 60); do
 done
 [[ -z "${missing}" ]] || { echo "[sphera] no publisher on${missing}; see ${RUN_DIR}/*.log" >&2; exit 1; }
 
-NODE_ARGS="-p config:=${CONFIG} -p run_dir:=${RUN_DIR} -p scan_dir:=${SCAN_DIR}"
+NODE_ARGS="-p config:=${CONFIG} -p run_dir:=${RUN_DIR} -p scan_dir:=${SCAN_DIR}${ZONES:+ -p zones_file:=${ZONES}}"
 in_nodes "${FLEET_PYTHON} -m sparx_agency.tasks.planning.falcon_fleet.fleet_radio_node --ros-args \
   -r __node:=fleet_radio ${NODE_ARGS}" > "${RUN_DIR}/radio.log" 2>&1 & PIDS+=($!)
 for d in "${DRONES[@]}"; do

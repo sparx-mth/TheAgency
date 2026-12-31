@@ -20,6 +20,7 @@ from typing import Dict, List, Sequence
 
 import yaml
 
+from sparx_agency.core.planning.exploration.fleet.codec import kind_of
 from sparx_agency.core.planning.exploration.fleet.explorer import VelocityCommand
 from sparx_agency.core.planning.exploration.fleet.own_map import BodyPose
 from sparx_agency.core.planning.exploration.fleet.search_prior import PriorSettings
@@ -28,7 +29,8 @@ from sparx_agency.robots.ROBOTICAN import scan_depth
 from sparx_agency.robots.ROBOTICAN.fleet_shim import pinhole_from_calib
 from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
 from sparx_agency.tasks.planning.falcon_fleet.metrics import MetricsLog
-from sparx_agency.tasks.planning.falcon_fleet.scan_sim import DroneResponse, LaggedDrone, ScanWorld
+from sparx_agency.tasks.planning.falcon_fleet.scan_sightings import LandmarkWatch
+from sparx_agency.tasks.planning.falcon_fleet.scan_sim import CONTACT_RADIUS_M, DroneResponse, LaggedDrone, ScanWorld
 from sparx_agency.tasks.planning.falcon_fleet.search_runs import load_campaign
 from sparx_agency.tasks.planning.falcon_fleet.sphera_zones import ZoneObject, load_zones, with_target
 
@@ -57,9 +59,7 @@ class SimDrone:
         self.explorer = cfg.build_explorer(drone_id, settings.sharing)
         self.body = LaggedDrone(start, response)
         self.sighting = world.sighting(cfg, drone_id)
-        pointing = set(cfg.search.prior_labels)
-        self.landmarks = [(o, world.landmark_sighting(o, cfg, drone_id)) for o in landmarks if o.type in pointing]
-        self.reported: set = set()
+        self.landmarks = LandmarkWatch(world.scan, landmarks, cfg, drone_id)
         self.metrics = MetricsLog(os.path.join(run_dir, "drone_%s.jsonl" % drone_id))
         self.stuck_metrics = MetricsLog(os.path.join(run_dir, "stuck_%s.jsonl" % drone_id))
         self.landmark_metrics = MetricsLog(os.path.join(run_dir, "landmarks_%s.jsonl" % drone_id))
@@ -92,7 +92,7 @@ class SimDrone:
         self._report_landmarks(camera, pose.yaw, now)
         self.command, outgoing = e.tick(pose, now, dt)
         for payload in outgoing:
-            radio.send(e.id, payload, "fleet", now)
+            radio.send(e.id, payload, kind_of(payload), now)
         for record in e.stuck_log[self._stuck_written:]:
             self.stuck_metrics.write(drone=e.id, **record)
         self._stuck_written = len(e.stuck_log)
@@ -100,13 +100,10 @@ class SimDrone:
 
     def _report_landmarks(self, camera, yaw: float, now: float) -> None:
         """Each landmark once per drone: the fleet hears it as a Detection, as the prior expects."""
-        for landmark, sighting in self.landmarks:
-            if landmark.name not in self.reported and sighting.sees(camera, yaw):
-                self.reported.add(landmark.name)
-                t = sighting.target
-                self.explorer.report_detection(t.label, t.x, t.y, t.z, 1.0, now)
-                self.landmark_metrics.write(t=round(now, 2), drone=self.explorer.id, name=landmark.name,
-                                            type=landmark.type, at=[round(camera[0], 2), round(camera[1], 2)])
+        for landmark, t in self.landmarks.newly_seen(camera, yaw):
+            self.explorer.report_detection(t.label, t.x, t.y, t.z, 1.0, now)
+            self.landmark_metrics.write(t=round(now, 2), drone=self.explorer.id, name=landmark.name,
+                                        type=landmark.type, at=[round(camera[0], 2), round(camera[1], 2)])
 
     def _write_found(self, now: float) -> None:
         fused = self.explorer.state.detections.found(self.cfg.search.label, min_confidence=0.0)[0]
@@ -137,7 +134,8 @@ def run_search(raw_cfg: dict, world: ScanWorld, starts: Dict[str, BodyPose], run
         yaml.safe_dump(raw_cfg, f)
     cfg = fleet_config.parse(raw_cfg)
     drones = {d: SimDrone(d, starts[d], cfg, world, response, run_dir, settings, landmarks) for d in cfg.drones}
-    radio = Radio(list(drones), cfg.radio)
+    traffic = MetricsLog(os.path.join(run_dir, "radio_traffic.jsonl"))
+    radio = Radio(list(drones), cfg.radio, record=traffic.write)
     dt = 1.0 / settings.control_hz
     for tick in range(int(round(settings.duration_s / dt)) + 1):
         now = tick * dt
@@ -191,7 +189,8 @@ def campaign(args, settings: SimSettings, response: DroneResponse) -> None:
     targets = args.targets.split(",") if args.targets else sorted(starts)
     cfg = fleet_config.parse(sim_config(with_target(base_raw, zones, targets[0]), 0))
     with open(CALIB_YAML) as f:
-        world = ScanWorld(scan_depth.load_packed_scan(args.scan), pinhole_from_calib(yaml.safe_load(f)), cfg)
+        world = ScanWorld(scan_depth.load_packed_scan(args.scan), pinhole_from_calib(yaml.safe_load(f)), cfg,
+                          contact_radius_m=args.contact_radius)
     os.makedirs(os.path.join(args.out, "logs"), exist_ok=True)
     oracle = args.prior == "oracle"
     landmarks = [z for z in zones if z.target is None] if oracle else []
@@ -228,6 +227,8 @@ def main() -> None:
     parser.add_argument("--prior-radius", type=float, default=PriorSettings.radius_m)
     parser.add_argument("--lag", type=float, default=DroneResponse.translation_lag_s)
     parser.add_argument("--yaw-lag", type=float, default=DroneResponse.yaw_lag_s)
+    parser.add_argument("--contact-radius", type=float, default=CONTACT_RADIUS_M,
+                        help="how close the body's centre gets to the scan's geometry, m")
     args = parser.parse_args()
     campaign(args, SimSettings(duration_s=args.duration),
              DroneResponse(translation_lag_s=args.lag, yaw_lag_s=args.yaw_lag))

@@ -97,6 +97,12 @@ bound: the oracle never misses a landmark. The association is by type,
 so the decoy zone E attracts the Jeep and crate searches too: a ceiling for what VLM guidance could buy, not
 knowledge of where the target is. Local FALCON coverage is unchanged. Each run writes `landmarks_<id>.jsonl`.
 
+In Sphera, `run_fleet_sphera.sh --zones ZONES --target NAME --prior` flies the same prior: the run's config
+names the landmark types, and `falcon_fleet_node` (parameter `zones_file`) sights them through the scan with
+the simulator's own code (`scan_sightings.py`: 15 m, clear line to within 3 m of the centre). `--keep-frames`
+saves each camera's full-resolution frame every 2 s as `frames/<id>_<unix time>.jpg`, the clock of
+`drone_<id>.jsonl`, for VLM tests.
+
 ## Results so far
 
 See `docs/progress/entries/052-falcon-fleet-sharing.md`. In short: the loop

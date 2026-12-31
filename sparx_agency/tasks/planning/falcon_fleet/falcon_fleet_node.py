@@ -21,7 +21,6 @@ from sensor_msgs.msg import CameraInfo, Image
 from std_msgs.msg import Empty, Int8, String
 
 from sparx_agency.core.planning.exploration.fleet.explorer import VelocityCommand
-from sparx_agency.core.planning.exploration.fleet.gt_sighting import GtSighting
 from sparx_agency.robots.SJTU.adapters.drone_topics import DroneTopics
 from sparx_agency.tasks.planning.falcon_fleet import config as fleet_config
 from sparx_agency.tasks.planning.falcon_fleet import ros_conversions as conv
@@ -44,6 +43,7 @@ class FalconFleetNode(Node):
         sharing = self.declare_parameter("sharing", True).value
         run_dir = self.declare_parameter("run_dir", "").value
         scan_dir = self.declare_parameter("scan_dir", "").value
+        zones_file = self.declare_parameter("zones_file", "").value
         if not drone_id or not config_path or not run_dir:
             raise ValueError("drone_id, config and run_dir parameters are required")
         self.cfg = fleet_config.load(config_path)
@@ -61,27 +61,30 @@ class FalconFleetNode(Node):
         self.last_command = VelocityCommand()
         self.depth_counts = {}
         self._last = {"depth": -math.inf, "takeoff": -math.inf, "metrics": -math.inf, "tick": None}
-        self.sighting = None if self.cfg.search is None else self._gt_sighting(scan_dir)
+        self.sighting, self.landmarks = (None, None) if self.cfg.search is None else \
+            self._gt_sightings(scan_dir, zones_file)
+        self.landmark_metrics = MetricsLog(os.path.join(run_dir, "landmarks_%s.jsonl" % drone_id))
         self._found_written = False
         self._wire(drone_id)
         self.get_logger().info("%s exploring, sharing=%s" % (drone_id, sharing))
 
-    def _gt_sighting(self, scan_dir: str) -> GtSighting:
+    def _gt_sightings(self, scan_dir: str, zones_file: str):
+        """The target's sighting, and the landmarks the oracle prior watches for (None without a prior)."""
         from sparx_agency.robots.ROBOTICAN import scan_depth   # Sphera only; SJTU runs have no search
+        from sparx_agency.tasks.planning.falcon_fleet.scan_sightings import LandmarkWatch, target_sighting
+        from sparx_agency.tasks.planning.falcon_fleet.sphera_zones import load_zones
         if not scan_dir:
             raise ValueError("a search config needs the scan_dir parameter")
         scan = scan_depth.load_scan(scan_dir)
-        # The line stops at the target's surface: past it, the target's own voxels would block it.
-        margin_m = self.cfg.search.radius_m + scan.voxel_m
-
-        def line_clear(camera, target) -> bool:
-            start = scan_depth.bridge_to_scan(*camera, 0.0)[:3]
-            end = scan_depth.bridge_to_scan(*target, 0.0)[:3]
-            return scan_depth.segment_clear(scan, start, end, margin_m)
-
-        s = self.cfg.search
-        return GtSighting(s.search_target(), self.cfg.capabilities_for(self.explorer.id).camera_hfov_rad,
-                          s.min_range_m, s.max_range_m, line_clear)
+        sighting = target_sighting(scan, self.cfg, self.explorer.id)
+        if not self.cfg.search.prior_labels:
+            return sighting, None
+        if not zones_file:
+            raise ValueError("a search prior needs the zones_file parameter")
+        landmarks = LandmarkWatch(scan, load_zones(zones_file), self.cfg, self.explorer.id)
+        if not len(landmarks):
+            raise ValueError("no zone object has a prior type %s" % (self.cfg.search.prior_labels,))
+        return sighting, landmarks
 
     def _look_for_target(self, now: float) -> None:
         body, forward = self.body, self.cfg.map.camera_offset_forward_m
@@ -90,6 +93,12 @@ class FalconFleetNode(Node):
             t = self.sighting.target
             self.explorer.report_detection(t.label, t.x, t.y, t.z, 1.0, now)
             self.get_logger().info("saw %s at (%.1f, %.1f) from (%.1f, %.1f)" % (t.label, t.x, t.y, body.x, body.y))
+        if self.landmarks is None:
+            return
+        for landmark, t in self.landmarks.newly_seen(camera, body.yaw):
+            self.explorer.report_detection(t.label, t.x, t.y, t.z, 1.0, now)
+            self.landmark_metrics.write(t=round(now, 2), drone=self.explorer.id, name=landmark.name,
+                                        type=landmark.type, at=[round(camera[0], 2), round(camera[1], 2)])
 
     def _write_found(self, now: float) -> None:
         """search_<id>.json: when this drone stopped and who saw the target; the launcher ends the run on all."""

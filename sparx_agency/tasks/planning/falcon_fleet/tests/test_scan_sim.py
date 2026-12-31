@@ -60,10 +60,11 @@ def test_depth_meets_a_wall_ahead_at_its_distance():
     assert centre == pytest.approx(3.0 - world.forward_m, abs=0.15)
 
 
-def test_a_body_does_not_fit_against_a_wall():
+def test_a_body_grazes_a_wall_closer_than_the_planner_standoff_but_not_into_it():
     world = world_for(box_world(wall_bridge_x=3.0), raw_config())
     assert world.free(0.0, 0.0, 1.4)
-    assert not world.free(2.9, 0.0, 1.4)
+    assert world.free(2.8, 0.0, 1.4)   # 0.2 m off: inside the planner's 0.3 m standoff, as Roosters fly
+    assert not world.free(2.97, 0.0, 1.4)
     assert not world.free(50.0, 0.0, 1.4)   # outside the scan
 
 
@@ -84,7 +85,7 @@ def test_the_drone_lags_toward_its_command_and_stops_at_a_wall():
     assert 0.0 < drone.vx < 0.4
     for _ in range(200):
         drone.apply(VelocityCommand(vx=0.4), 0.1, world)
-    assert drone.pose.x < 3.0 - world.body_radius_m + VOXEL and drone.vx == 0.0
+    assert drone.pose.x < 3.0 - world.contact_radius_m + VOXEL and drone.vx == 0.0
 
 
 def test_the_yaw_reaches_the_commanded_rate_after_its_lag():

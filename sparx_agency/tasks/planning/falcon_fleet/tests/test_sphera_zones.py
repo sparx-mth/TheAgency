@@ -97,3 +97,14 @@ def test_a_decoy_shares_its_types_with_a_real_zone():
     objects = load_zones(ZONES)
     decoy_types = {o.type for o in objects if o.zone == "E"}
     assert decoy_types == {"StaticObject_WoodenCrate", "Jeep"}
+
+
+def test_the_cli_writes_the_prior_only_when_asked(tmp_path):
+    import subprocess
+    import sys
+    for flag, expected in (([], None), (["--prior"], ["Jeep", "SA22"])):
+        out = tmp_path / ("prior.yaml" if flag else "plain.yaml")
+        subprocess.run([sys.executable, "-m", "sparx_agency.tasks.planning.falcon_fleet.sphera_zones", ZONES,
+                        "--with-target", os.path.join(CONFIG_DIR, "fleet_sphera_town_3_streets_search_lean.yaml"),
+                        "Target_Soldier", str(out)] + flag, check=True)
+        assert yaml.safe_load(out.read_text())["search"].get("prior_labels") == expected
