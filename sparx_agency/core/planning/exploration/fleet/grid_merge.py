@@ -6,7 +6,7 @@ occupied as free: safety wins ties.
 """
 from __future__ import annotations
 
-from typing import Dict, Optional, Tuple
+from typing import Callable, Dict, Optional, Tuple
 
 import numpy as np
 
@@ -43,12 +43,16 @@ class SharedGrid:
             raise ValueError("layer shape %r != grid %r" % (cells.shape, self.shape))
         self._layers[drone_id] = np.asarray(cells, dtype=np.int8).copy()
 
-    def merged(self) -> OccupancyGrid2D:
+    def merged(self, freed: Optional[Callable[[str], np.ndarray]] = None) -> OccupancyGrid2D:
+        """freed(drone_id): cells whose OCCUPIED that drone's layer counts as FREE; the layers stay as received."""
         occupied_votes = np.zeros(self.shape, np.int16)
         free_votes = np.zeros(self.shape, np.int16)
-        for layer in self._layers.values():
-            occupied_votes += layer == OCCUPIED
-            free_votes += layer == FREE
+        for drone_id, layer in self._layers.items():
+            occupied = layer == OCCUPIED
+            if freed is not None:
+                occupied = occupied & ~freed(drone_id)
+            occupied_votes += occupied
+            free_votes += (layer == FREE) | ((layer == OCCUPIED) & ~occupied)
         grid = np.full(self.shape, UNKNOWN, np.int8)
         grid[free_votes > occupied_votes] = FREE
         grid[(occupied_votes > 0) & (occupied_votes >= free_votes)] = OCCUPIED

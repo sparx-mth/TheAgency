@@ -118,7 +118,7 @@ class FleetExplorer:
     def on_depth(self, depth_m, body: BodyPose, intrinsics: Intrinsics, min_depth_m: float, max_depth_m: float):
         world = self.own_map.integrate(depth_m, body, intrinsics, min_depth_m, max_depth_m)
         # In place, so the patch peers receive carries no drone-shaped walls either.
-        self.state.erase_trail(world.grid)
+        self.state.erase_others_trails(world.grid, self.id)
         self.state.grid.replace_layer(self.id, world.grid)
         self._camera = CameraSpec(intrinsics, body.z, min_depth_m, max_depth_m)
 
@@ -139,7 +139,7 @@ class FleetExplorer:
 
     def tick(self, body: BodyPose, now_s: float, dt: float) -> Tuple[VelocityCommand, List[str]]:
         self._now = now_s
-        self.state.mark_trail(body.x, body.y)
+        self.state.mark_trail(self.id, body.x, body.y)
         self.state.mark_flown(body.x, body.y)
         self._share(body, now_s)
         vz = self._hold_altitude(body.z)

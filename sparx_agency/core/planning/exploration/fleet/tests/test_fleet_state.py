@@ -43,7 +43,7 @@ def test_a_peer_mapped_as_an_obstacle_does_not_block_this_drone():
     ghost = np.full((1, 1), 100, np.int8)
     state.ingest(GridPatch("d1", 1.0, 0.1, (4, 4), ghost))     # d1 saw d2's body at cell (4, 4)
     assert state.grid.merged().grid[4, 4] == 100
-    state.mark_trail(0.45, 0.45)                                # d2 itself is there
+    state.mark_trail("d2", 0.45, 0.45)                          # d2 itself is there
     planning = state.planning_grid()
     assert planning.grid[4, 4] == 0
     assert state.grid.merged().grid[4, 4] == 100, "the shared layers stay as received"
@@ -57,8 +57,34 @@ def test_a_wall_passed_at_standoff_keeps_its_face():
     wall[:, 0] = 100                                       # the wall's face: cells x 0.0-0.1 m
     state.ingest(GridPatch("d1", 1.0, 0.1, (0, 0), wall))
     for y in (0.15, 0.35, 0.55):
-        state.mark_trail(0.30, y)    # 0.25 m from the wall cells' centres: standoff plus a cell of map blur
+        state.mark_trail("d2", 0.30, y)   # 0.25 m from the wall cells' centres: standoff plus a cell of map blur
     assert (state.planning_grid().grid[:, 0] == 100).all()
+
+
+def test_a_wall_this_drone_grazed_keeps_its_face_in_its_own_layer_and_the_plan():
+    """28.12 streets: R1 flew 0.1 m from a room's wall, its own trail freed the face, and FALCON chased the
+    wall's unknown inside for 70 s. A camera never sees its own drone, so its own trail frees nothing."""
+    state = fleet("d1")
+    own_layer = np.zeros((8, 8), np.int8)
+    own_layer[:, 0] = 100
+    for y in (0.15, 0.35, 0.55):
+        state.mark_trail("d1", 0.12, y)   # grazing: the trail covers the face cells' centres
+    state.erase_others_trails(own_layer, "d1")
+    assert (own_layer[:, 0] == 100).all()
+    state.grid.replace_layer("d1", own_layer)
+    assert (state.planning_grid().grid[:, 0] == 100).all()
+
+
+def test_this_drone_seen_in_a_peer_layer_is_freed_but_not_in_its_own():
+    state = fleet("d1")
+    seen = np.zeros((8, 8), np.int8)
+    seen[4, 4] = 100
+    state.ingest(GridPatch("d2", 1.0, 0.1, (0, 0), seen))   # d2's camera saw d1's body
+    state.mark_trail("d1", 0.45, 0.45)
+    assert state.planning_grid().grid[4, 4] == 0
+    own = seen.copy()
+    state.erase_others_trails(own, "d1")
+    assert own[4, 4] == 100
 
 
 def test_peer_pose_reports_extend_the_trail_and_far_cells_keep_their_walls():

@@ -18,6 +18,8 @@ from sparx_agency.core.planning.exploration.fleet.messages import (
 # Inside a drone's own body: SJTU half width 0.26 m less half a 0.1 m cell, since cells are tested
 # by centre. At 0.3 m it freed the face of walls passed at standoff and opened their insides as frontier.
 TRAIL_RADIUS_M = 0.2
+# A camera sees other drones, never its own: a layer is freed of the other drones' trails only. A drone's own
+# trail freed the walls it grazed (Roosters pass 0.1 m from walls) and left their insides as endless frontier.
 # Longer jumps between our own 10 Hz poses are resets or gaps, not flight.
 MAX_FLOWN_STEP_M = 1.0
 
@@ -35,20 +37,21 @@ class FleetState:
         self.poses: Dict[str, PoseReport] = {}
         self.statuses: Dict[str, Status] = {}
         self.regions_done: Dict[str, Set[str]] = {}
-        self.trail = np.zeros(grid.shape, bool)   # cells some drone's body has swept
+        self.trails: Dict[str, np.ndarray] = {}   # per drone: cells its body has swept
         self.flown = np.zeros(grid.shape, bool)   # cells our own centre has passed through
         self._last_flown = None
 
-    def mark_trail(self, x: float, y: float) -> None:
+    def mark_trail(self, drone_id: str, x: float, y: float) -> None:
+        trail = self.trails.setdefault(drone_id, np.zeros(self.grid.shape, bool))
         p = self.grid.params
         cx, cy = (x - p.origin_x) / p.resolution, (y - p.origin_y) / p.resolution
         r = TRAIL_RADIUS_M / p.resolution
-        x0, x1 = max(0, int(math.floor(cx - r))), min(self.trail.shape[1], int(math.ceil(cx + r)) + 1)
-        y0, y1 = max(0, int(math.floor(cy - r))), min(self.trail.shape[0], int(math.ceil(cy + r)) + 1)
+        x0, x1 = max(0, int(math.floor(cx - r))), min(trail.shape[1], int(math.ceil(cx + r)) + 1)
+        y0, y1 = max(0, int(math.floor(cy - r))), min(trail.shape[0], int(math.ceil(cy + r)) + 1)
         if x0 >= x1 or y0 >= y1:
             return
         yy, xx = np.ogrid[y0:y1, x0:x1]
-        self.trail[y0:y1, x0:x1] |= (xx + 0.5 - cx) ** 2 + (yy + 0.5 - cy) ** 2 <= r ** 2
+        trail[y0:y1, x0:x1] |= (xx + 0.5 - cx) ** 2 + (yy + 0.5 - cy) ** 2 <= r ** 2
 
     def mark_flown(self, x: float, y: float) -> None:
         """Our centre's path as a connected line of cells: a corridor this body has proven it fits."""
@@ -64,14 +67,20 @@ class FleetState:
         self.flown[cell] = True
         self._last_flown = cell
 
-    def erase_trail(self, grid: np.ndarray) -> None:
-        """In place: occupied cells on any drone's trail are drones seen by a camera, not walls."""
-        grid[self.trail & (grid == OCCUPIED)] = FREE
+    def others_trails(self, drone_id: str) -> np.ndarray:
+        """Where drone_id's camera may have mapped another drone's body."""
+        swept = np.zeros(self.grid.shape, bool)
+        for other, trail in self.trails.items():
+            if other != drone_id:
+                swept |= trail
+        return swept
+
+    def erase_others_trails(self, grid: np.ndarray, drone_id: str) -> None:
+        """In place, on drone_id's layer: occupied cells where other drones flew are drones, not walls."""
+        grid[self.others_trails(drone_id) & (grid == OCCUPIED)] = FREE
 
     def planning_grid(self) -> OccupancyGrid2D:
-        merged = self.grid.merged()
-        self.erase_trail(merged.grid)
-        return merged
+        return self.grid.merged(freed=self.others_trails)
 
     def ingest(self, message) -> None:
         if isinstance(message, GridPatch):
@@ -84,7 +93,7 @@ class FleetState:
             self.detections.add(message)
         elif isinstance(message, PoseReport):
             self._keep_latest(self.poses, message)
-            self.mark_trail(message.x, message.y)
+            self.mark_trail(message.drone_id, message.x, message.y)
         elif isinstance(message, Status):
             self._keep_latest(self.statuses, message)
         elif isinstance(message, Capabilities):
