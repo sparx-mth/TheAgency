@@ -1,0 +1,96 @@
+{
+ "source": {
+  "ascent": "8f7bbf906c8433a47c4d2c46a268cd1258c4057c",
+  "D-FINE": "d6694750683b0c7e9f523ba6953d16f112a376ae",
+  "GroundingDINO": "856dde20aee659246248e20734ef9ba5214f5e44",
+  "MobileSAM": "34bbbfdface3c18e5221aa7de6032d7220c6c6a1",
+  "depth_camera_filtering": "39d6e2f391c8b2198a67ad96f94bf6da0acd48a0",
+  "frontier_exploration": "8523aa857e4b81d15e14a506fe94a77d5f2e7d5d",
+  "habitat-lab": "142616776544f918c19e7f0392b65cc8cc69fa13",
+  "places365": "8a953ed56438726dc98bdef3796d042e7f1f171e",
+  "recognize-anything": "7cb804a8609e9f4b1a50b7f31436d2df40bb9481",
+  "vlfm": "584ed56008754fde7997d904983607def8328322"
+ },
+ "simulator": {
+  "version": "0.3.1",
+  "build": "py3.9_headless_bullet_linux_3d6d67d6deae4ab2472cc84df7a3cef1503f606d",
+  "binary_sha256": "892f4d32c5eb67559811aa3e78739016298b06706c8ba2bd1ea2895de866528b",
+  "package_sha256": "ff5dfd83535883ff64748f796a5ed7aff959102332489028f1cd5cc4640d1187",
+  "executable": "/home/user1/GIT/TheAgency.worktrees/copilot-worktree-2026-12-09T07-27-04-b4b4/runs/ascent_pair698_iP4NiP/env/bin/python"
+ },
+ "packages": {
+  "opencv-python": "4.10.0.84",
+  "supervision": "0.25.1",
+  "salesforce-lavis": "1.0.2",
+  "transformers": "4.37.0",
+  "yapf": "0.43.0",
+  "timm": "0.4.12",
+  "numpy": "1.26.4",
+  "torch": "2.1.0+cu118",
+  "torchvision": "0.16.0+cu118",
+  "torchaudio": "2.1.0+cu118",
+  "open3d": "0.19.0",
+  "Pillow": "10.3.0",
+  "python": "3.9.23",
+  "profile": "release",
+  "cuda": "11.8",
+  "opencv_runtime": "4.10.0"
+ },
+ "qwen_shards": {
+  "model-00001-of-00004.safetensors": "a1333e6293854747c481288ea83b348226af178dd565c49b6f9495ba1966aba7",
+  "model-00002-of-00004.safetensors": "f5d25a2772cb825164a2a2c0fb6d51a87e282abf21e4dd75bc5cfb3cd0ea6185",
+  "model-00003-of-00004.safetensors": "8efdec4c1bc12317ae1a38dc42b595ce777738a64deea3fcb8a0a91381bcdfd5",
+  "model-00004-of-00004.safetensors": "1a72d403cdf0c1ec3cb7f289f17b394a01e64394c2e9b3c0f94dbce3faf879bd"
+ },
+ "dataset_files": {
+  "2azQ1b91cZZ.json.gz": "7fa5fbe963fc36e14db59592ca1579b6d0844b69ca2e2452b549c47b2201d780",
+  "8194nk5LbLH.json.gz": "30c04c546ddb03b21bc6011a86a57a87496de7035fd155ee0aa1eaffeec2631b",
+  "EU6Fwq7SyZv.json.gz": "19d678fdc12388f0f1971bcf11c519c87ac641d3e1c00370de94406e6a4d7695",
+  "QUCTc6BB5sX.json.gz": "c61ed9eabd65dc1444f469ecc529975f2a527e2e002abbf173895c8dcf5d70fd",
+  "TbHJrupSAjP.json.gz": "a2da1ffb981b18f0071862817f8d0d5c0782d7052da5512b76f28b7d9dfe7e6a",
+  "X7HyMhZNoso.json.gz": "1d7fe6acfb60f480a8d173a08b77b3a52c8a94a42f30fedcafbc8d5f805251e7",
+  "Z6MFQCViBuw.json.gz": "90118f6e7f86fe17e006af79eb5f70605130f5c92267378f87296cac22b7f1b3",
+  "oLBMNvg9in8.json.gz": "a96b580a3d924206c07c91f8ebcbdbe4464c3fffd642ad3e2636a31d942e50e9",
+  "pLe4wQe7qrG.json.gz": "81ce2b4fc4dacf9e90e8d36c89530039f4b2068fb2b9f2d272c16696384cd029",
+  "x8F5xyUWy9e.json.gz": "5977d9f031fb41bab1122bd6445784dc415f3519d8af656692df18f86b5e638a",
+  "zsNo4HB9uLZ.json.gz": "d31fe586cbf94c2611f6928b96cf49441adf42e096b8341f01fde16d51c411c1"
+ },
+ "conditions": {
+  "max_steps": 500,
+  "width": 640,
+  "height": 480,
+  "hfov": 79,
+  "camera_height": 0.88,
+  "min_depth": 0.5,
+  "max_depth": 5.0,
+  "agent_height": 0.88,
+  "agent_radius": 0.18,
+  "forward_step": 0.25,
+  "turn_angle": 30,
+  "tilt_angle": 30,
+  "success_distance": 0.1,
+  "distance_to": "VIEW_POINTS",
+  "allow_sliding": false,
+  "seed": 17
+ },
+ "gpu": "NVIDIA GeForce RTX 4090, 580.196.11, 24564 MiB",
+ "repository_revision": "ec8a2f9c8a5d5ff4fc4eb58d9587b8380f8a30ea",
+ "config": {
+  "root": "/home/user1/GIT/TheAgency/runs/mp3d_ascent_official_seed17_20261231",
+  "ascent_root": "/home/user1/GIT/TheAgency.worktrees/copilot-worktree-2026-12-09T07-27-04-b4b4/runs/val2195_native_blip_20261220/reference",
+  "dataset": "/home/user1/datasets/objectnav/mp3d/v1",
+  "seed": 17,
+  "workers": 2,
+  "port": 13391,
+  "repository": "/home/user1/GIT/TheAgency",
+  "branch": "integration/objectnav-nadav"
+ },
+ "episodes": 2195,
+ "SR": 0.428246013667426,
+ "SPL": 0.17687532530267636,
+ "paper": {
+  "SR": 0.445,
+  "SPL": 0.155
+ },
+ "crashes": {}
+}

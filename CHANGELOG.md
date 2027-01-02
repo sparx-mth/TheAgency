@@ -6,6 +6,9 @@ future-you, not for a commit log.
 
 ## [Unreleased]
 
+### Added (2027-01-02, ASCENT reproduction on MP3D)
+- The released ASCENT run end to end on the full val split: SR 42.82%, SPL 17.69% on 2195 episodes (published: 44.5% / 15.5%) → [entry 069](docs/progress/entries/069-mp3d-ascent-reproduction.md).
+
 ### Added (2026-12-29, MP3D ground truth through ASCENT's closing)
 - `--perception ground-truth --detector-backend ascent` feeds simulator boxes and masks to the released ASCENT actor in place of D-FINE, GroundingDINO and MobileSAM. Its memory, BLIP-2 check, PointNav, rejection and STOP are unchanged, on its own Habitat 0.3.1 setup. [`run_gt_ascent_closing.py`](scripts/run_gt_ascent_closing.py) runs the full split → [entry 068](docs/progress/entries/068-mp3d-gt-ascent-closing.md).
 
